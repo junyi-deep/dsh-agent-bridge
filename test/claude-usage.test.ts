@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { localClaudeUsage } from '../src/host/claude-usage.ts'
 
 test('Claude usage is scoped to the bound local session and deduplicated by message', async (t) => {
-  const home = await mkdtemp(join(await realpath(tmpdir()), 'sat-usage-'))
+  const home = await mkdtemp(join(await realpath(tmpdir()), 'bridge-usage-'))
   t.after(() => rm(home, { recursive: true, force: true }))
   const cwd = join(home, 'project')
   const id = randomUUID()

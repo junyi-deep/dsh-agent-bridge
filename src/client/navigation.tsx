@@ -1,7 +1,6 @@
 import { Action } from './action.tsx'
 import { useRef, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ui } from './client-state.ts'
 
 // Sidebar owns the actual button and its click / keyboard behavior. Its compact
 // rail already has a tooltip; on the wide rail anchor one to the same button.
@@ -48,7 +47,7 @@ export function SidebarTip({ size, label, children }: { size: number; label: str
         anchor &&
         createPortal(
           <span
-            className={ui + '-sidebar-tip'}
+            className="sab-sidebar-tip"
             role="tooltip"
             style={{
               top: Math.max(20, Math.min(anchor.top + anchor.height / 2, window.innerHeight - 20)),
@@ -78,7 +77,7 @@ export function Navigation({
 }) {
   const tabs = useRef<HTMLDivElement>(null)
   return (
-    <header className={ui + ' ' + ui + '-home ' + ui + '-home-head'}>
+    <header className="sab sab-home sab-home-head">
       <h1>{title}</h1>
       <div
         role="tablist"

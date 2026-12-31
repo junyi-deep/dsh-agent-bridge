@@ -383,7 +383,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
       if (decision.kind !== 'enter' || signal.aborted) return decision
       const inputs = decision.messages.filter((m) => m.source.kind === 'user')
       const delegation = inputs.some((item) =>
-        item.content.some((c) => c.type === 'text' && /\[\[sat-delegate:[a-f0-9-]{36}\]\]/.test(c.text)),
+        item.content.some((c) => c.type === 'text' && /\[\[bridge-delegate:[a-f0-9-]{36}\]\]/.test(c.text)),
       )
       const direct = inputs[0]?.source
       if (

@@ -343,7 +343,7 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
   const children = data?.children ?? []
   const pendingStop = children.some((c) => c.state === 'cancelling')
   return (
-    <span className="sat-link-trigger" ref={anchor}>
+    <span className="sab-link-trigger" ref={anchor}>
       <IconAction
         name="stack"
         label="原生会话 · 子代理、上下文和分支"
@@ -357,7 +357,7 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
             ref={panel}
             role="dialog"
             aria-label="原生会话"
-            className="sab sat-threads sab-session"
+            className="sab sab-threads sab-session"
             onKeyDown={(e) => {
               if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
                 e.stopPropagation()

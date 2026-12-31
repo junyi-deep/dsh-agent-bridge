@@ -150,7 +150,7 @@ async function fixture(t: TestContext, order: Plugin[]) {
   }
 }
 
-test('Bridge owns the command, history, delegation and session binding paths without Team', async (t) => {
+test('Bridge owns the command, history, delegation and session binding paths', async (t) => {
   const { ctx, tools, domains, registrations, enter, disableOwner } = await fixture(t, ['bridge'])
   assert.deepEqual([...registrations], [bridgeRpc.bundleName])
   assert.deepEqual([...tools], ['agent_bridge_history'])

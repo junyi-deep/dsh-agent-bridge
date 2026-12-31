@@ -89,11 +89,9 @@ test('Bridge owns the native selector, sidebar status, delegation and import ind
   assert(registered.has('plugins.bundle.config/dsh-agent-bridge'))
   assert(registered.has('sidebar.session.row.trailing/agent-bridge-logo'))
   assert(registered.has('conversation.hero.options/agent-bridge-kernel'))
-  assert(registered.has('trigger/sat-thread'))
+  assert(registered.has('trigger/bridge-thread'))
   assert(registered.has('trigger/bridge-live'))
   assert(registered.has('conversation.input.dock/bridge-live'))
-  assert(!registered.has('trigger/sat-bot'))
-  assert(!registered.has('conversation.session.header.actions/sat-send-to-team'))
   assert.equal(scope.agentBridgeMarketV1.version, 1)
   scope.agentBridgeMarketV1.open()
   assert.deepEqual(pages.splice(0), ['dsh-agent-bridge'])
@@ -101,7 +99,7 @@ test('Bridge owns the native selector, sidebar status, delegation and import ind
   assert.deepEqual(pages, ['dsh-agent-bridge'])
 })
 
-test('optional UI navigation attaches and detaches without reloading the Team workspace', async () => {
+test('optional UI navigation attaches and detaches without reloading the workspace', async () => {
   const c = new Context()
   const navigation = optionalClient(c, 'agentBridgeNavigation', (child) => child.agentBridgeNavigation)
   assert.equal(navigation.read(), undefined)

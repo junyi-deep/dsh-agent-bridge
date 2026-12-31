@@ -482,7 +482,7 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
                 <Glyph name="down" />
               </Action>
               <span
-                className="sat-health-state"
+                className="sab-health-state"
                 data-ok={(ready && !busy && !missing && !login) || undefined}
               >
                 {state}

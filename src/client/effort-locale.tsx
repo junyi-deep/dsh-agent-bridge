@@ -167,7 +167,7 @@ export function installEffortLocale(ctx: Context) {
   ctx.inject(['locale', 'modelDirectories'], (scope) =>
     scope.slots.inject(slot, () =>
       scope.slots.register(
-        { name: slot, id: 'sat-effort-labels' },
+        { name: slot, id: 'bridge-effort-labels' },
         function EffortLocale({ sessionId }: PropsRuntime<typeof slot>) {
           const marker = useRef<HTMLSpanElement>(null)
           const [{ buttons, revision }, setButtons] = useState({ buttons: [] as HTMLElement[], revision: 0 })

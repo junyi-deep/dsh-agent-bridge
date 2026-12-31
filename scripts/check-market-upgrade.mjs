@@ -30,7 +30,7 @@ function windowsPnpm() {
   throw Error('Expected an npm-installed pnpm JavaScript entry or Windows executable')
 }
 const [command, ...prefix] = process.platform === 'win32' ? windowsPnpm() : ['pnpm']
-const cwd = mkdtempSync(join(tmpdir(), 'sat-market-'))
+const cwd = mkdtempSync(join(tmpdir(), 'bridge-market-'))
 const profile = join(cwd, 'package.json')
 const installed = (plugin) => join(cwd, 'node_modules', plugin.name)
 const run = (file, args) => execFileSync(file, args, { cwd, stdio: 'inherit' })
@@ -94,7 +94,7 @@ function remove(plugin) {
 }
 
 try {
-  writeFileSync(profile, JSON.stringify({ name: 'sat-upgrade-test', private: true }))
+  writeFileSync(profile, JSON.stringify({ name: 'bridge-upgrade-test', private: true }))
   writeFileSync(
     join(cwd, 'pnpm-workspace.yaml'),
     'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\nignoreScripts: true\n',

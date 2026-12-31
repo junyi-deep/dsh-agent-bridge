@@ -1,9 +1,9 @@
-.sat-link-trigger {
+.sab-link-trigger {
   display: inline-flex;
   flex: none;
   margin-inline-start: 2px;
 }
-.sat-link-trigger > button {
+.sab-link-trigger > button {
   display: grid;
   /* Host themes may leave less room than the icon. Center the track too. */
   place-content: center;
@@ -17,10 +17,10 @@
   color: inherit;
   cursor: pointer;
 }
-.sat-link-trigger > button:is(:hover, [aria-expanded='true']) {
+.sab-link-trigger > button:is(:hover, [aria-expanded='true']) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
-.sat.sat-threads {
+.sab.sab-threads {
   position: fixed;
   z-index: 1100;
   display: flex;
@@ -36,50 +36,50 @@
   scroll-padding: 0;
   overflow-wrap: anywhere;
 }
-.sat-threads :is(header, footer, .sat-thread-row, article > div) {
+.sab-threads :is(header, footer, .sab-thread-row, article > div) {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.sat-threads :is(header, footer, p) {
+.sab-threads :is(header, footer, p) {
   flex: none;
   margin: 0;
 }
-.sat-threads header strong,
-.sat-threads .sat-thread-row span {
+.sab-threads header strong,
+.sab-threads .sab-thread-row span {
   flex: 1;
   min-width: 0;
 }
-.sat-threads :is(strong, b, small) {
+.sab-threads :is(strong, b, small) {
   display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.sat-threads small,
-.sat-threads time {
+.sab-threads small,
+.sab-threads time {
   color: var(--sub);
   font-size: 12px;
   font-weight: 400;
 }
-.sat-threads > small,
-.sat-threads footer small {
+.sab-threads > small,
+.sab-threads footer small {
   margin-right: auto;
   white-space: normal;
   flex: none;
 }
-.sat-threads input {
+.sab-threads input {
   padding: 7px 10px;
 }
-.sat-threads footer {
+.sab-threads footer {
   justify-content: flex-end;
 }
-.sat-threads .sat-thread-body {
+.sab-threads .sab-thread-body {
   min-height: 44px;
   overflow: auto;
   overscroll-behavior: contain;
 }
-.sat-threads .sat-thread-row > button:first-child {
+.sab-threads .sab-thread-row > button:first-child {
   flex: 1;
   justify-content: flex-start;
   text-align: start;
@@ -87,29 +87,29 @@
   padding: 6px;
   gap: 10px;
 }
-.sat-threads .sat-thread-row svg {
+.sab-threads .sab-thread-row svg {
   flex: none;
 }
-.sat-threads article {
+.sab-threads article {
   padding: 8px 3px;
   white-space: pre-wrap;
 }
-.sat-threads article + article {
+.sab-threads article + article {
   border-top: 1px solid var(--edge);
 }
-.sat-threads article time {
+.sab-threads article time {
   margin-inline-end: auto;
 }
-.sat-threads [role='alert'] {
+.sab-threads [role='alert'] {
   color: var(--danger);
 }
-.sat-threads .sat-thread-segment {
+.sab-threads .sab-thread-segment {
   border-inline-start: 2px solid var(--accent);
   padding: 2px 8px;
   background: var(--hover);
   margin-block: 3px 8px;
 }
-.sat.sat-threads .sat-icon {
+.sab.sab-threads .sab-icon {
   width: 28px;
   min-height: 28px;
   padding: 0;
@@ -117,14 +117,14 @@
   background: transparent;
   color: var(--sub);
 }
-.sat.sat-threads .sat-icon:not(:disabled):hover {
+.sab.sab-threads .sab-icon:not(:disabled):hover {
   background: var(--hover);
   color: var(--ink);
 }
-.sat-threads article > div {
+.sab-threads article > div {
   margin-block-end: 3px;
 }
-.sat-threads .sat-switch-kernels {
+.sab-threads .sab-switch-kernels {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -132,26 +132,26 @@
   margin-bottom: 4px;
   border-block-end: 1px solid var(--edge);
 }
-.sat-threads .sat-switch-kernels button,
-.sat-threads .sat-switch-history {
+.sab-threads .sab-switch-kernels button,
+.sab-threads .sab-switch-history {
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.sat-threads .sat-switch-history[aria-pressed='true'] {
+.sab-threads .sab-switch-history[aria-pressed='true'] {
   background: var(--hover);
   color: var(--accent);
 }
-.sat-threads footer {
+.sab-threads footer {
   flex-wrap: wrap;
 }
-.sat.sat-threads.sat-account {
+.sab.sab-threads.sab-account {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
   max-height: calc(100dvh - 24px);
 }
-.sat-account > button {
+.sab-account > button {
   flex: none;
   white-space: normal;
 }

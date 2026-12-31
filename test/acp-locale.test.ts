@@ -80,7 +80,7 @@ test('Ultracode shows next-turn choices without changing current values or unloc
 })
 
 test('grouped modes, booleans and collaboration options preserve provider values and custom labels', () => {
-  const profile = { value: 'permission-profile:plan', name: 'Plan', description: 'Team profile' }
+  const profile = { value: 'permission-profile:plan', name: 'Plan', description: 'Project profile' }
   const model = {
     id: 'model',
     name: 'Mode',
@@ -157,7 +157,7 @@ test('grouped modes, booleans and collaboration options preserve provider values
 })
 
 test('OpenCode and Pi controls leave unrecognized modes untouched', () => {
-  const custom = { id: 'build', name: 'Team build', description: 'User-defined mode' }
+  const custom = { id: 'build', name: 'Project build', description: 'User-defined mode' }
   const result = chineseAcpControls({
     ...snapshot,
     modes: [
@@ -169,7 +169,7 @@ test('OpenCode and Pi controls leave unrecognized modes untouched', () => {
   })
   assert.deepEqual(
     result.modes?.map((m) => m.name),
-    ['执行', '规划', '推理强度 · 高', 'Team build'],
+    ['执行', '规划', '推理强度 · 高', 'Project build'],
   )
   assert.equal(result.modes?.at(-1), custom)
 })

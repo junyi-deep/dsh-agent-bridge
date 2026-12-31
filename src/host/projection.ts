@@ -30,7 +30,7 @@ export function transcript(parent: SessionHeader, provider: string, child: Deleg
     .update(JSON.stringify([parent.id, provider, child.nativeId]))
     .digest('hex')
     .slice(0, 36)
-  const id = SessionId('session-sat-' + hash)
+  const id = SessionId('session-bridge-' + hash)
   const { start, end } = child
   const label = cleanReport(child.label).replace(/\s+/g, ' ').slice(0, 100)
   const header: SessionHeader = {

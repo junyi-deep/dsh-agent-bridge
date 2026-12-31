@@ -112,7 +112,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
     }
     const source: InputTriggerSource = {
       trigger: '/',
-      name: 'sat-native-command',
+      name: 'bridge-native-command',
       showGroupTitle: false,
       order: -1,
       async candidates({ sessionId }, { position, query, signal }) {

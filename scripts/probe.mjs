@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-const cwd = await mkdtemp(join(tmpdir(), 'sat-'))
+const cwd = await mkdtemp(join(tmpdir(), 'bridge-'))
 const withSessions = process.argv.includes('--sessions')
 async function probe(command, ...args) {
   const agent = launchAgent({ command, args, env: {} })

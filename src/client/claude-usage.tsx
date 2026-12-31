@@ -37,7 +37,7 @@ export function ClaudeUsagePanel({
     }
   }, [sid, remote, running])
   return (
-    <div className="sat-claude-usage">
+    <div className="sab-claude-usage">
       {usage ? (
         <dl>
           {fields.map(([key, label]) => (

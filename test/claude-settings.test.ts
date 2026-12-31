@@ -8,7 +8,7 @@ const { ClaudeSettings } = await import(new URL('../lib/acp/lib/host/composition
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 function fixture(t: TestContext) {
-  const dir = mkdtempSync(join(tmpdir(), 'sat-settings-'))
+  const dir = mkdtempSync(join(tmpdir(), 'bridge-settings-'))
   const path = join(dir, 'settings.json')
   const write = (model: string, extra = {}) => {
     writeFileSync(path + '.tmp', JSON.stringify({ env: { ANTHROPIC_DEFAULT_OPUS_MODEL: model }, ...extra }))

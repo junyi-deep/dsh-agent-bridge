@@ -161,9 +161,9 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
   const group = data?.groups.find((g) => g.id === draft?.provider)
   const valid = group?.models.some((m) => m.id === draft?.model)
   return (
-    <section className="sat-settings">
+    <section className="sab-settings">
       <h3>新会话</h3>
-      <div className="sat-defaults">
+      <div className="sab-defaults">
         <label>
           默认内核
           <Choice
@@ -212,7 +212,7 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
         </Action>
       </div>
       <p>与 DSH 共用默认模型，已绑定的会话保持原内核。</p>
-      <div className="sat-health-heading">
+      <div className="sab-health-heading">
         <h3>内核管理</h3>
         <Action
           aria-busy={activity === 'loading' && !target}
@@ -227,7 +227,7 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
           {activity === 'loading' && !target ? '扫描中…' : '重新扫描'}
         </Action>
       </div>
-      <div role="status" className="sat-settings-note">
+      <div role="status" className="sab-settings-note">
         {note}
       </div>
       <Management form={form} remote={remote} agents={agents} refresh={load} revision={revision + changes} />
@@ -247,10 +247,10 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
             </>
           )
           return (
-            <div className="sat-health" key={row.id}>
+            <div className="sab-health" key={row.id}>
               {details?.length ? (
                 <Action
-                  className="sat-health-name"
+                  className="sab-health-name"
                   title={(open ? '收起' : '查看') + row.name + ' 的命令路径与诊断'}
                   aria-expanded={open}
                   onClick={() => expand(open ? undefined : row.id)}
@@ -262,14 +262,14 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
                 <strong>{label}</strong>
               )}
               <span
-                className="sat-health-state"
+                className="sab-health-state"
                 data-ok={
                   info?.state === 'ready' || (row.id === 'dsh' && row.status === '有可选模型') || undefined
                 }
               >
                 {busy && !agents ? '检查中' : row.status}
               </span>
-              <span className="sat-version">{row.version}</span>
+              <span className="sab-version">{row.version}</span>
               {row.action && (
                 <Action
                   disabled={busy}
@@ -280,7 +280,7 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
                 </Action>
               )}
               {open && (
-                <div className="sat-health-detail">
+                <div className="sab-health-detail">
                   {details.map((text) => (
                     <div key={text}>{text}</div>
                   ))}

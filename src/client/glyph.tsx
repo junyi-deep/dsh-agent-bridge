@@ -64,7 +64,7 @@ const solidPaths = {
 export function Glyph({ name, solid }: { name: keyof typeof paths; solid?: boolean }) {
   if (solid && name in solidPaths)
     return (
-      <svg width="16" height="16" viewBox="0 0 24 24" className="sat-glyph sat-solid" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" className="sab-glyph sab-solid" aria-hidden="true">
         <circle cx="12" cy="12" r="11" fill="currentColor" />
         <path
           d={solidPaths[name as keyof typeof solidPaths]}
@@ -79,7 +79,7 @@ export function Glyph({ name, solid }: { name: keyof typeof paths; solid?: boole
   return (
     <svg
       aria-hidden="true"
-      className="sat-glyph"
+      className="sab-glyph"
       viewBox="0 0 24 24"
       width="17"
       height="17"
@@ -103,7 +103,7 @@ export function IconAction({
   'name'
 >) {
   return (
-    <Action type="button" className="sat-icon" title={label} aria-label={label} {...props}>
+    <Action type="button" className="sab-icon" title={label} aria-label={label} {...props}>
       <Glyph key={name} name={name} />
     </Action>
   )

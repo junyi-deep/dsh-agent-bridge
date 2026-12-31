@@ -182,7 +182,7 @@ test('a reused ordinal cannot authorize replacing the prefix and oversized turns
   assert.equal(JSON.parse(packed).at(-1)[2], 'final')
 })
 const key = crypto.randomUUID(),
-  marker = '[[sat-delegate:' + key + ']]'
+  marker = '[[bridge-delegate:' + key + ']]'
 const grants = () => new Map([[key, { sid: 'A', ...route, expires: Date.now() + 60000 }]])
 test('delegation chips are scoped, expiring, and consumed atomically', () => {
   const g = grants()

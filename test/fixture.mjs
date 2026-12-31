@@ -76,7 +76,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       send({ id, result: { stopReason: 'end_turn' } })
       continue
     }
-    if (JSON.stringify(params.prompt).includes('SAT_PERMISSION')) {
+    if (JSON.stringify(params.prompt).includes('BRIDGE_PERMISSION')) {
       const toolCallId = randomUUID()
       const toolCall = {
         toolCallId,

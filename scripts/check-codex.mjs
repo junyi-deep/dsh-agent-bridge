@@ -9,8 +9,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
-const cwd = await mkdtemp(join(tmpdir(), 'sat-codex-'))
-const home = await mkdtemp(join(tmpdir(), 'sat-home-'))
+const cwd = await mkdtemp(join(tmpdir(), 'bridge-codex-'))
+const home = await mkdtemp(join(tmpdir(), 'bridge-home-'))
 const requests = []
 const turns = new Set(['one', 'two', 'continue-one', 'continue-two'])
 const server = createServer(async (req, res) => {

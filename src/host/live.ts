@@ -166,7 +166,7 @@ export class LiveMailbox {
       return seen.sid === q.sid && seen.receipt.question === q.text ? this.receipts(q.sid) : error(expired)
     const t = this.tickets.get(q.pin)
     if (!t || t.sid !== q.sid) return error(expired)
-    if (!q.text.trim() || /\x00|\[\[sat-delegate:|dsh-session:/.test(q.text))
+    if (!q.text.trim() || /\x00|\[\[bridge-delegate:|dsh-session:/.test(q.text))
       return error('只支持纯文本，不能混入引用或委派。')
     const route = JSON.stringify([t.adapter.engine, t.peer.id])
     if (this.reservations.has(route)) return error('正在等待该会话回复，请稍后再发。')

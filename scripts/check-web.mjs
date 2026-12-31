@@ -143,7 +143,7 @@ try {
     await group.hover()
     await tip('Lab ' + id)
     await group.click()
-    await page.locator('button:visible .sat-model-name').last().click()
+    await page.locator('button:visible .sab-model-name').last().click()
     if (confirm) {
       await button(confirm).click()
       await page.getByRole('dialog', { name: '切换内核' }).waitFor({ state: 'hidden', timeout: 3800 })
