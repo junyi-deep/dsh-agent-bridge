@@ -41,7 +41,7 @@
 
 ## 5　成品验收
 
-- [ ] 在 macOS、Linux、Windows 运行 `pnpm check` 和 `pnpm pack:plugins`。检查开发依赖、测试监听插件及旧入口均未进入成品。
+- [x] 在 [macOS、Linux、Windows](https://github.com/junyi-deep/dsh-agent-bridge/actions/runs/53009706404) 运行 `pnpm check` 和 `pnpm pack:plugins`。检查开发依赖、测试监听插件及旧入口均未进入成品。
 - [x] 在 macOS 隔离 Web 环境验证本地压缩包安装、重启、停用、启用、卸载和重装。
 - [x] 按[验证说明](verification.md)检查真实 Web 宿主下的键盘、悬停、模拟触屏、提示气泡及无障碍名称。另用[生命周期检查](../scripts/verify-lifecycle.mjs)验证损坏配置与注册冲突的隔离。
 - [x] 更新[安装文档](../README.md)与[能力矩阵](dsh-events.md)，区分真实宿主、模拟内核和未覆盖场景。构建和验收不包含发布、推送或修改日常 DSH 配置。

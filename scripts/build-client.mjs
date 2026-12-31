@@ -29,7 +29,11 @@ const result = await build({
             minify: true,
           })
           modules.set(filename, code.toString())
-          const classes = Object.fromEntries(Object.entries(exports ?? {}).map(([local, item]) => [local, item.name]))
+          // Lightning CSS returns exports in an unspecified order. Keep the
+          // bundled class map identical across builds of the same release.
+          const classes = Object.fromEntries(
+            Object.keys(exports ?? {}).sort().map((local) => [local, exports[local].name]),
+          )
           return { contents: JSON.stringify(classes), loader: 'json' }
         })
       },

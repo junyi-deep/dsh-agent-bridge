@@ -4,11 +4,18 @@
 
 | 入口 | 运行环境与覆盖内容 | 边界 |
 | --- | --- | --- |
-| [DSH Web](../scripts/check-web.mjs) | macOS 上的 DSH 0.4.0-rc.1 和 Chrome。安装预编译压缩包，首次启动不预写 Bridge 配置。验证停用、启用、卸载、重装、设置分区及插件配置跳转、返回窗口后自动更新登录状态、重启后默认账号和禁用状态、模型选择、键盘与悬停气泡、模拟触屏直接操作 | 真实宿主，模拟 CLI。未验证日常 Tauri 实例或触屏实机 |
+| [DSH Web](../scripts/check-web.mjs) | macOS 上的 DSH 0.4.0-rc.1 和 Chrome。安装预编译压缩包，首次启动不预写 Bridge 配置。验证停用、启用、卸载、重装、设置分区及插件配置跳转、返回窗口后自动更新登录状态、重启后默认账号和禁用状态、模型选择、键盘与悬停气泡、模拟触屏直接操作 | 真实宿主，模拟 CLI。Tauri 另行手动验证，未覆盖触屏实机 |
 | [Claude 和 Codex ACP](../scripts/verify-bridges.mjs) | `pnpm check` 通过标准输入输出与成品握手，模拟 Claude CLI 验证空闲时拒绝追加、资源字段过滤和 413 提示。构建后另跑 [`pnpm test:codex`](../scripts/check-codex.mjs)，用 Codex 0.180.0 验证空闲追加、资源上报、写锁、恢复和历史回放 | 真实 Codex 测试在 macOS arm64 上使用临时 HOME 和本地回环模型。Claude ACP 使用真实 SDK 和模拟 CLI。未调用付费模型 |
 | [换号和会话](../test/kernel-switch.test.ts) | 临时 SQLite、模拟协议对端和宿主服务。100 条会话切换默认账号时不发送请求。分别检查默认账号不可用、在途任务、授权方向、撤销、回执丢失、原线程恢复和回滚 | 100 条会话在自动化测试中创建，Web 另行验证一条会话的连续换号 |
 | [工具事件](dsh-events.md) | 独立 Web 监听插件检查三种协议的回合、消息和工具活动。Stream JSON 用例覆盖内核工具失败、MCP 回调及宿主执行关联。导入并重开历史摘录只提交一条记录 | 直接工具、撤权、拒绝、未知结果与恢复回放另用隔离服务验证。模拟 CLI 保留回执，真实客户端和其他插件可能不同 |
 | [打包检查](../scripts/pack-plugins.mjs) | `pnpm check` 验证根入口、配置和生命周期。`pnpm pack:plugins` 核对 npm 归档清单、运行时入口和许可文件。CI 分别在 macOS、Linux、Windows 构建和测试 | 平台结果以对应提交的 CI 为准。市场检查验证公开索引中的已发布版本 |
+
+## 0.4.0 发布验收
+
+- [三个平台的检查](https://github.com/junyi-deep/dsh-agent-bridge/actions/runs/53009706404)均通过。macOS arm64 本机使用 Node 26.13.1 和 pnpm 12.6.0，225 项通过，跳过 1 项 Windows 专属检查。压缩包共 326 个文件。
+- [DSH Web](../scripts/check-web.mjs) 在独立环境中验证同一会话连续换号、跨内核切换并恢复原线程、原生菜单的推理等级、上下文回退、自动压缩和历史导入。模拟 Codex 子代理返回消息后，展开详情可见回复。自定义 ACP 分别验证拒绝和允许一次，另检查引用面板与委派菜单。
+- 本机 DSH Tauri 在首次重启 Harness 后出现白屏，完整退出并重新打开应用后恢复。核对已有 DSH 与 Claude Code 会话中的单一模型入口、推理等级、团队开关和内核上下文读数。未在日常账号发送消息。
+- [原生直连测试](../test/native-direct-live.test.ts)使用真实 Claude Code 2.1.351、Codex 0.180.0 和回环模型。另跑 [Codex ACP](../scripts/check-codex.mjs) 与[隔离安装测试](../test/manager-real.test.ts)，后者验证 Claude Code 2.1.358、Codex 0.180.0、OpenCode 1.19.6、Pi 1.12.0、agy 1.6.7 的安装、版本和卸载。未验证各服务商的真实付费对话或所有第三方插件。
 
 ## 0.3.0 的实测与边界
 
