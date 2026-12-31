@@ -25,7 +25,7 @@ for (const file of [
 ])
   assert(files.has(file.replace(/^\.\//, '')), 'Missing from archive: ' + file)
 for (const path of files) {
-  assert.doesNotMatch(path, /(^|\/)(?:node_modules|test|fixtures|scripts)(?:\/|$)|event-observer/)
+  assert.doesNotMatch(path, /(^|\/)(?:node_modules|test|fixtures|scripts)(?:\/|$)|(?:event|web)-observer/)
   assert(pkg.files.includes(path.split('/')[0]) || path === 'package.json', path)
 }
 const file = resolve('dist', archive.filename)
