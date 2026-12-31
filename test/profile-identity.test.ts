@@ -1,49 +1,13 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { cp, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
-import { registerHooks } from 'node:module'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { after, before, test } from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { after, test } from 'node:test'
 
-const { buildProfileIdentity } = await import(
-  new URL('../scripts/build-profile-identity.mjs', import.meta.url).href
-)
-const reference = import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')
 const root = await realpath(await mkdtemp(join(tmpdir(), 'bridge-profile-')))
-const moduleURL = pathToFileURL(join(root, 'lib/persistence/sidecar.js')).href
-
-before(async () => {
-  await writeFile(join(root, 'package.json'), '{"type":"module"}')
-  await cp(join(dirname(fileURLToPath(reference)), 'lib'), join(root, 'lib'), {
-    recursive: true,
-    filter: (file) => !file.endsWith('.map') && !file.endsWith('.d.ts'),
-  })
-  await buildProfileIdentity(root)
-  const registry = await readFile(join(root, 'lib/host/composition/installed-profile-registry.js'), 'utf8')
-  assert.match(registry, /const syncBridgeProfiles = bridgeProfileSync\(sidecar\);/)
-  assert.match(registry, /profileInstances = syncBridgeProfiles\(ids\);/)
-  const base = pathToFileURL(root).href + '/'
-  const hooks = registerHooks({
-    resolve(name, meta, next) {
-      if (
-        meta.parentURL?.startsWith(base) &&
-        !name.startsWith('.') &&
-        !name.startsWith('node:') &&
-        !name.startsWith('file:')
-      )
-        return next(name, { ...meta, parentURL: reference })
-      return next(name, meta)
-    },
-  })
-  try {
-    await import(moduleURL)
-  } finally {
-    hooks.deregister()
-  }
-})
+const moduleURL = new URL('../lib/acp/lib/persistence/sidecar.js', import.meta.url).href
 after(() => rm(root, { recursive: true, force: true }))
 
 const defaults = ['claude', 'codex', 'opencode', 'pi']
@@ -139,4 +103,18 @@ test('a failed sidecar commit does not replace the last known profile list', asy
   assert.throws(() => sync([]), /rollback/)
   sync([])
   assert.deepEqual(prior, [[], ['claude-native'], ['claude-native']])
+})
+
+test('an unavailable managed CLI keeps the same profile identity when it returns', async () => {
+  const { createAcpSidecar, bridgeProfileSync } = await import(moduleURL)
+  const store = createAcpSidecar({ root: await mkdtemp(join(root, 'offline-')) })
+  try {
+    const sync = bridgeProfileSync(store)
+    const id = 'p-' + randomUUID()
+    const original = sync([id]).get(id)
+    sync([])
+    assert.equal(sync([id]).get(id), original)
+  } finally {
+    store.dispose()
+  }
 })

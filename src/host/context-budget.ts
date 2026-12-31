@@ -63,7 +63,7 @@ export class ContextBudgets {
       last?.kind !== 'user' ||
       !('rpcId' in last) ||
       (last.principal && last.principal.kind !== 'owner') ||
-      String(last.rpcId).startsWith('sat-command-')
+      String(last.rpcId).startsWith('bridge-command-')
     )
       return
     const children = await this.ctx.get('agentBridgeChildren', false)?.list(sid)
@@ -90,7 +90,7 @@ export class ContextBudgets {
     agent.followup(
       createUserMessage({
         content: [{ type: 'text', text: commandToken(provider, 'compact') }],
-        source: { kind: 'user', rpcId: 'sat-command-' + randomUUID() } as Parameters<
+        source: { kind: 'user', rpcId: 'bridge-command-' + randomUUID() } as Parameters<
           typeof createUserMessage
         >[0]['source'],
       }),

@@ -30,7 +30,10 @@ for (const file of [
 await writeFile(join(out, 'package.json'), JSON.stringify(pkg, null, 2) + '\n')
 await cp(join(root, 'lib', 'bridge-client.js'), join(out, 'lib/client.js'))
 for (const dir of ['acp', 'bridges'])
-  await cp(join(root, 'lib', dir), join(out, 'lib', dir), { recursive: true })
+  await cp(join(root, 'lib', dir), join(out, 'lib', dir), {
+    recursive: true,
+    filter: (path) => !path.endsWith('.d.ts') && !path.endsWith('.map') && !path.endsWith('typert.remote-client.js'),
+  })
 // Bundle only relative modules. DSH owns the Cordis, Session and schema
 // identities. Keep the adapter's package imports and worker URLs intact.
 const { metafile } = await build({
@@ -51,8 +54,7 @@ for (const entry of Object.values(metafile.outputs))
   for (const { path, external } of entry.imports) {
     if (!external || isBuiltin(path) || path.startsWith('@deepseek-ai/')) continue
     assert(
-      pkg.imports?.[path] ||
-        Object.keys(pkg.dependencies).some((d) => path === d || path.startsWith(d + '/')),
+      pkg.imports?.[path] || Object.keys(pkg.dependencies).some((d) => path === d || path.startsWith(d + '/')),
       'Unresolved runtime dependency ' + path + ' in ' + pkg.name,
     )
   }

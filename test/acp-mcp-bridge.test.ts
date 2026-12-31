@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict'
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { after, before, test, type TestContext } from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { test, type TestContext } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { eventObserver } from './fixtures/event-observer.ts'
@@ -12,8 +9,8 @@ import { ToolStep, NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 
-const { buildMcpBridge, teamMcpNames } = await import(
-  new URL('../scripts/acp-mcp-bridge.mjs', import.meta.url).href
+const { teamMcpNames } = await import(
+  new URL('../lib/acp/lib/host/tools/mcp-names.mjs', import.meta.url).href
 )
 const claude = new URL('./dist/', import.meta.resolve('@agentclientprotocol/claude-agent-acp/package.json'))
 const { mcpToolName } = await import(new URL('tool-calls/reporters/interaction.js', claude).href)
@@ -63,23 +60,10 @@ test('generated aliases cannot shadow native tools even after client normalizati
   }
 })
 
-// Run the actual generated bridge and upstream MCP transport on loopback. A
-// temporary sibling of the adapter resolves its actual dependencies and
-// host peers without a Windows junction into pnpm's virtual store.
-const root = dirname(fileURLToPath(import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')))
-const dest = await mkdtemp(join(dirname(root), '.sat-mcp-'))
-after(() => rm(dest, { recursive: true, force: true }))
-before(async () => {
-  await writeFile(join(dest, 'package.json'), '{"type":"module"}')
-  await cp(join(root, 'lib'), join(dest, 'lib'), {
-    recursive: true,
-    filter: (path) => !path.endsWith('.map') && !path.endsWith('.d.ts'),
-  })
-  await buildMcpBridge(root, dest)
-})
-
+// Exercise the same scoped MCP transport that the packaged Bridge uses.
+const bridgeUrl = new URL('../lib/acp/lib/host/tools/bridge.js', import.meta.url).href
 async function fixture(t: TestContext, profile = 'claude', names = catalog) {
-  const { createDshToolBridge } = await import(pathToFileURL(join(dest, 'lib/host/tools/bridge.js')).href)
+  const { createDshToolBridge } = await import(bridgeUrl)
   const agent = { id: 'sat-agent', session: {}, inbox: { nextStep: [], nextTurn: [] } }
   const calls: { name: string; arguments: string; id: string }[] = []
   const received: string[] = []
@@ -249,7 +233,7 @@ test('Codex approvals match the wire name while presenting the native name', asy
 })
 
 test('a DSH plugin sees host and MCP execution, but only logged calls enter session history', async (t) => {
-  const { createDshToolBridge } = await import(pathToFileURL(join(dest, 'lib/host/tools/bridge.js')).href)
+  const { createDshToolBridge } = await import(bridgeUrl)
   const ctx = new Context()
   const session = await freshSession(t, ctx, 'observer-session')
   const agent = { id: session.id, session, inbox: { nextStep: [], nextTurn: [] } } as unknown as Agent
@@ -321,9 +305,7 @@ test('a DSH plugin sees host and MCP execution, but only logged calls enter sess
 // A DSH registration can exist for one Agent only. Exercise the actual registry,
 // step capture, approval fence and execution pipeline across a grant change.
 test('Claude MCP follows session grants and does not replay revoked knowledge results', async (t) => {
-  const { createDshToolBridge, createDshToolBridgeKey } = await import(
-    pathToFileURL(join(dest, 'lib/host/tools/bridge.js')).href
-  )
+  const { createDshToolBridge, createDshToolBridgeKey } = await import(bridgeUrl)
   const ctx = new Context()
   const agent = {
     id: 'owner',

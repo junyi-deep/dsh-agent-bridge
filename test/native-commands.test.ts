@@ -5,7 +5,7 @@ import { commandName, commandToken, parseToken, unwrapCommand } from '../src/sha
 import { directoryFor, searchCommands } from '../src/client/native-directory.ts'
 
 const { pickedCommand, commandBlocks } = await import(
-  new URL('../scripts/acp-command-bridge.mjs', import.meta.url).href
+  new URL('../lib/acp/lib/contract/commands.mjs', import.meta.url).href
 )
 const session = { sessionId: 's', profileId: 'claude', freshness: 'live' as const }
 const preview = [{ name: 'preview', description: '本地', kind: 'command' as const }]
@@ -95,7 +95,7 @@ test('exact matches do not bury DSH homonyms under description-only hits', () =>
   }
 })
 
-const source = { kind: 'user', rpcId: 'sat-command-' + randomUUID(), principal: { kind: 'owner' } }
+const source = { kind: 'user', rpcId: 'bridge-command-' + randomUUID(), principal: { kind: 'owner' } }
 const command = { type: 'text', text: '/model Foo' }
 const user = { source, content: [command] }
 const image = { type: 'image', data: 'png' }
@@ -104,7 +104,7 @@ test('the bridge requires a direct owner selection and keeps generated context o
     { ...source, rpcId: randomUUID() },
     { ...source, kind: 'tool' },
     { ...source, principal: { kind: 'guest' } },
-    { ...source, rpcId: 'sat-command-' + '-'.repeat(36) },
+    { ...source, rpcId: 'bridge-command-' + '-'.repeat(36) },
   ])
     assert.equal(pickedCommand([{ ...user, source: other }]), undefined)
   const generated = ['skill-catalog', 'time-context', 'runtime-context', 'model-selection'].map((kind) => ({

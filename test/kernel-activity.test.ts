@@ -4,9 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
-const adapter = import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')
+const adapter = new URL('../lib/acp/',import.meta.url)
 const load = (path: string) => import(new URL('lib/' + path + '.js', adapter).href)
-const { journalOwner } = await import(new URL('../scripts/kernel-activity.mjs', import.meta.url).href)
+const { journalOwner } = await import(new URL('../lib/acp/lib/host/composition/kernel-activity.mjs', import.meta.url).href)
 
 test('activity window between parking a text-only turn and the next session/new retains verified read access only', async (t) => {
   const { createAcpSidecar } = await load('persistence/sidecar')

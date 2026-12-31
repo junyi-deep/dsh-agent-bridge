@@ -4,7 +4,7 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { ClaudeSettings } = await import(new URL('../scripts/claude-settings.mjs', import.meta.url).href)
+const { ClaudeSettings } = await import(new URL('../lib/acp/lib/host/composition/claude-settings.mjs', import.meta.url).href)
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 function fixture(t: TestContext) {
