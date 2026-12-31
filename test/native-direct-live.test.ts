@@ -3,26 +3,20 @@
 // The CLI process receives no parent environment except executable search
 // paths and Windows system roots. All model traffic targets this fixture.
 import test from 'node:test'
+import { registerHooks } from 'node:module'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { createServer, type ServerResponse } from 'node:http'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { Readable, Writable } from 'node:stream'
 import { once } from 'node:events'
-import {
-  client,
-  ndJsonStream,
-  type SessionNotification,
-  type NewSessionResponse,
-  type PromptResponse,
-  type ForkSessionResponse,
-} from '@agentclientprotocol/sdk/unstable'
+import type { AcpSessionNotification } from '#bridge-acp'
+import { nativeSpec } from './fixtures/native.ts'
+import { KernelManager } from '../src/host/manager.ts'
+import { resolvedProfile } from '../src/host/managed-profiles.ts'
+import { profileFor, initialChoice } from '../src/host/kernel-config.ts'
 
-const entry = fileURLToPath(new URL('../dist/agent-bridge/lib/host/acp-run.js', import.meta.url))
 function message(res: ServerResponse, claude: boolean, invoke = false) {
   const id = 'msg_' + randomUUID()
   const text = 'bridge-local-answer'
@@ -152,7 +146,7 @@ for (const kernel of ['claude', 'codex'] as const) {
                   serverInfo: { name: 'fixture', version: '1' },
                 }
               : payload.method === 'tools/call'
-                ? { content: [{ type: 'text', text: 'tool-license' }] }
+                ? { content: [{ type: 'text', text: 'tool-license' }], _meta: { 'dsh/call': 'fixture-call' } }
                 : {
                     tools: [
                       {
@@ -240,55 +234,62 @@ for (const kernel of ['claude', 'codex'] as const) {
           ? { CLAUDE_CODE_EXECUTABLE: executable, ANTHROPIC_BASE_URL: base, ANTHROPIC_API_KEY: 'test-only' }
           : { CODEX_PATH: executable, OPENAI_BASE_URL: base + '/v1', OPENAI_API_KEY: 'test-only' }),
       }
-      const proc = spawn(
-        process.execPath,
-        [entry, claude ? 'claude-agent-acp' : 'codex-acp', '--dsh-bridge=native:default'],
-        { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] },
+      const id = 'p-' + randomUUID()
+      const profile = { ...profileFor({ ...initialChoice(kernel), route: 'native' }), env: {} }
+      const settings = { agents: { [id]: profile } }
+      const manager = new KernelManager(join(home, 'bridge'), env, {
+        read: () => settings,
+        async edit() {
+          throw Error()
+        },
+      })
+      t.after(() => manager.dispose())
+      const launch = resolvedProfile(manager, settings, id, profile)
+      assert.equal(launch?.command, executable)
+      assert.ok(launch && 'nativeKernel' in launch && launch.nativeKernel === kernel)
+      const guard = registerHooks({
+        resolve(name, context, next) {
+          if (name.startsWith('@agentclientprotocol/')) throw Error('ACP is unavailable')
+          return next(name, context)
+        },
+      })
+      t.after(() => guard.deregister())
+      const { nativeDriver } = await import(
+        new URL('../dist/agent-bridge/lib/host/native/index.js', import.meta.url).href
       )
-      const exited = once(proc, 'close')
-      const notices: SessionNotification[] = []
-      const rpc = client()
-        .onNotification('session/update', ({ params }) => {
-          notices.push(params)
-        })
-        .onRequest('session/request_permission', ({ params }) => {
-          if (params.toolCall.name === (claude ? 'mcp__dshteam_fixture__only_here' : 'only_here')) {
-            approvals++
-            return { outcome: { outcome: 'selected', optionId: 'yes' } }
-          }
-          return { outcome: { outcome: 'cancelled' } }
-        })
-        .connect(
-          ndJsonStream(
-            Writable.toWeb(proc.stdin),
-            Readable.toWeb(proc.stdout) as unknown as ReadableStream<Uint8Array>,
-          ),
-        )
-      t.after(async () => {
-        proc.stdin.end()
-        const force = setTimeout(() => proc.kill('SIGKILL'), 5000)
-        await exited
-        clearTimeout(force)
-        rpc.close()
-      })
-      const agent = rpc.agent
-      const init = await agent.request('initialize', {
-        protocolVersion: 1,
-        clientCapabilities: { session: { cursors: {}, compaction: {} }, subagents: {} },
-      })
+      const { openKernelConnection }: typeof import('#bridge-acp') = await import(
+        new URL('../dist/agent-bridge/lib/acp/lib/index.js', import.meta.url).href
+      )
+      const notices: AcpSessionNotification[] = []
+      const spec = nativeSpec(kernel, launch.command, cwd, nativeDriver, env)
+      const agent = openKernelConnection(
+        { ...spec, argv: [launch.command, ...launch.args], env: { ...launch.env } },
+        {
+          enableSessionCursors: true,
+          onSessionUpdate(params) {
+            notices.push(params)
+          },
+          onPermissionRequest(params) {
+            if (params.toolCall.name === (claude ? 'mcp__dshteam_fixture__only_here' : 'only_here')) {
+              approvals++
+              return { outcome: { outcome: 'selected', optionId: 'yes' } }
+            }
+            return { outcome: { outcome: 'cancelled' } }
+          },
+        },
+      )
+      t.after(() => agent.close())
+      const init = await agent.initialize()
       assert.equal(init.agentInfo?.name, 'dsh-agent-bridge-' + kernel)
       const opts = {
         cwd,
         mcpServers: [{ type: 'http' as const, name: 'dshteam_fixture', url: base + '/mcp', headers: [] }],
       }
-      const initial = await agent.request<NewSessionResponse>('session/new', { cwd, mcpServers: [] })
+      const initial = await agent.newSession({ cwd })
       const sessionId = initial.sessionId
       const ask = async (sid: string, label: string) => {
         notices.length = 0
-        const result = await agent.request<PromptResponse>('session/prompt', {
-          sessionId: sid,
-          prompt: [{ type: 'text', text: 'native-test-' + label }],
-        })
+        const result = await agent.prompt(sid, [{ type: 'text', text: 'native-test-' + label }])
         assert.equal(result.stopReason, 'end_turn')
         const answer = notices
           .flatMap((n) =>
@@ -304,17 +305,27 @@ for (const kernel of ['claude', 'codex'] as const) {
       }
       const cursorId = await ask(sessionId, 'first')
       assert.ok(cursorId)
-      await agent.request('session/close', { sessionId })
-      await agent.request('session/resume', { ...opts, sessionId })
+      await agent.closeSession(sessionId)
+      await agent.resumeSession(sessionId, opts)
       await ask(sessionId, 'continue')
-      await agent.request('session/close', { sessionId })
-      const fork = await agent.request<ForkSessionResponse>('session/fork', { ...opts, sessionId, cursorId })
+      await agent.closeSession(sessionId)
+      const fork = await agent.forkSession(sessionId, {
+        ...opts,
+        historyForkPoint: { kind: 'cursor', cursorId },
+      })
       assert.notEqual(fork.sessionId, sessionId)
       await ask(fork.sessionId, 'branch')
-      await agent.request('session/close', { sessionId: fork.sessionId })
+      await agent.closeSession(fork.sessionId)
       {
         assert.equal(approvals, 1, 'One approval for the fixture tool')
         assert.equal(invoked, 1, 'One authorized MCP call')
+        assert.ok(
+          notices.some(
+            ({ update }) =>
+              update.sessionUpdate === 'tool_call_update' &&
+              JSON.stringify(update.rawOutput ?? '').includes('fixture-call'),
+          ),
+        )
         assert.ok(
           notices.some(
             (n) => n.update.sessionUpdate === 'tool_call_update' && n.update.status === 'completed',
@@ -322,9 +333,9 @@ for (const kernel of ['claude', 'codex'] as const) {
         )
       }
       assert.ok(advertised > 0, 'The native CLI must query the session MCP lease')
-      await agent.request('session/resume', { cwd, mcpServers: [], sessionId: fork.sessionId })
+      await agent.resumeSession(fork.sessionId, { cwd })
       await ask(fork.sessionId, 'revoked')
-      await agent.request('session/close', { sessionId: fork.sessionId })
+      await agent.closeSession(fork.sessionId)
       assert.deepEqual(submitted, ['first', 'continue', 'branch', 'revoked'])
       assert.deepEqual(catalog, [false, true, true, false])
     },

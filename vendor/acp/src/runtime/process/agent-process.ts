@@ -81,7 +81,7 @@ export class AcpAgentProcess {
   private closePromise: Promise<void> | undefined
 
   constructor(
-    args: { argv: readonly string[]; cwd: string; env: Record<string, string>; subprocess: SubprocessSeam },
+    args: { argv: readonly string[]; cwd: string; env: NodeJS.ProcessEnv; subprocess: SubprocessSeam },
     options: AcpProcessOptions = {},
   ) {
     const command = args.argv[0]

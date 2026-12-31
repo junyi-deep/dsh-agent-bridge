@@ -138,7 +138,7 @@ test('unavailable commands report non-dispatch so ACP can clear its pending turn
 })
 
 test('built-in cold hints are translated, can be shadowed, and never survive a live announcement', () => {
-  const local = directoryFor('s', provider, undefined, [])
+  const local = directoryFor('s', provider, undefined, [], true, 'claude')
   assert.equal(searchCommands(local, provider, '设置 Claude')[0]?.name, 'model')
   assert.equal(
     directoryFor('s', provider, undefined, [{ ...model, kind: 'command' }])[0]?.description,
@@ -152,15 +152,15 @@ test('built-in cold hints are translated, can be shadowed, and never survive a l
     },
   }
   assert.deepEqual(
-    directoryFor('s', provider, connected, []).map((x) => x.description),
+    directoryFor('s', provider, connected, [], true, 'claude').map((x) => x.description),
     ['查看当前上下文用量'],
   )
   assert.equal(
     directoryFor('s', provider, connected, [], false)[0]?.description,
     'Show current context usage',
   )
-  assert.equal(directoryFor('s', 'acp-pi', undefined, [])[0]?.name, 'session')
-  assert.equal(directoryFor('s', 'acp-codex', undefined, [])[0]?.name, 'skills')
+  assert.equal(directoryFor('s', 'acp-work', undefined, [], true, 'pi')[0]?.name, 'session')
+  assert.equal(directoryFor('s', 'acp-work', undefined, [], true, 'codex')[0]?.name, 'skills')
 })
 
 test('custom Codex profile preserves a live dollar skill throughout selection and dispatch', () => {
@@ -194,9 +194,9 @@ test('Codex only shows account and plan controls when announced, retaining custo
     { name: 'logout', description: 'Project-specific exit' },
   ]
   const live = { ...session, profileId: 'codex', nativeCommands: { connectionId: 'c', commands: items } }
-  const preview = directoryFor('s', codex, undefined, [])
+  const preview = directoryFor('s', codex, undefined, [], true, 'codex')
   assert.ok(!preview.some((x) => x.name === 'logout' || x.name === 'plan'))
-  const rows = directoryFor('s', codex, live, [])
+  const rows = directoryFor('s', codex, live, [], true, 'codex')
   assert.deepEqual(
     rows.map((x) => x.description),
     ['查看 MCP 服务状态，或重新连接', '开启计划模式', 'Project-specific exit'],

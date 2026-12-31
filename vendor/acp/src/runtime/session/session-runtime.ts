@@ -24,7 +24,7 @@ import type { AcpHistoryForkPoint } from '../../contract/fork-point.ts'
 import { AcpPromptForkPoints, AcpSessionForkCursors } from './fork-point.ts'
 import { CodexForkReplay } from './codex-fork-replay.ts'
 import { isCodexMessageForkPeer } from '../../agents/codex.ts'
-import { AcpClientConnection, supportsFork } from '../../protocol/v1/connection.ts'
+import { type KernelConnection, openKernelConnection, supportsFork } from '../../protocol/v1/connection.ts'
 import type { AcpConnectionSpec, AcpSpawnPlanView } from '../process/types.ts'
 import type { OpenCodeProjectPermissionLease } from '../process/opencode-project-permissions.ts'
 import type { SubprocessSeam } from '../process/subprocess.ts'
@@ -78,6 +78,7 @@ function assertBoundAgent(
     throw new Error('The ACP connection does not match the Agent recorded for this session')
 }
 export interface AcpRuntimeConfig {
+  readonly nativeKernel?: import('./native-driver.ts').NativeKernel
   readonly command: string
   readonly args: readonly string[]
   readonly env: Record<string, string>
@@ -293,7 +294,7 @@ function isAborted(signal: AbortSignal | undefined): boolean {
 interface RuntimeStartup {
   readonly controller: AbortController
   readonly task: Promise<void>
-  connection: AcpClientConnection | undefined
+  connection: KernelConnection | undefined
   cleanup: Promise<void> | undefined
 }
 
@@ -304,7 +305,7 @@ interface RuntimeCommandDirectory {
 
 interface SessionCreation {
   readonly stageControls: boolean
-  readonly connection: AcpClientConnection
+  readonly connection: KernelConnection
   readonly connectionAbort: AbortController
   readonly updates: Map<
     string,
@@ -348,17 +349,17 @@ function isTransientSessionRefreshFailure(error: unknown): boolean {
 /** A bounded, detached ACP session configuration snapshot. */
 /** One reusable ACP connection/session, lazily started on the first prompt. */
 export class AcpSessionRuntime {
-  private verifiedReviewConnection: AcpClientConnection | undefined
-  private connection: AcpClientConnection | undefined
+  private verifiedReviewConnection: KernelConnection | undefined
+  private connection: KernelConnection | undefined
   private mcpLease: AcpMcpLease | undefined
   private mcpKey: unknown
   /** Present from launch verification through durable adoption of this exact transport. */
   private launchRestore:
-    { readonly originalId: string; connection?: AcpClientConnection; mayStartReplacement: boolean } | undefined
-  private readonly unconfirmedExits = new Set<AcpClientConnection>()
+    { readonly originalId: string; connection?: KernelConnection; mayStartReplacement: boolean } | undefined
+  private readonly unconfirmedExits = new Set<KernelConnection>()
   private sessionId: string | undefined
   private forkReplayRead:
-    { connection: AcpClientConnection; sessionId: string; replay: CodexForkReplay; settled: Promise<void> } | undefined
+    { connection: KernelConnection; sessionId: string; replay: CodexForkReplay; settled: Promise<void> } | undefined
   private completedForkPoint: AcpHistoryForkPoint | undefined
   private forkCursors = new AcpSessionForkCursors()
   private forkCursorSessionId: string | undefined
@@ -1438,7 +1439,7 @@ export class AcpSessionRuntime {
   }
 
   private async closeResources(
-    connection: AcpClientConnection | undefined,
+    connection: KernelConnection | undefined,
     lease: AcpMcpLease | undefined,
     launch: AcpRuntimeLaunch | undefined,
     connectionAbort: AbortController | undefined,
@@ -1548,7 +1549,7 @@ export class AcpSessionRuntime {
 
   /** An Agent may announce controls before new, load, resume or fork returns the session it owns. */
   private async receiveSession<T extends Pick<acp.NewSessionResponse, 'modes' | 'configOptions'>>(
-    connection: AcpClientConnection,
+    connection: KernelConnection,
     request: () => Promise<T>,
     identify: (response: T) => string,
     signal: AbortSignal | undefined,
@@ -1587,7 +1588,7 @@ export class AcpSessionRuntime {
   }
 
   private stageSessionCreationUpdate(
-    connection: AcpClientConnection,
+    connection: KernelConnection,
     connectionAbort: AbortController,
     notification: AcpSessionNotification,
   ): void {
@@ -1663,6 +1664,7 @@ export class AcpSessionRuntime {
   ): Promise<void> {
     const connectionAbort = starting.controller
     const spec: AcpConnectionSpec = {
+      nativeKernel: this.options.config?.nativeKernel,
       argv: [...launch.argv],
       cwd: this.options.cwd,
       env: launch.env,
@@ -1672,9 +1674,9 @@ export class AcpSessionRuntime {
     // Enabling review mid-session cannot certify capabilities that an earlier process may have loaded.
     const verifiedOrigin = await this.options.verifyReviewOrigin?.().catch(() => false)
     setupSignal.throwIfAborted()
-    const fileSystemHandlers = this.options.createFileSystemHandlers?.({ cwd: this.options.cwd, env: launch.env })
-    const terminalHandlers = this.options.createTerminalHandlers?.({ cwd: this.options.cwd, env: launch.env })
-    const connection = new AcpClientConnection(spec, {
+    const fileSystemHandlers = spec.nativeKernel ? undefined : this.options.createFileSystemHandlers?.({ cwd: this.options.cwd, env: launch.env })
+    const terminalHandlers = spec.nativeKernel ? undefined : this.options.createTerminalHandlers?.({ cwd: this.options.cwd, env: launch.env })
+    const connection = openKernelConnection(spec, {
       enableSessionCursors: true,
       hostOperationsAllowed: () =>
         this.launchRestore === undefined && !this.forkReplayRead && !connectionAbort.signal.aborted,

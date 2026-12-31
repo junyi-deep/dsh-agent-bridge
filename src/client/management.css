@@ -132,3 +132,7 @@
     min-height: 40px;
   }
 }
+.sab-manager .sab-custom {
+  padding-block: 9px;
+  overflow-wrap: anywhere;
+}

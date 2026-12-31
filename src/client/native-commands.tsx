@@ -1,3 +1,4 @@
+import { isBridgeProvider } from './profile-directory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { CommandClaim, InputTriggerSource } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -6,7 +7,7 @@ import type { PromptContentPart, SessionRequestId } from '@deepseek-ai/dsh-api-s
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '../../lib/acp/lib/typert.remote-client.js'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
-import { engine } from '../shared/schema.ts'
+import { engine } from './profile-directory.ts'
 import { commandToken, nativeSpelling, parseToken } from '../shared/native-command.ts'
 import { kernelName } from './kernels.ts'
 import { AgentIcon } from './icons.tsx'
@@ -26,7 +27,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
       if (!binding || sessions.subagentAddress(id)) return
       const state = directory(id).store.getSnapshot()
       const provider = state.current?.provider
-      if (!provider?.startsWith('acp-') || state.pending || state.status === 'selecting') return
+      if (!provider || !isBridgeProvider(provider) || state.pending || state.status === 'selecting') return
       return { binding, provider }
     }
     let cache = new WeakMap<

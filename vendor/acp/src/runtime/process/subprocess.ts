@@ -95,6 +95,7 @@ export interface AcpAccountTerminal {
  * src/host/composition/subprocess.ts 的 `resolveSubprocessSeam` 解析一次后注入。
  */
 export interface SubprocessSeam {
+  readonly nativeDriver?: import('../session/native-driver.ts').NativeDriverFactory
   /** Proven Host-local provider; filesystem paths and login material may not cross a remote seam. */
   readonly localExecution?: true
   spawnTerminal?(spec: AcpAccountTerminalSpec): Promise<AcpAccountTerminal>

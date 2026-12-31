@@ -3,6 +3,7 @@ import type { ProfileIdentity } from '../shared/profiles.ts'
 import {
   configuredProfiles,
   excludeProfile,
+  updateAccount,
   managedChoice,
   records,
   type Selection,
@@ -451,12 +452,20 @@ export class KernelManager {
       return
     }
     if (current) throw new ManagerError('该内核正在执行操作，请稍候。')
-    if (q.action === 'route' || q.action === 'add' || q.action === 'select' || 'profileId' in q) {
+    if (
+      q.action === 'route' ||
+      q.action === 'add' ||
+      q.action === 'select' ||
+      q.action === 'rename' ||
+      q.action === 'deleteAccount' ||
+      'profileId' in q
+    ) {
       if (!this.config) throw new ManagerError('无法写入插件配置。')
       await this.config.edit((current) => {
         if (this.disposed || q.expectedRevision !== this.revision(kernel, current))
           throw new ManagerError('账号或安装状态已变化，请核对当前选择后重试。')
         if ('profileId' in q) return excludeProfile(current, kernel, q.profileId, q.action === 'remove')
+        if (q.action === 'rename' || q.action === 'deleteAccount') return updateAccount(current, q)
         const choice = selected(current, kernel)
         edit(this.root, q, choice)
         return saveChoice(current, { kernel, ...choice })

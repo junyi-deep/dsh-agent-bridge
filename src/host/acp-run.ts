@@ -14,6 +14,7 @@ const explicit = process.env.DSH_BRIDGE_EXPLICIT_PATH === '1'
 delete process.env.DSH_BRIDGE_EXPLICIT_PATH
 const mode = parseLaunch(process.argv.slice(3))
 const kernel = bridge.cli as 'claude' | 'codex' | 'pi'
+if (mode?.route === 'native') throw Error('Native profiles require the host driver')
 if (mode && kernel === 'pi') throw Error('Invalid Pi profile')
 const override = explicit || !!process.env[bridge.variable]
 const metadata = process.env.DSH_BRIDGE_ACCOUNT_OPTIONS
@@ -38,14 +39,9 @@ if (mode && runtime) {
 }
 if (runtime?.executable === cli) process.env.DISABLE_AUTOUPDATER = '1'
 process.env[bridge.variable] = cli
-if (mode?.route === 'native' && kernel !== 'pi') {
-  const { runNative } = await import('./native/index.ts')
-  await runNative(kernel, cli)
-} else {
-  const entry =
-    command === 'pi-acp'
-      ? import.meta.resolve('pi-acp')
-      : new URL('../bridges/' + command + '.js', import.meta.url).href
-  process.argv.splice(1, 2, fileURLToPath(entry))
-  await import(entry)
-}
+const entry =
+  command === 'pi-acp'
+    ? import.meta.resolve('pi-acp')
+    : new URL('../bridges/' + command + '.js', import.meta.url).href
+process.argv.splice(1, 2, fileURLToPath(entry))
+await import(entry)

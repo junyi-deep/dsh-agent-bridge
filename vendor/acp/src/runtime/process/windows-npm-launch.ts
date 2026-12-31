@@ -10,6 +10,7 @@ const entry = 'bin/opencode.exe'
 const buddy = ['@tencent-ai/codebuddy-code', 'bin/codebuddy'] as const
 const renamedBins = { codex: 'codex-acp', claude: 'claude-agent-acp' } as const
 const nodeBins = new Map<string, readonly [string, string]>([
+  ['codex', ['@openai/codex', 'bin/codex.js']],
   [renamedBins.codex, ['@agentclientprotocol/codex-acp', 'dist/index.js']],
   [renamedBins.claude, ['@agentclientprotocol/claude-agent-acp', 'dist/index.js']],
   ['copilot', ['@github/copilot', 'npm-loader.js']],

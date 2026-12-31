@@ -38,6 +38,8 @@ export function acpAgentIdFromRoute(provider: string): string | undefined {
  * adapter nor its consumers import the registry for the datum.
  */
 export interface AcpStubAgentConfig {
+  /** Runtime-only. Assigned after resolving a managed profile, never parsed from settings. */
+  nativeKernel?: 'claude' | 'codex'
   /** Display name; the selector group label is `<name> · ACP`. */
   name: string
   /** Executable probed per catalog refresh. */
