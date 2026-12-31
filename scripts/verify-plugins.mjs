@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire, registerHooks } from 'node:module'
+import { verifyAcpSettings } from './verify-acp-settings.mjs'
+import { verifyAcpClient } from './verify-acp-client.mjs'
 // pnpm isolates undeclared DSH peers. In this dev-only import smoke test,
 // resolve those peers from the pinned adapter's own peer set. The installed
 // profile uses DSH's loader, never this hook.
@@ -36,6 +38,10 @@ for (const file of ['lib/bridges/claude-agent-acp.js', 'lib/bridges/codex-acp.js
 assert.doesNotMatch(patch, /legacy-preset/)
 await import(pathToFileURL(req.resolve(pkg.name + '/acp')))
 const fromAdapter = (path) => import(pathToFileURL(root + '/lib/acp/lib/' + path + '.js'))
+await verifyAcpSettings(fromAdapter)
+const { ACP_SETTINGS_NS } = await fromAdapter('contract/agent-config')
+assert.equal(ACP_SETTINGS_NS, 'sat-acp')
+verifyAcpClient(client, ACP_SETTINGS_NS, pkg.name)
 const { RequestError } = await import('@agentclientprotocol/sdk')
 const { AcpClientError } = await fromAdapter('protocol/v1/errors')
 const { retryableRestoreMessage, retryableRestoreReason } = await fromAdapter(

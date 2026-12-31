@@ -43,6 +43,24 @@ function insert(text, anchor, replacement) {
   assert.equal(text.split(anchor).length, 2, 'Unexpected ACP adapter binding: ' + anchor)
   return text.replace(anchor, replacement)
 }
+// The embedded adapter shares the Loader entry declared in cordis.patch.yml.
+// Bind only its settings lookups, leaving protocol IDs, history, the sidecar
+// and the separately installed adapter's own configuration intact.
+for (const [file, before, after] of [
+  [
+    'contract/agent-config.js',
+    "export const ACP_SETTINGS_NS = 'dsh-acp-adapter';",
+    "export const ACP_SETTINGS_NS = 'sat-acp';",
+  ],
+  [
+    'remote/rename-agent.js',
+    "options.id === ACP_SETTINGS_NS && options.name === '@zaimokuza/dsh-acp-adapter'",
+    "options.id === ACP_SETTINGS_NS && options.name === 'dsh-agent-bridge/acp'",
+  ],
+]) {
+  const path = join(dest, 'lib', file)
+  await writeFile(path, insert(await readFile(path, 'utf8'), before, after))
+}
 // Codex refuses concurrent writers and provider changes on the original
 // thread. Preserve the binding and present a precise setup error. Do not
 // reinterpret a later prompt error, retry a turn, or rebind a blank thread.

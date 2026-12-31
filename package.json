@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-bridge-source",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Standalone build workspace for DSH Agent Bridge",
   "license": "MIT",
   "type": "module",

@@ -62,6 +62,7 @@ try {
   })
   const patch = join(dsh, 'profiles/web/cordis.patch.yml')
   const rows = existsSync(patch) ? (parse(readFileSync(patch, 'utf8')) ?? []) : []
+  const marker = 'bridge-web-test-hidden-value'
   rows.push({
     id: 'sat-acp',
     name: 'dsh-agent-bridge/acp',
@@ -69,7 +70,12 @@ try {
       agents: Object.fromEntries(
         ['one', 'two'].map((id) => [
           id,
-          { name: 'Lab ' + id, command: process.execPath, args: [fixture, '--smoke-' + id] },
+          {
+            name: 'Lab ' + id,
+            command: process.execPath,
+            args: [fixture, '--smoke-' + id],
+            ...(id === 'one' && { env: { BRIDGE_SMOKE_MARKER: marker } }),
+          },
         ]),
       ),
     },
@@ -176,8 +182,53 @@ try {
     .waitFor()
   await wait(600)
   assert.equal(await page.getByText(/^Compact-one-/).count(), 1)
-  assert.deepEqual(errors, [])
   console.log('Web tool activity, hover, focus and opt-in automatic compaction passed.')
+
+  // Exercise DSH's actual bundle configuration slot. The kernel picker alone can
+  // work while the settings form rejects its own namespace and hides every row.
+  await button('插件').click()
+  await button('dsh-agent-bridge').click()
+  const acp = page.locator('[data-dsh-acp-panel]')
+  const agent = (id) => acp.locator(`[data-dsh-acp-agent="${id}"]`)
+  const settings = () =>
+    parse(readFileSync(patch, 'utf8')).find((row) => row.id === 'sat-acp').config
+  const before = settings()
+  const invalid = acp.getByText(/ACP 配置无效|ACP configuration is invalid/)
+  await invalid.or(agent('one')).first().waitFor()
+  assert.equal(await invalid.count(), 0, 'The embedded ACP panel rejected its own settings')
+  for (const id of ['one', 'two'])
+    await agent(id).getByRole('button', { name: '管理 Lab ' + id, exact: true }).waitFor()
+  assert.equal(await acp.locator('[data-dsh-acp-agent]').count(), 2)
+  const editor = acp.locator('[data-dsh-acp-editor]')
+  const edit = async (name) => {
+    await agent('one').getByRole('button', { name: '管理 ' + name, exact: true }).click()
+    await page.getByRole('menuitem', { name: '编辑', exact: true }).click()
+    await editor.getByRole('button', { name: /^环境变量/ }).click()
+    await editor.getByText('BRIDGE_SMOKE_MARKER', { exact: true }).waitFor()
+    assert.equal(await editor.getByRole('textbox', { name: '环境变量' }).inputValue(), '')
+    assert(!((await editor.textContent()) ?? '').includes(marker))
+  }
+  const save = async () => {
+    await editor.getByRole('button', { name: '保存', exact: true }).click()
+    await editor.waitFor({ state: 'hidden' })
+  }
+  // A normal form edit and a host-side ID rename both need to preserve the
+  // opaque environment. Perform them after the session assertions above.
+  await edit('Lab one')
+  await editor.getByRole('textbox', { name: '显示名称' }).fill('Lab edited')
+  await save()
+  before.agents.one.name = 'Lab edited'
+  assert.deepEqual(settings(), before)
+  await edit('Lab edited')
+  await editor.getByRole('textbox', { name: 'ID', exact: true }).fill('renamed')
+  await save()
+  await agent('renamed').getByRole('button', { name: '管理 Lab edited' }).waitFor()
+  before.agents.renamed = before.agents.one
+  delete before.agents.one
+  assert.deepEqual(settings(), before)
+  assert.equal(await invalid.count(), 0)
+  assert.deepEqual(errors, [])
+  console.log('ACP panel displayed both agents and preserved masked values through edit and rename.')
 } finally {
   await browser?.close()
   if (web && web.exitCode === null) {

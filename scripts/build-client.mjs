@@ -29,6 +29,13 @@ async function adapterClient(pkg) {
     'const ACP_SETTINGS_NS = "sat-acp"',
   )
   let adapter = replaceOnce(bound, 'key: "@zaimokuza/dsh-acp-adapter"', 'key: ' + JSON.stringify(pkg.name))
+  // Only join a redacted form with the secrets metadata of that same entry
+  // and revision. The upstream client also hard-codes its ID in this guard.
+  adapter = replaceOnce(
+    adapter,
+    'view?.ns !== "dsh-acp-adapter" || view.revision !== snapshot.revision',
+    'view?.ns !== ACP_SETTINGS_NS || view.revision !== snapshot.revision',
+  )
   // DSH scopes the bundled styles to Bridge. Menus and modals portal into
   // document.body, so their owner must agree with the actual client package.
   // Keep the upstream Typert package and all of its RPC identities intact.
@@ -44,6 +51,11 @@ async function adapterClient(pkg) {
       'owner !== adapterPackage || !' + target,
     )
   }
+  adapter = replaceOnce(
+    adapter,
+    String.raw`[data-plugin=\"@zaimokuza/dsh-acp-adapter\"]`,
+    String.raw`[data-plugin=\"${pkg.name}\"]`,
+  )
   for (const [before, after] of [
     [
       '发送新消息或在可用时选择“继续发送队列”，会尝试重连原会话，不会重发上次请求。',
