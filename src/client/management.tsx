@@ -2,7 +2,7 @@ import { CustomAgents, type AgentForm } from './custom-agents.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { BridgeRemote, Manage } from '../shared/bridge-remote.ts'
 import type { Account, KernelId, ManagerRow } from '../shared/manager.ts'
-import { profileId } from '../shared/profiles.ts'
+import { profileId, protocolLabel, providers } from '../shared/profiles.ts'
 import { names } from '../shared/schema.ts'
 import { Action } from './action.tsx'
 import { Choice } from './choice.tsx'
@@ -25,12 +25,6 @@ const actionLabel = {
   status: '检查中',
   diagnose: '诊断中',
 }
-const providers = [
-  { id: 'isolated', label: '独立登录' },
-  { id: 'kimi', label: 'Kimi Code · 国内' },
-  { id: 'kimi-global', label: 'Kimi Code · 国际' },
-  { id: 'cc-switch', label: 'CC Switch · 跟随本机' },
-] as const
 type Run = (request: Manage) => Promise<boolean>
 
 function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
@@ -90,7 +84,7 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
                 value={route}
                 items={[
                   { id: 'acp', label: 'ACP · 兼容' },
-                  { id: 'native', label: kernel === 'codex' ? '原生 · App Server' : '原生 · Stream JSON' },
+                  { id: 'native', label: '原生 · ' + protocolLabel(kernel, 'native') },
                 ]}
                 onChange={(id) =>
                   void run({ action: 'route', kernel, route: id === 'native' ? 'native' : 'acp' })
@@ -253,7 +247,7 @@ function ProfileActions({ row, run }: { row: ManagerRow; run: Run }) {
   const profile = row.profiles?.find((p) => p.account === active && p.route === route)
   const [removing, confirm] = useState<string>()
   if (!profile) return null
-  const protocol = route === 'acp' ? 'ACP' : kernel === 'claude' ? 'Stream JSON' : 'App Server'
+  const protocol = protocolLabel(kernel, route)
   return (
     <div className="sab-inline">
       <span>

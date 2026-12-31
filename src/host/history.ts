@@ -214,10 +214,11 @@ export class SessionHistory {
   // History scans the machine login only. A different active account, a
   // custom command with the same label or an occupied provider cannot own it.
   private provider(kernel: HistorySnapshot['agent'], direct?: true) {
-    const profile = this.ctx
-      .get('bridgeProfiles', false)
-      ?.target({ kernel, route: direct ? 'native' : 'acp' }, 'default')
+    const directory = this.ctx.get('bridgeProfiles', false)
+    const profile = directory?.target({ kernel, route: direct ? 'native' : 'acp' }, 'default')
     if (!profile || (direct && nativeProfile(this.ctx, profile.provider) !== kernel)) return
+    const scope = directory?.commandScope(profile.provider.slice(4))
+    if (!scope || scope.projectOnly || scope.kernel !== kernel) return
     return profile.provider
   }
 

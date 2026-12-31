@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS bridge_history_grants (
   scope TEXT PRIMARY KEY, endpoints TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS bridge_account_pins (
-  sid TEXT NOT NULL, kernel TEXT NOT NULL, provider TEXT NOT NULL, PRIMARY KEY (sid,kernel)
+  sid TEXT NOT NULL, kernel TEXT NOT NULL, identity TEXT NOT NULL, PRIMARY KEY (sid,kernel)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS bridge_account_origins (
   sid TEXT NOT NULL, provider TEXT NOT NULL, identity TEXT NOT NULL, PRIMARY KEY (sid,provider)
@@ -335,6 +335,13 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
     }
   }
 
+  function remember(grant) {
+    database().prepare('INSERT OR REPLACE INTO bridge_history_grants VALUES (?,?)').run(
+      grant.key,
+      JSON.stringify(grant),
+    )
+  }
+
   function commit(agent, workspace, before, options, at) {
     const { db, selection, current, originalId, returnId, rows, prior, restoreRows } = before
     const sid = agent.id
@@ -347,11 +354,13 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
           digest(parked(sid, db).find((r) => r.route === route(selection.provider)) ?? null) === digest(prior ?? null),
         changed,
       )
-      if (options.remember)
-        db.prepare('INSERT OR REPLACE INTO bridge_history_grants VALUES (?,?)').run(
-          options.remember.key,
-          JSON.stringify(options.remember),
+      if (options.destination)
+        db.prepare('INSERT OR IGNORE INTO bridge_account_origins VALUES (?,?,?)').run(
+          sid,
+          selection.provider,
+          JSON.stringify(options.destination),
         )
+      if (options.remember) remember(options.remember)
       const previous = active(sid, db)
       check(!previous || previous.route === route(current.provider), changed)
       db.prepare('DELETE FROM bridge_kernel_slots WHERE sid=? AND route IN (?,?)').run(
@@ -425,6 +434,17 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
         .all()
         .map((row) => JSON.parse(row.endpoints))
     },
+    remember(sid, { entered, scope, from, digest }) {
+      check(!switching.has(sid), busy)
+      const db = database()
+      sidecar.transaction(() => {
+        const result = db.prepare(
+          'UPDATE bridge_kernel_slots SET grant_key=?, share_from=?, digest=? WHERE sid=? AND provider=? AND entered_at=? AND left_at IS NULL',
+        ).run(scope.key, from, digest, sid, scope.target.provider, entered)
+        check(result.changes === 1, changed)
+        remember(scope)
+      })
+    },
     revoke(key) {
       const db = database()
       sidecar.transaction(() => {
@@ -435,13 +455,13 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
       })
     },
     pinned(sid, kernel) {
-      return database().prepare('SELECT provider FROM bridge_account_pins WHERE sid=? AND kernel=?').get(sid, kernel)
-        ?.provider
+      const row = database().prepare('SELECT identity FROM bridge_account_pins WHERE sid=? AND kernel=?').get(sid, kernel)
+      return row && JSON.parse(row.identity)
     },
-    pin(sid, kernel, provider) {
+    pin(sid, kernel, pin) {
       check(!switching.has(sid), busy)
       const db = database()
-      if (provider) db.prepare('INSERT OR REPLACE INTO bridge_account_pins VALUES (?,?,?)').run(sid, kernel, provider)
+      if (pin) db.prepare('INSERT OR REPLACE INTO bridge_account_pins VALUES (?,?,?)').run(sid, kernel, JSON.stringify(pin))
       else db.prepare('DELETE FROM bridge_account_pins WHERE sid=? AND kernel=?').run(sid, kernel)
     },
     gate,

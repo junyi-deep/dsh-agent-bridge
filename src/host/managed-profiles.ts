@@ -31,34 +31,25 @@ export function resolvedProfile<T extends Agent>(
     if (kernel === 'agy' || kernel === 'opencode')
       return { ...agent, command: runtime.executable ?? manager.executable(kernel) ?? agent.command }
     if (kernel === 'pi') return launchAgent(agent)
+    if (identity.route === 'acp' && account === 'default') return launchAgent({ ...agent, acpKernel: kernel })
+    const record = selected(settings, kernel).accounts.find((a) => a.id === account)
+    if (!record) return
+    const env = {
+      ...runtime.env,
+      DSH_BRIDGE_ACCOUNT_OPTIONS: JSON.stringify({ ...record, label: 'Bridge' }),
+    }
     if (identity.route === 'native') {
       const command = runtime.executable ?? manager.executable(kernel)
       if (!command) return
-      const record = selected(settings, kernel).accounts.find((a) => a.id === account)
-      if (!record) return
       return {
         ...agent,
         command,
         args: [],
         nativeKernel: kernel,
-        env: {
-          ...runtime.env,
-          ...(runtime.executable ? { DISABLE_AUTOUPDATER: '1' } : {}),
-          DSH_BRIDGE_ACCOUNT_OPTIONS: JSON.stringify({ ...record, label: 'Bridge' }),
-        },
+        env: runtime.executable ? { ...env, DISABLE_AUTOUPDATER: '1' } : env,
       }
     }
-    if (account === 'default') return launchAgent({ ...agent, acpKernel: kernel })
-    const record = selected(settings, kernel).accounts.find((a) => a.id === account)
-    if (!record) return
-    return launchAgent({
-      ...agent,
-      acpKernel: kernel,
-      env: {
-        ...runtime.env,
-        DSH_BRIDGE_ACCOUNT_OPTIONS: JSON.stringify({ ...record, label: 'Bridge' }),
-      },
-    })
+    return launchAgent({ ...agent, acpKernel: kernel, env })
   } catch {
     // Never redirect a missing or damaged account to the machine login.
     return

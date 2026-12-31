@@ -134,8 +134,8 @@ async function fixture(t: TestContext, sid = 'chat-original') {
     agent: async () => agent,
     catalog: async () => ({ sessions: [{ id: sid, wid: workspaceId }], workspaces: [] }),
     models: async () => ['sonnet', 'gpt', 'chat', 'dsh-acp:current-config'],
-    resolveSelection: (_provider: string, models: string[], name: string) =>
-      models.includes(name) ? name : undefined,
+    resolveSelection: (_provider: string, models: string[], name?: string) =>
+      !name ? models[0] : models.includes(name) ? name : undefined,
   } as unknown as NativeHost
   const threads = new Threads(ctx, host, signal, { get: () => undefined, put: async () => {} })
   function accept(target: Target, body: string) {
@@ -205,6 +205,7 @@ async function fixture(t: TestContext, sid = 'chat-original') {
   await bind(claude, 'native-claude')
   return {
     ctx,
+    host,
     agent,
     accept,
     bind,
@@ -545,7 +546,7 @@ async function profileStreams(
       emit: (toolCallId: string, status: string, fields?: object) => void,
     ): Promise<void>
   },
-  first?: { id: string; kernel: 'claude' | 'codex'; custom?: boolean },
+  first?: { id: string; kernel: 'claude' | 'codex'; custom?: boolean; outcomes?: boolean },
 ) {
   const { plugin, events, activity } = eventObserver()
   const listener = f.ctx.plugin(plugin)
@@ -677,6 +678,13 @@ async function profileStreams(
               })
               assert.deepEqual(answer, { outcome: { outcome: 'selected', optionId: 'no' } })
               report('private-rejected', 'failed')
+              if (first?.outcomes) {
+                for (const outcome of ['cancelled', 'unknown']) {
+                  report(outcome, 'in_progress')
+                  report(outcome, 'failed', { _meta: { 'dsh/outcome': outcome } })
+                  report(outcome, 'failed')
+                }
+              }
             }
             send({
               method: 'session/update',
@@ -818,6 +826,27 @@ test(
   },
 )
 
+test('durable activity agrees with the observer after reopening rejected, cancelled, and uncertain tool calls', async (t) => {
+  const f = await fixture(t)
+  const { a, send, activity } = await profileStreams(t, f, undefined, {
+    id: 'synthetic',
+    kernel: 'claude',
+    custom: true,
+    outcomes: true,
+  })
+  await send(a)
+  f.reopen()
+  const records = await f.store.activityPage(sid, 0)
+  const terminal = (status: string) => !['running', 'in_progress'].includes(status)
+  const persisted = records
+    .filter((r: { kind: string }) => r.kind === 'tool')
+    .map((r: { status: string }) => r.status)
+    .filter(terminal)
+  const observed = activity.map((a) => a.state).filter(terminal)
+  assert.deepEqual(observed, ['completed', 'failed', 'rejected', 'cancelled', 'unknown', 'unknown'])
+  assert.deepEqual(persisted, observed)
+})
+
 test('only a current MCP receipt joins its matching DSH execution, once, even for parallel identical calls', async (t) => {
   const f = await fixture(t)
   const { ctx, agent } = f
@@ -948,9 +977,56 @@ function manageAccounts(f: Awaited<ReturnType<typeof fixture>>, defaults = { pro
       defaults.provider = target.provider
     },
     request: async (action: string, data: object = {}) =>
-      threadsResult.parse(await f.threads.run(threadsRequest.parse({ sid, action, ...data }))),
+      threadsResult.parse(
+        await f.threads.run(
+          threadsRequest.parse({ sid, action, ...(action === 'admit' ? { rpcId: 'prompt' } : {}), ...data }),
+        ),
+      ),
   }
 }
+
+test('an unrelated provider with a colliding opaque ID may send, but cannot claim a recorded Bridge session', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const provider = 'acp-p-00112233-4455-4677-8899-aabbccddeeff'
+  let owned = false
+  f.ctx.provide('agentBridgeReload', { ownsProvider: () => owned } as never)
+  const other = { provider, model: 'sonnet' }
+  a.records.set(provider, { ...a.records.get(claude.provider)!, provider, id: provider.slice(4) })
+  a.select(other)
+  f.session.append('model/selection', other)
+  assert.equal(f.threads.allowRoute(f.agent, other, undefined, true), true)
+  assert.equal((await a.request('account')).account, undefined)
+  assert.ok((await a.request('admit')).ok)
+  owned = true
+  assert.ok((await a.request('account')).account)
+  owned = false
+  assert.equal(f.threads.allowRoute(f.agent, other, undefined, true), false)
+  assert.equal((await a.request('admit')).ok, false)
+})
+
+test('a session pins the account across an explicit protocol change without adopting a recreated profile', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const other = {
+    ...a.records.get(claude.provider)!,
+    id: second.provider.slice(4),
+    provider: second.provider,
+    route: 'acp',
+  }
+  a.records.set(second.provider, other)
+  assert.ok((await a.request('pin', { provider: claude.provider })).ok)
+  assert.ok((await f.change(second)).ok)
+  f.reopen()
+  const checked = await a.request('admit')
+  assert.equal(checked.ok, true, checked.note)
+  assert.equal(checked.account?.target?.provider, second.provider)
+  assert.equal(checked.account?.pinned, 'home')
+  assert.equal(f.threads.allowRoute(f.agent, second, claude.provider, true), true)
+  a.records.delete(second.provider)
+  a.records.set('acp-recreated', { ...other, id: 'recreated', provider: 'acp-recreated' })
+  assert.equal((await a.request('admit')).ok, false)
+})
 
 test('pinning an account survives restart, blocks a missing pin and follows the new default only on send', async (t) => {
   const f = await fixture(t)
@@ -977,6 +1053,24 @@ test('pinning an account survives restart, blocks a missing pin and follows the 
   assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
 })
 
+test('an unbound account follows its own available model when the source model is missing', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  f.host.models = async () => ['kimi-k2']
+  const review = await a.request('admit')
+  assert.equal(review.switch?.model, 'kimi-k2')
+  const sent = await a.request('admit', { decision: 'none', revision: review.switch!.revision })
+  assert.ok(sent.ok, sent.note)
+  assert.deepEqual(f.model.current(), { provider: second.provider, model: 'kimi-k2' })
+  f.accept({ ...second, model: 'kimi-k2' }, 'continue')
+  await f.bind(second, 'native-second')
+  a.select(claude)
+  const resume = await a.request('admit')
+  assert.equal(resume.switch?.model, claude.model)
+  assert.equal((await a.request('admit', { decision: 'none', revision: resume.switch!.revision })).ok, false)
+})
+
 test('a removed source cannot block a fresh target, but uncertainty still prevents switching', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
@@ -1001,10 +1095,83 @@ test('a removed source cannot block a fresh target, but uncertainty still preven
   assert.equal(await f.store.readLatestBinding(sid), undefined)
 })
 
+test('a single-use excerpt follows only the admitted submission and expires on mismatch or abandonment', async (t) => {
+  for (const reason of ['mismatch', 'abandon', 'success', 'aborted']) {
+    const f = await fixture(t)
+    const a = manageAccounts(f)
+    a.select(second)
+    const { revision } = (await a.request('admit')).switch!
+    const approved = await a.request('admit', { decision: 'once', revision, rpcId: 'approved' })
+    assert.equal(approved.ok, true, approved.note)
+    const send = async (rpcId: string, abort = signal) => {
+      const message = createUserMessage({
+        source: { kind: 'user', rpcId: rpcId as never },
+        content: [{ type: 'text', text: 'go' }],
+      })
+      return (await f.threads.prepare(f.agent, message, abort, second)).extra
+    }
+    if (reason === 'mismatch') assert.deepEqual(await send('replacement'), [])
+    if (reason === 'abandon') {
+      assert.ok((await a.request('abandon', { rpcId: 'approved' })).ok)
+      const next = await a.request('admit', { rpcId: 'replacement' })
+      assert.ok(next.switch?.messages)
+      assert.ok(
+        (await a.request('admit', { decision: 'none', revision: next.switch.revision, rpcId: 'replacement' }))
+          .ok,
+      )
+      assert.deepEqual(await send('replacement'), [])
+    }
+    if (reason === 'success') assert.match(JSON.stringify(await send('approved')), /original/)
+    if (reason === 'aborted') assert.deepEqual(await send('approved', AbortSignal.abort()), [])
+    assert.deepEqual(await send('approved'), [])
+  }
+})
+
+test('a destination service change before the first prompt invalidates both once and remembered excerpts', async (t) => {
+  for (const decision of ['once', 'remember']) {
+    const f = await fixture(t)
+    const a = manageAccounts(f)
+    a.select(second)
+    const { revision } = (await a.request('admit')).switch!
+    assert.ok((await a.request('admit', { decision, revision })).ok)
+    a.records.get(second.provider)!.accountProvider = 'kimi'
+    assert.equal(f.threads.allowRoute(f.agent, second, claude.provider, true), false)
+    const msg = createUserMessage({
+      source: { kind: 'user', rpcId: 'prompt' as never },
+      content: [{ type: 'text', text: 'new' }],
+    })
+    await assert.rejects(f.threads.prepare(f.agent, msg, signal, second), /变化/)
+  }
+})
+
+test('a remembered re-authorization after abandonment can be revoked before submission', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  const { revision } = (await a.request('admit')).switch!
+  assert.ok((await a.request('admit', { decision: 'once', revision })).ok)
+  assert.ok((await a.request('abandon', { rpcId: 'prompt' })).ok)
+  const challenge = await a.request('admit', { rpcId: 'next' })
+  assert.ok(
+    (await a.request('admit', { rpcId: 'next', decision: 'remember', revision: challenge.switch!.revision }))
+      .ok,
+  )
+  const key = (await a.request('account')).grants![0]!.key
+  await a.request('revoke', { key })
+  const msg = createUserMessage({
+    source: { kind: 'user', rpcId: 'next' as never },
+    content: [{ type: 'text', text: 'new' }],
+  })
+  assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
+})
+
 test('remembered history is directional, limited to new dialogue, revocable, and survives restart', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
-  const msg = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'go' }] })
+  const msg = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: 'go' }],
+  })
   const send = async (to: Target, body: string, decision?: 'once' | 'none' | 'remember') => {
     a.select(to)
     const result = await a.request('admit')

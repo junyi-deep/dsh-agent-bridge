@@ -7,10 +7,12 @@ const destination = { ...sid, provider: id, model: id, from: id }
 const revision = z.string().regex(/^[a-f0-9]{64}$/)
 export const threadsRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('revoke'), ...sid, key: revision }),
+  z.strictObject({ action: z.literal('abandon'), ...sid, rpcId: id }),
   z.strictObject({ action: z.literal('account'), ...sid }),
   z.strictObject({ action: z.literal('pin'), ...sid, provider: id.nullable() }),
   z.strictObject({
     action: z.literal('admit'),
+    rpcId: id.optional(),
     ...sid,
     revision: revision.optional(),
     decision: z.enum(['none', 'once', 'remember']).optional(),

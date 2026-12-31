@@ -55,7 +55,10 @@ function setup() {
       model: { current: () => route },
     }) as unknown as Agent
   const ctx = {
-    get: () => true,
+    get: (name: string) =>
+      name === 'agentBridgeKernelSwitch'
+        ? { safeText: (value: string) => !value.includes('API_KEY=') }
+        : true,
     sessionQuery: {
       async readSurface(id: string) {
         return { session: { id }, events: logs.get(id) }
@@ -151,6 +154,27 @@ test('handoff includes only a frozen prefix, injects once and can page its exact
   logs.get('A')!.push(answer(5, 'newer'))
   assert.doesNotMatch(await threads.recall(sid, ''), /newer/)
   archived.push('A')
+  assert.equal(await threads.recall(sid, ''), '[]')
+})
+
+test('branch transfer and ancestry lookup exclude credentials and embedded capabilities after anchor checks', async () => {
+  const { threads, logs, agent } = setup()
+  logs
+    .get('A')!
+    .push(
+      user(5, 'API_KEY=sk-hiddenCredentialValue'),
+      answer(6, 'dsh-session:session'),
+      user(7, '[[bridge-delegate:token]]'),
+    )
+  const { sid } = await threads.run({ action: 'branch', sid: 'A', ...route })
+  assert.ok(sid)
+  const { extra } = await threads.prepare(agent(sid), message('continue'), signal, route)
+  logs.get(sid)!.push(user(1, 'transfer', 'agent-bridge-transfer'))
+  for (const content of [JSON.stringify(extra), await threads.recall(sid, '')]) {
+    assert.match(content, /request/)
+    assert.doesNotMatch(content, /hiddenCredentialValue|dsh-session|bridge-delegate/)
+  }
+  logs.get('A')![4] = user(5, 'updated')
   assert.equal(await threads.recall(sid, ''), '[]')
 })
 

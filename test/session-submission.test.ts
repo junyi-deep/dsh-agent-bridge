@@ -20,8 +20,14 @@ test('DSH composer retains its draft when admission fails and never retries a lo
       throw Error('receipt lost')
     },
   }
-  const remove = guardSubmissions(session as unknown as ISession, async () =>
-    ready ? undefined : '固定账号已失效',
+  const invalidated: string[] = []
+  const remove = guardSubmissions(
+    session as unknown as ISession,
+    async (_signal, rpcId) => {
+      assert.equal(rpcId, 'one')
+      return ready ? undefined : '固定账号已失效'
+    },
+    (id) => invalidated.push(id),
   )
   const handle = session.beginSubmission()
   const submit = () =>
@@ -37,6 +43,7 @@ test('DSH composer retains its draft when admission fails and never retries a lo
   ready = true
   await assert.rejects(submit(), /receipt lost/)
   assert.equal(sent, 1)
+  assert.deepEqual(invalidated, ['one', 'one'])
   remove()
   ready = false
   await assert.rejects(submit(), /receipt lost/)

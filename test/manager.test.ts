@@ -71,6 +71,7 @@ function fixture(t: TestContext) {
     },
   }
   const manager = new KernelManager(root, env, config)
+  manager.verifyConnection = async () => {}
   t.after(() => {
     manager.dispose()
     rmSync(dir, { recursive: true, force: true })
@@ -318,6 +319,18 @@ test('managed install verifies, rolls back failed updates, protects owned metada
   assert.equal((await perform('uninstall')).installation, 'missing')
   assert.equal(existsSync(current), false)
   assert.equal(readFileSync(join(history, 'session'), 'utf8'), 'user history')
+  manager.onInstalled = async () => manager.activate(row(await manager.request({ action: 'list' }), kernel))
+  const enabled = await perform('install')
+  const profileId = enabled.profileId!
+  assert.ok(profileId)
+  for (const action of ['disable', 'remove'] as const) {
+    assert.equal((await issue(manager, { action, kernel, profileId })).error, undefined)
+    assert.equal((await perform('uninstall')).installation, 'missing')
+    const reinstalled = await perform('install')
+    assert.equal(reinstalled.installation, 'managed')
+    assert.equal(reinstalled.profileId, undefined)
+    assert.equal(manager.target(reinstalled), undefined)
+  }
 })
 
 test('a mismatched agy artifact or off-domain release cannot be installed', async (t) => {
@@ -663,4 +676,32 @@ test('pinned prompt admission checks only the pinned login even after the defaul
   await issue(manager, { action: 'select', kernel, id: 'default' })
   assert.equal(await manager.canPrompt(pin), false)
   assert.equal(await manager.canPrompt(manager.target(work)!), true)
+})
+
+test('first discovery verifies a native handshake, falls back to verified ACP only, and never reprobes a saved route', async (t) => {
+  const { manager, dir } = fixture(t)
+  for (const kernel of ['codex', 'claude'])
+    command(
+      join(dir, binary(kernel)),
+      kernel === 'codex'
+        ? 'console.log(process.argv.includes("--version")?"codex-cli 0.180.0":"--listen stdio://")'
+        : 'console.log(process.argv.includes("--version")?"2.1.358 (Claude Code)":"--input-format stream-json --output-format stream-json --include-partial-messages --permission-prompt-tool")',
+    )
+  const attempts: string[] = []
+  manager.verifyConnection = async (kernel, route) => {
+    attempts.push(kernel + '/' + route)
+    if (kernel !== 'codex' || route !== 'acp') throw Error('failed initialization')
+  }
+  await manager.discover()
+  const list = await manager.request({ action: 'list' })
+  assert.equal(row(list, 'codex').route, 'acp')
+  assert.ok(row(list, 'codex').profileId)
+  assert.equal(row(list, 'claude').profileId, undefined)
+  assert.deepEqual(
+    attempts.filter((a) => a.startsWith('codex')),
+    ['codex/native', 'codex/acp'],
+  )
+  attempts.length = 0
+  await manager.discover()
+  assert.deepEqual(attempts, [])
 })
