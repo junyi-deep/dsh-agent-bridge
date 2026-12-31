@@ -749,6 +749,7 @@ export class Threads {
   // siblings are deliberately not reachable through this capability.
   private async ancestry(sid: string, showProvider = false) {
     const segments: { sid: string; lines: Line[] }[] = []
+    const policy = this.ctx.get('agentBridgeKernelSwitch', false)
     let next = this.links.get(sid)
     if (!next || !this.inWorkspace(sid, next.workspace)) return segments
     const workspace = next.workspace
@@ -761,7 +762,11 @@ export class Threads {
     ) {
       const lines = beforeCut(await this.lines(next.from, showProvider), next)
       if (!lines.length) break
-      segments.push({ sid: next.from, lines })
+      // Verify the complete frozen prefix before filtering outbound text.
+      const permitted = showProvider
+        ? lines
+        : lines.filter((line) => policy?.safeText && transferable(line, policy))
+      segments.push({ sid: next.from, lines: permitted })
       next = this.links.get(next.from)
     }
     return segments
