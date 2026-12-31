@@ -448,11 +448,26 @@ try {
     assert.doesNotMatch(JSON.stringify(fourth.input), /Back on Alpha|Alpha private message/)
     console.log('The same chat followed three kernel default changes and resumed Beta in place.')
     checkObservation('app-server', [1, 2, 3, 4])
+    await send('web-child-test')
+    const fifth = await reply(5)
+    assert.equal(fifth.threadId, fourth.threadId)
+    await button('原生会话 · 子代理、上下文和分支').click()
+    const child = page.locator('.sab-child button[aria-expanded]').first()
+    await child.hover()
+    await tip('查看子代理消息与工具')
+    await child.click()
+    await page
+      .locator('article[data-state=completed]')
+      .getByText(/Web child answer/)
+      .first()
+      .waitFor()
+    await button('关闭原生会话面板').click()
+    console.log('Native Codex child activity, disclosure and reply verified.')
 
     await button('新建会话').click()
     // Wait for the previous session's composer to unmount. Its picker
     // remains clickable while DSH creates and activates the blank session.
-    await page.getByText(fourth.text, { exact: true }).waitFor({ state: 'hidden' })
+    await page.getByText(fifth.text, { exact: true }).waitFor({ state: 'hidden' })
     assert.equal(await account.count(), 0)
     const claudeProvider = await selectGroup(await openModels(), 'Claude Code')
     await selectedProvider(claudeProvider)
@@ -738,6 +753,36 @@ try {
   await button('打开 Agent 内核').waitFor()
   await openKernels()
   assert.equal(await page.getByRole('button', { name: 'Agent 内核', exact: true }).count(), 1)
+  await closeSettings()
+  await button('新建会话').click()
+  await sessionReady()
+  const lab = await selectGroup(await openModels(), 'Lab three')
+  await selectedProvider(lab)
+  for (const [action, outcome] of [
+    ['拒绝', '未执行'],
+    ['允许一次', '已允许一次'],
+  ]) {
+    await input.click()
+    await page.keyboard.insertText('BRIDGE_PERMISSION')
+    await page.keyboard.press('Enter')
+    await button(action).click()
+    await page.getByText(outcome, { exact: true }).last().waitFor()
+    await button('停止生成').waitFor({ state: 'hidden' })
+  }
+  await button('引用会话与查看时间线').click()
+  await page.getByLabel('搜索可引用的会话').waitFor()
+  await button('关闭会话面板').click()
+  await input.click()
+  await page.keyboard.insertText('@')
+  await page
+    .getByText(/委派模型 · 发送后启动原生子代理/)
+    .first()
+    .waitFor()
+  await page.keyboard.press('Escape')
+  await input.fill('')
+  console.log(
+    'Custom ACP denied and approved separate requests. Session references and delegation menu present.',
+  )
   await stop()
 
   // dsh plugin forwards to the package manager. Remove and add the very

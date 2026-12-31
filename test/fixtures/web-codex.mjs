@@ -40,6 +40,19 @@ for await (const line of createInterface({ input: process.stdin })) {
     event('turn/started', { turn: { id: turnId } })
     event('item/started', { item })
     event('item/completed', { item: { ...item, status: 'completed', aggregatedOutput: 'receipt' } })
+    if (JSON.stringify(input).includes('web-child-test')) {
+      const child = randomUUID()
+      event('item/completed', {
+        item: {
+          type: 'collabAgentToolCall',
+          id: randomUUID(),
+          tool: 'spawnAgent',
+          senderThreadId: threadId,
+          receiverThreadIds: [child],
+          agentsStates: { [child]: { status: 'completed', message: 'Web child answer' } },
+        },
+      })
+    }
     event('item/completed', { item: { type: 'agentMessage', id: randomUUID(), text } })
     event('turn/completed', { turn: { id: turnId, status: 'completed' } })
   } else result({})

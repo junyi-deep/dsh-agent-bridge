@@ -4,8 +4,6 @@ import assert from 'node:assert/strict'
 import { appendFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
 const args = process.argv.slice(2)
 if (args[0] === '--version') {
@@ -61,6 +59,11 @@ for await (const line of createInterface({ input: process.stdin })) {
 
     const [server, { url }] = Object.entries(servers)[0]
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\//)
+    // Discovery, auth and model probes never use MCP. Keep setup independent
+    // of the time it takes a cold test machine to load the SDK.
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    const { StreamableHTTPClientTransport } =
+      await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
     const client = new Client({ name: 'web-peer', version: '1' })
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(url)))
