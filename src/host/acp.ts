@@ -5,6 +5,9 @@ import type {} from '@deepseek-ai/dsh-typert-registry'
 import * as adapter from '#bridge-acp'
 import { TYPERT } from '#bridge-acp-typert'
 import { nativeDriver } from '#bridge-native'
+import { tmpdir } from 'node:os'
+import { initialChoice, profileFor } from './kernel-config.ts'
+import { launchAgent } from './acp-defaults.ts'
 import { createProfiles } from './profiles.ts'
 
 export { Config } from '#bridge-acp'
@@ -49,5 +52,31 @@ export async function applyAdapter(
 ) {
   ctx.effect(() => ctx.typert.register(TYPERT as Parameters<typeof ctx.typert.register>[0]))
   await adapter.apply(ctx, { ...config, agents: profiles.agents }, nativeDriver)
+  // Use the same isolated, prompt-free session probe as model discovery.
+  // No temporary provider is registered or saved while a candidate is tested.
+  profiles.manager.verifyConnection = async (kernel, route, bin, signal) => {
+    const host = adapter.resolveSubprocessSeam(ctx)
+    if (!host.ok) throw Error('Subprocess service unavailable')
+    const spec = profileFor({ ...initialChoice(kernel), route })
+    const nativeKernel =
+      route === 'native' && (kernel === 'claude' || kernel === 'codex') ? kernel : undefined
+    const launch = nativeKernel
+      ? { command: bin, args: [], env: {} }
+      : launchAgent({
+          ...spec,
+          command: kernel === 'opencode' || kernel === 'agy' ? bin : spec.command,
+          env: {},
+        })
+    await adapter.AcpClientConnection.probe(
+      {
+        nativeKernel,
+        argv: [launch.command, ...launch.args],
+        env: launch.env,
+        cwd: tmpdir(),
+        subprocess: { ...host.seam, nativeDriver },
+      },
+      { signal },
+    )
+  }
   profiles.warmup()
 }

@@ -135,6 +135,12 @@ export class KernelManager {
   private readonly stop = new AbortController()
   beforePublish?: (kernel: KernelId) => void
   onChanged?: () => void
+  verifyConnection?: (
+    kernel: KernelId,
+    route: ManagerRow['route'],
+    bin: string,
+    signal: AbortSignal,
+  ) => Promise<void>
   onInstalled?: (kernel: KernelId) => Promise<void>
 
   constructor(
@@ -236,13 +242,25 @@ export class KernelManager {
       managedCli(this.root, kernel, stateFor(this.root, kernel)) ?? (await external(kernel, this.host))
     if (!bin) throw new ManagerError('未找到 CLI，请先安装。')
     directory(this.root, true)
-    return firstRoute(
+    const preferred = await firstRoute(
       kernel,
       bin,
       this.root,
       this.host,
       AbortSignal.any([this.stop.signal, AbortSignal.timeout(5000)]),
     )
+    if (!this.verifyConnection) throw new ManagerError('连接服务尚未就绪，请稍后重试。')
+    for (const route of preferred === 'native' ? (['native', 'acp'] as const) : (['acp'] as const)) {
+      try {
+        const signal = AbortSignal.any([this.stop.signal, AbortSignal.timeout(15000)])
+        await this.verifyConnection(kernel, route, bin, signal)
+        signal.throwIfAborted()
+        return route
+      } catch {
+        this.stop.signal.throwIfAborted()
+      }
+    }
+    throw new ManagerError('内核未能完成初始化，请检查安装和登录状态。')
   }
 
   async activate(row: ManagerRow) {
