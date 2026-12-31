@@ -228,18 +228,17 @@ export class Threads {
         ? invalid('无法确认账号，请在管理页重新选择。')
         : { ok: true }
     const { source, target, pinned } = account
-    const store = this.ctx.agentBridgeKernelSwitch
+    const store = this.ctx.get('agentBridgeKernelSwitch', false)
+    const profiles = this.ctx.get('bridgeProfiles', false)
+    if (!store || !profiles) return invalid('无法确认账号，请在管理页重新选择。')
     if (input.action === 'revoke') store.revoke(input.key)
     if (input.action === 'account' || input.action === 'revoke')
       return { ok: true, account, grants: store.grants() }
     if (input.action === 'pin') {
-      const pin = input.provider && this.ctx.bridgeProfiles.lookup(input.provider)
-      if (
-        input.provider &&
-        (!pin || this.ctx.bridgeProfiles.target(source, pin.account)?.provider !== input.provider)
-      )
+      const pin = input.provider && profiles.lookup(input.provider)
+      if (input.provider && (!pin || profiles.target(source, pin.account)?.provider !== input.provider))
         return invalid('该账号不可用，请重新登录或更换账号。')
-      this.ctx.agentBridgeKernelSwitch.pin(sid, source.kernel, input.provider)
+      store.pin(sid, source.kernel, input.provider)
       return { ok: true, account: this.account(sid, current.provider), grants: store.grants() }
     }
     if (!target)
@@ -249,7 +248,7 @@ export class Threads {
           : '默认账号不可用，请在「Agent 内核」中登录或更换账号。',
       )
     if (pinned) {
-      if (!(await this.ctx.bridgeProfiles.manager.canPrompt(target)))
+      if (!(await profiles.manager.canPrompt(target)))
         return invalid('固定账号未登录或连接失败，请重新登录、更换账号或解除固定。')
       const latest = this.account(sid, current.provider)
       if (
@@ -283,7 +282,7 @@ export class Threads {
   private async changeKernel(input: Switch, admission?: Admission): Promise<ThreadsResult> {
     const { sid, provider, model } = input
     const store = this.ctx.get('agentBridgeKernelSwitch', false)
-    if (!store?.preview) return invalid('同一会话切换需要内置适配器。仍可派生新会话。')
+    if (!store?.preview) return invalid('当前会话无法切换内核。可另开分支。')
     const space = this.ctx.workspaceRegistry.list().find((w) => w.sessionIds.includes(sid as SessionId))
     if (!space || !this.inWorkspace(sid, space.id)) return invalid('请先打开工作区主会话。')
     if (this.busy.has(sid)) return invalid('会话正在切换或派生，请稍候。')

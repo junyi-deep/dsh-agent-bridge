@@ -14,11 +14,18 @@ const root = resolve('dist', id),
 const req = createRequire(root + '/package.json')
 // The test observer must never become a second shipped plugin, even in a bundle.
 for (const path of readdirSync(root, { recursive: true })) {
-  assert.doesNotMatch(path, /(^|[/\\])(?:test|fixtures)(?:[/\\]|$)|event-observer/)
+  assert.doesNotMatch(path, /(^|[/\\])(?:test|fixtures)(?:[/\\]|$)|(?:event|web)-observer/)
   const file = resolve(root, path)
   if (statSync(file).isFile() && /\.(?:[cm]?js|json|ya?ml)$/.test(path))
-    assert(!read(file).includes('bridge-test-event-observer'), path)
+    assert.doesNotMatch(read(file), /bridge-(?:test-event|web)-observer/, path)
 }
+// A fresh install must include the same getting-started guide as the project.
+const guide = read(root + '/README.md')
+assert.equal(guide.trim(), read('README.md').split('## 版本和开发')[0].trim())
+for (const link of guide.matchAll(/\]\((docs\/[^)#]+)\)/g))
+  assert(read(root + '/' + link[1]).length, link[1])
+for (const file of ['LICENSE', 'NOTICE']) assert.equal(read(root + '/' + file), read(file))
+assert(guide.includes('默认账号') && guide.includes('高级设置'), 'Account and protocol choices are missing')
 const self = await import(pathToFileURL(req.resolve(pkg.name)))
 assert.equal(typeof self.apply, 'function')
 assert(!self.inject.includes('dshAcp'))

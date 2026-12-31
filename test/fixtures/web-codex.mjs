@@ -1,0 +1,45 @@
+// Disposable App Server peer. Only synthetic prompts in the isolated Web test
+// are recorded, together with the actual CLI account and native thread ID.
+import { createInterface } from 'node:readline'
+import { randomUUID } from 'node:crypto'
+import { appendFileSync } from 'node:fs'
+
+const args = process.argv.slice(2)
+if (args[0] === '--version') {
+  console.log('codex-cli 0.180.0')
+  process.exit(0)
+}
+if (args.join(' ') === 'login status') {
+  console.log('Logged in using ChatGPT')
+  process.exit(0)
+}
+if (args[0] !== 'app-server') process.exit(1)
+if (args.includes('--help')) {
+  console.log('Usage: codex app-server --listen stdio://')
+  process.exit(0)
+}
+const log = new URL('./requests.jsonl', import.meta.url)
+const emit = (value) => console.log(JSON.stringify(value))
+const model = 'web-probe'
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method, params } = JSON.parse(line)
+  if (id == null) continue
+  const result = (value) => emit({ id, result: value })
+  if (method === 'thread/start' || method === 'thread/resume')
+    result({ thread: { id: params.threadId || randomUUID(), turns: [] }, model })
+  else if (method === 'model/list') result({ data: [{ model }] })
+  else if (method === 'turn/start') {
+    const { threadId, input } = params
+    const turnId = randomUUID()
+    const item = { id: randomUUID(), type: 'commandExecution', command: 'fixture', cwd: process.cwd() }
+    const text = 'Web-reply-' + turnId
+    appendFileSync(log, JSON.stringify({ account: process.env.CODEX_HOME, threadId, input, text }) + '\n')
+    const event = (method, data) => emit({ method, params: { turnId, threadId, ...data } })
+    result({ turn: { id: turnId } })
+    event('turn/started', { turn: { id: turnId } })
+    event('item/started', { item })
+    event('item/completed', { item: { ...item, status: 'completed', aggregatedOutput: 'receipt' } })
+    event('item/completed', { item: { type: 'agentMessage', id: randomUUID(), text } })
+    event('turn/completed', { turn: { id: turnId, status: 'completed' } })
+  } else result({})
+}

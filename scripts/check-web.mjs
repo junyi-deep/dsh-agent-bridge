@@ -1,5 +1,5 @@
 // Optional browser test. Run the installed DSH Web entry under a new disposable
-// home. Only the two local synthetic ACP peers are configured. No real CLI login.
+// home. Test only local synthetic App Server and ACP peers. No real CLI login.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -11,6 +11,7 @@ import {
   existsSync,
   mkdirSync,
   copyFileSync,
+  symlinkSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
@@ -33,7 +34,7 @@ const env = {
   USERPROFILE: home,
   DSH_HOME: dsh,
   DSH_TELEMETRY_DISABLED: '1',
-  PATH: process.env.PATH,
+  PATH: process.platform === 'win32' ? root : [root, '/usr/bin', '/bin'].join(delimiter),
   XDG_CONFIG_HOME: join(home, '.config'),
   XDG_CACHE_HOME: join(home, '.cache'),
   XDG_DATA_HOME: join(home, '.local/share'),
@@ -48,26 +49,308 @@ const env = {
   ComSpec: process.env.ComSpec,
 }
 let web, browser, page
+const errors = []
+const button = (name) => page.getByRole('button', { name, exact: true }).first()
+const tip = (label) => page.getByRole('tooltip').filter({ hasText: label }).first().waitFor({ timeout: 2700 })
+const read = (file) =>
+  existsSync(file)
+    ? readFileSync(file, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line))
+    : []
+const requests = () => read(join(root, 'requests.jsonl'))
+
+function checkObservation(protocol, turns) {
+  const all = read(join(dsh, 'events.jsonl'))
+  const calls = all.filter((e) => e.protocol === protocol)
+  assert.equal(calls.length, turns.length * 2)
+  const sessionId = calls[0].sessionId
+  assert(sessionId)
+  const session = all.filter((e) => e.sessionId === sessionId)
+  assert.equal(new Set(calls.map((e) => e.callId)).size, turns.length)
+  assert(!all.some((e) => e.type === 'tools/result'))
+  assert(!session.some((e) => e.type === 'tool/call' || e.type === 'tool/result'))
+  for (const turn of turns) {
+    const events = session.filter((e) => e.turn === turn)
+    assert.deepEqual(
+      events.map((e) => e.state ?? e.type),
+      ['turn/start', 'in_progress', 'completed', 'assistant/message', 'turn/end'],
+    )
+    assert.equal(events[1].origin, 'kernel')
+    assert(events[1].callId)
+    assert.equal(events[1].callId, events[2].callId)
+    const start = session.indexOf(events[0])
+    assert(session.slice(start, session.indexOf(events[1])).some((e) => e.type === 'user/message'))
+  }
+  console.log('Independent DSH observer verified', protocol, 'session and native tool events.')
+}
+
+async function start() {
+  // A GUI install can discover CLIs outside PATH. Hide those paths even
+  // on developer Macs with real authorized CLIs in the Homebrew prefix.
+  const fallback = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin']
+    .flatMap((dir) => ['claude', 'codex', 'pi', 'opencode', 'agy'].map((id) => join(dir, id)))
+    .filter(existsSync)
+  const isolate = []
+  if (fallback.length && process.platform !== 'win32') {
+    assert.equal(process.platform, 'darwin', 'Use a clean Web runner without global kernel CLIs')
+    isolate.push(
+      '/usr/bin/sandbox-exec',
+      '-p',
+      '(version 1)(allow default)(deny file-read* ' +
+        fallback.map((p) => '(literal "' + p + '")').join(' ') +
+        ')',
+    )
+  }
+  const [exe, ...args] = [...isolate, process.execPath]
+  web = spawn(exe, [...args, cli, 'web', '--no-open', '--host', '127.0.0.1', '--port', '0'], {
+    env,
+    cwd: root,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let output = ''
+  for (const stream of [web.stdout, web.stderr])
+    stream.on('data', (data) => {
+      if (output.length < 64000) output += data
+    })
+  for (let i = 0; i < 600 && web.exitCode === null && !output.includes('http://127.0.0.1:'); i++)
+    await wait(100)
+  const url = output.match(/http:\/\/127\.0\.0\.1:\d+\S*/)?.[0]
+  assert(url, 'Isolated DSH did not start')
+  browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    env,
+    args: ['--disable-background-networking', '--disable-sync', '--no-first-run'],
+  })
+  page = await browser.newPage({ viewport: { width: 1200, height: 816 }, locale: 'zh-CN' })
+
+  page.on('pageerror', (e) => errors.push(e.name))
+  page.setDefaultTimeout(12000)
+  await page.goto(url).catch(() => {
+    throw Error('Could not open the isolated Web session')
+  })
+}
+async function stop() {
+  await browser?.close()
+  if (web && web.exitCode === null) {
+    web.kill()
+    for (let i = 0; i < 40 && web.exitCode === null && web.signalCode === null; i++) await wait(100)
+    if (web.exitCode === null && web.signalCode === null) web.kill('SIGKILL')
+  }
+}
 try {
   mkdirSync(home)
   const local = join(root, 'bridge.tgz')
   copyFileSync(pkg, local)
   const fixture = join(root, 'fixture.mjs')
   copyFileSync(resolve('test/fixture.mjs'), fixture)
-  execFileSync(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', local, '--save-exact'], {
-    cwd: root,
-    env,
-    stdio: 'ignore',
-    timeout: 180000,
-  })
-  if (process.platform !== 'win32') {
-    writeFileSync(join(root, 'opencode'), '#!/bin/sh\nexec "' + process.execPath + '" "' + fixture + '"\n', {
-      mode: 0o700,
+  const install = (file) =>
+    execFileSync(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', file, '--save-exact'], {
+      cwd: root,
+      env: { ...env, PATH: process.env.PATH },
+      stdio: 'ignore',
+      timeout: 180000,
     })
-    env.PATH = root + delimiter + env.PATH
+  install(local)
+  if (process.platform !== 'win32') symlinkSync(process.execPath, join(root, 'node'))
+  await start()
+  // No plugin configuration has been written. DSH shows a dismissible
+  // account prompt when no provider is ready.
+  await button('继续').click()
+  await page.getByText('开始使用', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await button('Agent 内核').click()
+  const management = page.getByRole('region', { name: '内核管理' })
+  await management.getByRole('button', { name: '安装', exact: true }).first().waitFor()
+  assert.equal(await management.getByText('未安装', { exact: true }).count(), 5)
+  assert.equal(await management.getByRole('button', { name: '安装', exact: true }).count(), 5)
+  await button('保存').hover()
+  await tip('将选中的内核和模型')
+  console.log('Fresh install shows only installation actions, no installed kernels.')
+  await stop()
+  if (process.platform !== 'win32') {
+    writeFileSync(
+      join(root, 'opencode'),
+      '#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.19.6; exit; fi\nexec "' +
+        process.execPath +
+        '" "' +
+        fixture +
+        '"\n',
+      {
+        mode: 0o700,
+      },
+    )
+    // Install the observer separately, after the clean first boot.
+    const dir = join(root, 'package')
+    mkdirSync(dir)
+    const name = 'bridge-web-observer'
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        name,
+        version: '1.0.0',
+        type: 'module',
+        main: './index.mjs',
+        dsh: { bundle: { patch: './cordis.patch.yml' } },
+      }),
+    )
+    writeFileSync(join(dir, 'cordis.patch.yml'), stringify([{ insert: [{ id: name, name, config: {} }] }]))
+    copyFileSync(resolve('test/fixtures/web-observer.mjs'), join(dir, 'index.mjs'))
+    execFileSync('tar', ['-czf', 'observer.tgz', 'package'], { cwd: root })
+    install(join(root, 'observer.tgz'))
+    copyFileSync(resolve('test/fixtures/web-codex.mjs'), join(root, 'web-codex.mjs'))
+    writeFileSync(
+      join(root, 'codex'),
+      '#!/bin/sh\nexec "' + process.execPath + '" "' + join(root, 'web-codex.mjs') + '" "$@"\n',
+      { mode: 0o700 },
+    )
+    await start()
+    await button('Agent 内核').click()
+    await button('Codex').click()
+    await page.getByText('本机默认 · App Server').waitFor()
+    for (const alias of ['Alpha', 'Beta']) {
+      await button('添加账号').click()
+      await page.getByLabel('账号名称', { exact: true }).fill(alias)
+      await button('添加并启用').click()
+      await page.getByText(alias + ' · App Server', { exact: true }).waitFor()
+    }
+    const choice = page.getByRole('button', { name: /^选择默认账号，/ })
+    await choice.click()
+    await page.keyboard.press('ArrowDown')
+    await tip('选择默认账号')
+    await page.getByText('Alpha', { exact: true }).last().click()
+    await page.getByText('Alpha · App Server', { exact: true }).waitFor()
+    await button('OpenCode').click()
+    await button('禁用配置').click()
+    await page.getByText('已禁用', { exact: true }).waitFor()
+    await stop()
+    await start()
+    await button('Agent 内核').click()
+    await button('Codex').click()
+    await page.getByText('Alpha · App Server', { exact: true }).waitFor()
+    await page.getByText('已禁用', { exact: true }).waitFor()
+    console.log('Codex default and disabled OpenCode persisted after restart.')
+    await button('新建会话').click()
+    const picker = page.locator('button[aria-label^="选择内核，"]').first()
+    await picker.click()
+    await page.locator('button:visible').filter({ hasText: 'Alpha' }).last().click()
+    await page.locator('button:visible .sab-model-name').last().click()
+    await picker.filter({ hasText: 'Alpha' }).waitFor()
+    assert.match(await picker.innerText(), /App Server/)
+    assert.doesNotMatch(await picker.innerText(), /ACP/)
+    const composer = page.locator('[contenteditable=true]:visible').last()
+    const send = async (text) => {
+      await composer.click()
+      if (text) await page.keyboard.insertText(text)
+      await page.keyboard.press('Enter')
+    }
+
+    const reply = async (n) => {
+      await page
+        .getByText(/^Web-reply-/)
+        .nth(n - 1)
+        .waitFor()
+      await button('停止生成').waitFor({ state: 'hidden' })
+      assert.equal(requests().length, n)
+      return requests().at(-1)
+    }
+    assert.equal(requests().length, 0)
+    await send('Alpha private message')
+    const first = await reply(1)
+    assert(first.account)
+
+    // Choose Beta once. No model turn, even when dismissing the transfer prompt.
+    const session = page.getByText('Alpha private message', { exact: true }).first()
+    const account = button('固定本会话账号、跟随默认或撤销交接授权')
+    const close = button('关闭并保留草稿')
+    await button('Agent 内核').click()
+    await button('Codex').click()
+    await page.getByRole('button', { name: /^选择默认账号，/ }).click()
+    await page.getByText('Beta', { exact: true }).last().click()
+    await page.getByText('Beta · App Server', { exact: true }).waitFor()
+    await session.click()
+    await account.waitFor()
+    assert.equal(requests().length, 1)
+    await send('Beta no history')
+    const dialog = page.getByRole('dialog', { name: '会话账号' })
+    await dialog.getByText('交接对话摘录').waitFor()
+    await dialog.getByText(/Alpha .*→ Beta/).waitFor()
+    assert.equal(requests().length, 1)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal((await composer.innerText()).trim(), 'Beta no history')
+    await send()
+    await button('不带历史继续').click()
+    const second = await reply(2)
+    assert(second.account)
+    assert.notEqual(second.account, first.account)
+    assert.notEqual(second.threadId, first.threadId)
+    assert.match(JSON.stringify(second.input), /Beta no history/)
+    assert.doesNotMatch(JSON.stringify(second.input), /Alpha private message/)
+    assert(!JSON.stringify(second.input).includes(first.text))
+    // Pin this session back to Alpha. Only Beta's interval may be shared.
+    await account.hover()
+    await tip('固定本会话账号')
+    await account.click()
+    await button('固定 · Alpha').click()
+    await dialog.getByText(/^固定账号 · Alpha/).waitFor()
+    await close.click()
+    assert.equal(requests().length, 2)
+    await send('Back on Alpha')
+    await dialog.getByText(/Beta .*→ Alpha/).waitFor()
+    await dialog.getByText(/恢复已绑定线程/).waitFor()
+    await button('记住此方向 · 所有会话').click()
+    const third = await reply(3)
+    assert.equal(third.account, first.account)
+    assert.equal(third.threadId, first.threadId)
+    assert.match(JSON.stringify(third.input), /Beta no history/)
+    assert(!JSON.stringify(third.input).includes(first.text))
+    await button('引用会话与查看时间线').click()
+    await button('查看会话时间线').click()
+    await page
+      .getByRole('dialog', { name: '会话时间线' })
+      .getByText(/已将对话摘录加入请求/)
+      .waitFor()
+    await button('关闭会话面板').click()
+    await account.click()
+    const revoke = page.getByRole('button', { name: /^撤销 · Beta/ })
+    await revoke.click()
+    await revoke.waitFor({ state: 'hidden' })
+    await close.click()
+    console.log('Account following, pinning and scoped transfer passed.')
+    await button('Agent 内核').click()
+    await button('Codex').click()
+    await button('高级设置').click()
+    await button('移除账号').click()
+    await button('确认移除账号').click()
+    await button('确认移除账号').waitFor({ state: 'hidden' })
+    await session.click()
+    await account.waitFor()
+    await send('Retained draft')
+    await dialog.getByRole('alert').filter({ hasText: '固定账号不可用' }).waitFor()
+    assert.equal((await composer.innerText()).trim(), 'Retained draft')
+    assert.equal(requests().length, 3)
+    await button('解除固定，跟随默认').click()
+    await dialog.getByText(/^跟随默认 · Beta/).waitFor()
+    await close.click()
+    await send()
+    await button('不带历史继续').click()
+    const fourth = await reply(4)
+    assert.equal(fourth.threadId, second.threadId)
+    assert.equal(fourth.account, second.account)
+    assert.match(JSON.stringify(fourth.input), /Retained draft/)
+    assert.doesNotMatch(JSON.stringify(fourth.input), /Back on Alpha|Alpha private message/)
+    console.log('Unavailable pin retained the draft. Unpin resumed Beta in place.')
+    checkObservation('app-server', [1, 2, 3, 4])
+
+    await stop()
   }
+  // Replace only the temporary profile's Bridge row for the custom ACP
+  // scenario. Keep DSH's onboarding setting and the independent observer.
   const patch = join(dsh, 'profiles/web/cordis.patch.yml')
-  const rows = existsSync(patch) ? (parse(readFileSync(patch, 'utf8')) ?? []) : []
+  const rows = parse(readFileSync(patch, 'utf8')).filter((r) => r.id !== 'dsh-agent-bridge')
   const marker = 'bridge-web-test-hidden-value'
   rows.push({
     id: 'dsh-agent-bridge',
@@ -90,40 +373,10 @@ try {
   if (process.platform !== 'win32')
     rows.at(-1).config.agents[managedId] = { name: 'Local OpenCode', command: 'opencode', args: ['acp'] }
   writeFileSync(patch, stringify(rows))
-  web = spawn(process.execPath, [cli, 'web', '--no-open', '--host', '127.0.0.1', '--port', '0'], {
-    env,
-    cwd: root,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  let output = ''
-  for (const stream of [web.stdout, web.stderr])
-    stream.on('data', (data) => {
-      if (output.length < 64000) output += data
-    })
-  for (let i = 0; i < 600 && web.exitCode === null && !output.includes('http://127.0.0.1:'); i++)
-    await wait(100)
-  const url = output.match(/http:\/\/127\.0\.0\.1:\d+\S*/)?.[0]
-  assert(url, 'Isolated DSH did not start')
-  browser = await chromium.launch({
-    channel: 'chrome',
-    headless: true,
-    env,
-    args: ['--disable-background-networking', '--disable-sync', '--no-first-run'],
-  })
-  page = await browser.newPage({ viewport: { width: 1200, height: 816 }, locale: 'zh-CN' })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.name))
-  page.setDefaultTimeout(12000)
-  await page.goto(url).catch(() => {
-    throw Error('Could not open the isolated Web session')
-  })
-  const button = (name) => page.getByRole('button', { name, exact: true }).first()
-  const tip = (label) =>
-    page.getByRole('tooltip').filter({ hasText: label }).first().waitFor({ timeout: 2700 })
-  await button('继续').click()
+  await start()
   const picker = page.locator('button[aria-label^="选择内核，"]').first()
   if (!(await picker.isVisible())) {
-    const add = page.getByRole('button', { name: /^新会话/ }).first()
+    const add = page.getByRole('button', { name: /^新建会话/ }).first()
     await add.or(picker).first().waitFor()
     if (!(await picker.isVisible())) await add.click()
   }
@@ -173,6 +426,7 @@ try {
   await pick('one', '返回原线程')
   assert.equal(await send('hello 3', 2), one)
   assert.equal(await page.getByText('Agent 活动暂时不可用。', { exact: false }).count(), 0)
+  if (process.platform !== 'win32') checkObservation('acp', [2, 3])
   console.log('DSH Web switched A → B → A and resumed the original thread.')
   const panel = button('原生会话 · 子代理、上下文和分支')
   await panel.focus()
@@ -275,11 +529,6 @@ try {
   assert.deepEqual(errors, [])
   console.log('Both entry points reached Agent Bridge, preserving hidden configuration through edits.')
 } finally {
-  await browser?.close()
-  if (web && web.exitCode === null) {
-    web.kill()
-    for (let i = 0; i < 40 && web.exitCode === null && web.signalCode === null; i++) await wait(100)
-    if (web.exitCode === null && web.signalCode === null) web.kill('SIGKILL')
-  }
+  await stop()
   rmSync(root, { recursive: true, force: true, maxRetries: 4 })
 }

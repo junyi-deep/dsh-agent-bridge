@@ -111,21 +111,21 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
               latest = await scanHealth(acp, scan)
               show(latest.agents)
               if (!latest.agents.some((a) => a.checking)) {
-                if (active()) setNote('ACP 检查完成。')
+                if (active()) setNote('连接检查完成。')
                 return
               }
             }
             if (active()) setNote('检查仍未完成，可稍后重新扫描。')
           })().catch(() => {
-            if (active()) setNote('无法刷新 ACP 状态，请重新扫描。')
+            if (active()) setNote('无法刷新内核状态，请重新扫描。')
           })
         } else if (health.agents.some((a) => a.checking)) {
-          health.note = 'ACP 检查完成。'
+          health.note = '连接检查完成。'
         }
       }
       if (!active()) return
       if (!acp) setNote('正在等待内核服务，请检查插件是否已启用。')
-      else if (!health) setNote('无法读取 Agent 状态，请检查适配器和设置权限。')
+      else if (!health) setNote('无法读取内核状态，请检查宿主连接和设置权限。')
       else if (!catalogOk) setNote('无法读取模型目录，请重新扫描。')
       else setNote(health.note ?? '')
     } catch {
@@ -216,7 +216,7 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
         <h3>内核管理</h3>
         <Action
           aria-busy={activity === 'loading' && !target}
-          title="重新检测本机命令和 ACP 连接"
+          title="重新检测本机命令和内核连接"
           disabled={busy}
           onClick={() => {
             reload((n) => n + 1)

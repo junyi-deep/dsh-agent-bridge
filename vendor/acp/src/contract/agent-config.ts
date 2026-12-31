@@ -40,7 +40,7 @@ export function acpAgentIdFromRoute(provider: string): string | undefined {
 export interface AcpStubAgentConfig {
   /** Runtime-only. Assigned after resolving a managed profile, never parsed from settings. */
   nativeKernel?: 'claude' | 'codex'
-  /** Display name; the selector group label is `<name> · ACP`. */
+  /** Display name without the connection protocol. */
   name: string
   /** Executable probed per catalog refresh. */
   command: string
@@ -69,6 +69,11 @@ export interface AcpStubAgentConfig {
   nativeFileTools?: readonly NativeFileToolName[]
   /** Exact local workspace directories whose native file operations the user enabled. */
   nativeFileWorkspaces?: readonly string[]
+}
+
+export function profileDisplayName({ name, nativeKernel }: AcpStubAgentConfig): string {
+  const protocol = nativeKernel === 'claude' ? 'Stream JSON' : nativeKernel === 'codex' ? 'App Server' : 'ACP'
+  return name + ' · ' + protocol
 }
 
 /** One ACP agent's stored configuration (the `dsh-agent-bridge` settings per-id value). */

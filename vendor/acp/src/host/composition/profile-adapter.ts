@@ -112,7 +112,7 @@ import { prepareAgentLaunch } from './agent-launch.ts'
 import { openCodeProjectToolSelection } from './local-profile-file-tools.ts'
 import { isAgyPreToolUseCandidate } from '../../runtime/process/agy-pre-tool-use.ts'
 import { agyPreToolPolicy } from './agy-pre-tool-policy.ts'
-import { acpProbeConfigKey, effectiveRuntimeOf, retiredAgentReason } from '../../contract/agent-config.ts'
+import { acpProbeConfigKey, effectiveRuntimeOf, profileDisplayName, retiredAgentReason } from '../../contract/agent-config.ts'
 import {
   sameSwitchableAgent,
   sessionCompatibilityOptions,
@@ -597,7 +597,8 @@ export class AcpProfileAdapter extends LlmAdapter {
   }
 
   override providerInfo(provider: string): LlmProviderInfo {
-    return { id: provider, name: `${this.readConfig()?.name ?? this.profileId} · ACP` }
+    const config = this.readConfig()
+    return { id: provider, name: config ? profileDisplayName(config) : this.profileId }
   }
 
   /** An idle bound connection can establish a missing capability without starting a process. */
