@@ -47,7 +47,10 @@ declare module '@deepseek-ai/cordis' {
       safeText(text: string): boolean
       grants(): HistoryGrant[]
       revoke(key: string): void
-      remember(grant: HistoryGrant): void
+      remember(
+        sid: string,
+        pending: { entered: number; scope: HistoryGrant; from: number; digest: string },
+      ): void
       pin(sid: string, kernel: string, pin: Pin | null): void
       pinned(sid: string, kernel: string): Pin | undefined
       gate(agent: Agent, target: Target): 'none' | 'blocked' | 'new' | 'resume' | 'current'
@@ -301,9 +304,9 @@ export class Threads {
         if (!input.rpcId) return invalid('请重新提交消息以确认本次授权。')
         if (input.decision === 'remember') {
           if (!pending.scope.source.persistent || !target.persistent) return invalid('该账号只支持单次授权。')
-          store.remember(pending.scope)
-        }
-        pending.rpcId = input.rpcId
+          store.remember(sid, pending)
+          this.singleUse.delete(sid)
+        } else pending.rpcId = input.rpcId
       }
       return { ok: true, account }
     }

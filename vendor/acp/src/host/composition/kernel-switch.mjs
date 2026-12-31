@@ -428,7 +428,17 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
         .all()
         .map((row) => JSON.parse(row.endpoints))
     },
-    remember,
+    remember(sid, { entered, scope, from, digest }) {
+      check(!switching.has(sid), busy)
+      const db = database()
+      sidecar.transaction(() => {
+        const result = db.prepare(
+          'UPDATE bridge_kernel_slots SET grant_key=?, share_from=?, digest=? WHERE sid=? AND provider=? AND entered_at=? AND left_at IS NULL',
+        ).run(scope.key, from, digest, sid, scope.target.provider, entered)
+        check(result.changes === 1, changed)
+        remember(scope)
+      })
+    },
     revoke(key) {
       const db = database()
       sidecar.transaction(() => {

@@ -1127,6 +1127,27 @@ test('a single-use excerpt follows only the admitted submission and expires on m
   }
 })
 
+test('a remembered re-authorization after abandonment can be revoked before submission', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  const { revision } = (await a.request('admit')).switch!
+  assert.ok((await a.request('admit', { decision: 'once', revision })).ok)
+  assert.ok((await a.request('abandon', { rpcId: 'prompt' })).ok)
+  const challenge = await a.request('admit', { rpcId: 'next' })
+  assert.ok(
+    (await a.request('admit', { rpcId: 'next', decision: 'remember', revision: challenge.switch!.revision }))
+      .ok,
+  )
+  const key = (await a.request('account')).grants![0]!.key
+  await a.request('revoke', { key })
+  const msg = createUserMessage({
+    source: { kind: 'user', rpcId: 'next' as never },
+    content: [{ type: 'text', text: 'new' }],
+  })
+  assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
+})
+
 test('remembered history is directional, limited to new dialogue, revocable, and survives restart', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
