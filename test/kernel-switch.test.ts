@@ -1127,6 +1127,23 @@ test('a single-use excerpt follows only the admitted submission and expires on m
   }
 })
 
+test('a destination service change before the first prompt invalidates both once and remembered excerpts', async (t) => {
+  for (const decision of ['once', 'remember']) {
+    const f = await fixture(t)
+    const a = manageAccounts(f)
+    a.select(second)
+    const { revision } = (await a.request('admit')).switch!
+    assert.ok((await a.request('admit', { decision, revision })).ok)
+    a.records.get(second.provider)!.accountProvider = 'kimi'
+    assert.equal(f.threads.allowRoute(f.agent, second, claude.provider, true), false)
+    const msg = createUserMessage({
+      source: { kind: 'user', rpcId: 'prompt' as never },
+      content: [{ type: 'text', text: 'new' }],
+    })
+    await assert.rejects(f.threads.prepare(f.agent, msg, signal, second), /变化/)
+  }
+})
+
 test('a remembered re-authorization after abandonment can be revoked before submission', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)

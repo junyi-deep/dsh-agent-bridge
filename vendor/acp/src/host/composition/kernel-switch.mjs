@@ -354,6 +354,12 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
           digest(parked(sid, db).find((r) => r.route === route(selection.provider)) ?? null) === digest(prior ?? null),
         changed,
       )
+      if (options.destination)
+        db.prepare('INSERT OR IGNORE INTO bridge_account_origins VALUES (?,?,?)').run(
+          sid,
+          selection.provider,
+          JSON.stringify(options.destination),
+        )
       if (options.remember) remember(options.remember)
       const previous = active(sid, db)
       check(!previous || previous.route === route(current.provider), changed)

@@ -84,6 +84,7 @@ declare module '@deepseek-ai/cordis' {
           share: boolean
           digest: string
           from: number
+          destination?: ProfileIdentity
           grant?: string
           remember?: HistoryGrant
         },
@@ -424,6 +425,7 @@ export class Threads {
         target,
         {
           revision: plan.revision,
+          destination: admission?.scope.target ?? this.ctx.get('bridgeProfiles', false)?.lookup?.(provider),
           from,
           grant:
             admission?.decision === 'auto' || admission?.decision === 'remember'
@@ -853,8 +855,14 @@ export class Threads {
       const lines = (await this.lines(agent.id)).filter(
         (l) => l.seq >= slot.share_from! && l.seq < slot.entered_at && transferable(l, switcher!),
       )
+      const grant = slot.grant_key ? switcher?.grants().find((g) => g.key === slot.grant_key) : pending?.scope
+      const recipient = this.ctx.get('bridgeProfiles', false)?.lookup?.(selected.provider)
       if (
-        (slot.grant_key && !switcher?.grants().some((g) => g.key === slot.grant_key)) ||
+        (slot.grant_key && !grant) ||
+        (grant &&
+          (!recipient?.available ||
+            direction(grant.source, recipient).key !== grant.key ||
+            (slot.grant_key && !recipient.persistent))) ||
         anchor(lines) !== slot.digest ||
         !this.inWorkspace(agent.id, slot.workspace) ||
         switcher?.active(agent.id)?.entered_at !== slot.entered_at ||
