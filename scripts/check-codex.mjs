@@ -79,6 +79,8 @@ base_url="${endpoint}"
 wire_api="responses"
 [projects.${JSON.stringify(cwd)}]
 trust_level="trusted"
+[agents.bridge_helper]
+description="private-test-description"
 `,
 )
 const env = {
@@ -97,6 +99,7 @@ async function connect(run) {
   const lines = createInterface({ input: p.stdout })
   const seen = new Map()
   const replies = new Map()
+  const agents = new Map()
   const closed = new Promise((resolve) => p.once('close', resolve))
   let id = 0,
     done
@@ -115,6 +118,8 @@ async function connect(run) {
         const { sessionId, update } = item.params
         replies.set(sessionId, (replies.get(sessionId) ?? '') + update.content.text)
       }
+      const resources = item.params?.update?._meta?.['dsh/resources']
+      if (resources?.agents) agents.set(item.params.sessionId, resources.agents)
       if (item.id === id && !item.method) done?.(item)
     } catch {}
   })
@@ -135,14 +140,23 @@ async function connect(run) {
       p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n')
     })
   try {
-    const { agentCapabilities } = await rpc('initialize', { protocolVersion: 1, clientCapabilities: {} })
+    const { agentCapabilities, _meta } = await rpc('initialize', { protocolVersion: 1, clientCapabilities: {} })
+    assert.deepEqual(_meta?.steering, { supported: true, idleBehavior: 'promptRequired' })
     assert.ok(agentCapabilities?.loadSession)
     assert.ok(agentCapabilities?.sessionCapabilities?.resume)
     const ask = async (sessionId, text) => {
       const before = [...requests]
+      const steer = await rpc('_session/steering', {
+        sessionId,
+        prompt: [{ type: 'text', text: 'must not be sent' }],
+        _meta: { steering: { idleBehavior: 'promptRequired' } },
+      })
+      assert.equal(steer.outcome, 'promptRequired')
+      assert.deepEqual(requests, before)
       replies.clear()
       const result = await rpc('session/prompt', { sessionId, prompt: [{ type: 'text', text }] })
       assert.equal(result?.stopReason, 'end_turn')
+      assert.deepEqual(agents.get(sessionId), ['bridge_helper'])
       // Local CLI versions can prefix an informational model-metadata warning.
       assert.deepEqual([...replies.keys()], [sessionId])
       assert.ok(

@@ -12,3 +12,8 @@ overrides:
   '@agentclientprotocol/codex-acp>@openai/codex': '-'
 ignoredOptionalDependencies:
   - '@anthropic-ai/claude-agent-sdk-*'
+
+# Apply only to the pinned source snapshots. These are development dependencies.
+patchedDependencies:
+  '@agentclientprotocol/claude-agent-acp@0.117.1': patches/claude-agent-acp.patch
+  '@agentclientprotocol/codex-acp@2.14.1': patches/codex-acp.patch

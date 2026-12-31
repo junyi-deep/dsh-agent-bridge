@@ -12,9 +12,9 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 const { teamMcpNames } = await import(
   new URL('../lib/acp/lib/host/tools/mcp-names.mjs', import.meta.url).href
 )
-const claude = new URL('./dist/', import.meta.resolve('@agentclientprotocol/claude-agent-acp/package.json'))
-const { mcpToolName } = await import(new URL('tool-calls/reporters/interaction.js', claude).href)
-const { sdkMcpServers } = await import(new URL('mcp-servers.js', claude).href)
+const claude = new URL('./src/', import.meta.resolve('@agentclientprotocol/claude-agent-acp/package.json'))
+const { mcpToolName } = await import(new URL('tool-calls/reporters/interaction.ts', claude).href)
+const { sdkMcpServers } = await import(new URL('mcp-servers.ts', claude).href)
 const labTool = 'mcp__lab__lab_generate_test_result'
 const sampleTool = 'mcp__sample__sample_create_demo_record'
 const testServer = 'dshteam_aabbccdd11223344'

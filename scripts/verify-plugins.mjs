@@ -1,3 +1,4 @@
+import { verifyBridge } from './verify-bridges.mjs'
 import { parse } from 'yaml'
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -45,8 +46,17 @@ assert.deepEqual(Object.keys(settings.agents.get()), ['work', 'home'])
 assert.deepEqual(settings.kernels.get(), input.kernels)
 assert.equal(input.agents.broken.env.TOKEN, 'invalid-entry')
 assert.deepEqual(Object.keys(self.Config['~standard'].validate(input).value.agents.get()), ['work', 'home'])
-for (const file of ['lib/bridges/claude-agent-acp.js', 'lib/bridges/codex-acp.js', 'lib/host/acp-run.js'])
-  assert(read(root + '/' + file).length)
+assert(read(root + '/lib/host/acp-run.js').length)
+const notice = read(root + '/NOTICE')
+for (const [name, version] of [['codex-acp', '2.14.1'], ['claude-agent-acp', '0.117.1']]) {
+  const path = root + '/lib/bridges/' + name
+  assert(read(path + '.js').length)
+  assert.match(read(path + '.LICENSE'), /Apache License/)
+  assert(notice.includes('@agentclientprotocol/' + name + ' ' + version))
+  assert.match(notice, new RegExp('github.com/agentclientprotocol/' + name + '/tree/[0-9a-f]{40}'))
+  await verifyBridge(root, name, version)
+}
+assert(read(root + '/lib/bridges/claude-agent-sdk.LICENSE.md').length)
 const fromAdapter = (path) => import(pathToFileURL(root + '/lib/acp/lib/' + path + '.js'))
 await verifyAcpSettings(fromAdapter)
 const { ACP_SETTINGS_NS } = await fromAdapter('contract/agent-config')

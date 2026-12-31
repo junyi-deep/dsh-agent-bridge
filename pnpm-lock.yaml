@@ -190,6 +190,10 @@ settings:
 overrides:
   '@agentclientprotocol/codex-acp>@openai/codex': '-'
 
+patchedDependencies:
+  '@agentclientprotocol/claude-agent-acp@0.117.1': 00bfcbde09d1206eb569db22c0a6290fa27baee376e87a5e5d5fdae699734154
+  '@agentclientprotocol/codex-acp@2.14.1': f4e292dd4d4716963daa55f2fc01b3de2d663bbed9702259d4f8d9f623286954
+
 importers:
 
   .:
@@ -229,11 +233,11 @@ importers:
         version: 4.6.6
     devDependencies:
       '@agentclientprotocol/claude-agent-acp':
-        specifier: 0.117.1
-        version: 0.117.1(@anthropic-ai/sdk@1.20.0(zod@4.6.6))(@modelcontextprotocol/sdk@1.32.2(zod@4.6.6))(@modelcontextprotocol/server@2.5.0)
+        specifier: https://api.github.com/repos/agentclientprotocol/claude-agent-acp/tarball/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78
+        version: https://api.github.com/repos/agentclientprotocol/claude-agent-acp/tarball/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78(patch_hash=00bfcbde09d1206eb569db22c0a6290fa27baee376e87a5e5d5fdae699734154)(@anthropic-ai/sdk@1.20.0(zod@4.6.6))(@modelcontextprotocol/sdk@1.32.2(zod@4.6.6))(@modelcontextprotocol/server@2.5.0)
       '@agentclientprotocol/codex-acp':
-        specifier: 2.14.1
-        version: 2.14.1(@modelcontextprotocol/server@2.5.0)
+        specifier: https://api.github.com/repos/agentclientprotocol/codex-acp/tarball/56c0e719d02c86999245c9c1a7ebff36a926ad47
+        version: https://api.github.com/repos/agentclientprotocol/codex-acp/tarball/56c0e719d02c86999245c9c1a7ebff36a926ad47(patch_hash=f4e292dd4d4716963daa55f2fc01b3de2d663bbed9702259d4f8d9f623286954)(@modelcontextprotocol/server@2.5.0)
       '@anthropic-ai/sdk':
         specifier: 1.20.0
         version: 1.20.0(zod@4.6.6)
@@ -516,13 +520,15 @@ importers:
 
 packages:
 
-  '@agentclientprotocol/claude-agent-acp@0.117.1':
-    resolution: {integrity: sha512-Rop5/GkKlJxsEolZKiWgXafiEWv5zFV4EjiMekAGYJAhGGZRoHuAZ6iIptRIuxfeswGKc7QCwOymkSzbpFUOXw==}
+  '@agentclientprotocol/claude-agent-acp@https://api.github.com/repos/agentclientprotocol/claude-agent-acp/tarball/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78':
+    resolution: {integrity: sha512-2jI/ZSdz0/1NrZk702uxMeOicbvhyl8o/hXvmtF/SzGysPEzM2c0yX191qOBcwBi9a54pq0DDkAStBPZZ5vm7w==, tarball: https://api.github.com/repos/agentclientprotocol/claude-agent-acp/tarball/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78}
+    version: 0.117.1
     engines: {node: '>=22'}
     hasBin: true
 
-  '@agentclientprotocol/codex-acp@2.14.1':
-    resolution: {integrity: sha512-EMERhUTjDFSj1w/yt5f/dp3uSri+cn0qmrPpGE0ez5dDjdmDUouqGYKDJBcWwAcD1NXJ0CG4wspCilLct+hxuw==}
+  '@agentclientprotocol/codex-acp@https://api.github.com/repos/agentclientprotocol/codex-acp/tarball/56c0e719d02c86999245c9c1a7ebff36a926ad47':
+    resolution: {integrity: sha512-YTyeZ3bQDNxlWnHbjUdZIhk4AX/2ltr8AfKAi9m6dgXlXfdaZJik3iRJo6WDgNKfpBYVf5afybm6AaG1VwLIxw==, tarball: https://api.github.com/repos/agentclientprotocol/codex-acp/tarball/56c0e719d02c86999245c9c1a7ebff36a926ad47}
+    version: 2.14.1
     hasBin: true
 
   '@agentclientprotocol/sdk@0.26.0':
@@ -2592,7 +2598,7 @@ ignoredOptionalDependencies:
 
 snapshots:
 
-  '@agentclientprotocol/claude-agent-acp@0.117.1(@anthropic-ai/sdk@1.20.0(zod@4.6.6))(@modelcontextprotocol/sdk@1.32.2(zod@4.6.6))(@modelcontextprotocol/server@2.5.0)':
+  '@agentclientprotocol/claude-agent-acp@https://api.github.com/repos/agentclientprotocol/claude-agent-acp/tarball/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78(patch_hash=00bfcbde09d1206eb569db22c0a6290fa27baee376e87a5e5d5fdae699734154)(@anthropic-ai/sdk@1.20.0(zod@4.6.6))(@modelcontextprotocol/sdk@1.32.2(zod@4.6.6))(@modelcontextprotocol/server@2.5.0)':
     dependencies:
       '@agentclientprotocol/sdk': 2.14.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
       '@anthropic-ai/claude-agent-sdk': 0.3.341(@anthropic-ai/sdk@1.20.0(zod@4.6.6))(@modelcontextprotocol/sdk@1.32.2(zod@4.6.6))(zod@4.6.7)
@@ -2603,7 +2609,7 @@ snapshots:
       - '@modelcontextprotocol/sdk'
       - '@modelcontextprotocol/server'
 
-  '@agentclientprotocol/codex-acp@2.14.1(@modelcontextprotocol/server@2.5.0)':
+  '@agentclientprotocol/codex-acp@https://api.github.com/repos/agentclientprotocol/codex-acp/tarball/56c0e719d02c86999245c9c1a7ebff36a926ad47(patch_hash=f4e292dd4d4716963daa55f2fc01b3de2d663bbed9702259d4f8d9f623286954)(@modelcontextprotocol/server@2.5.0)':
     dependencies:
       '@agentclientprotocol/sdk': 2.14.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.6)
       cross-spawn: 7.1.2
