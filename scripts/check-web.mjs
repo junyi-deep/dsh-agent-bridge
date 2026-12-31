@@ -394,6 +394,10 @@ try {
     checkObservation('app-server', [1, 2, 3, 4])
 
     await button('新建会话').click()
+    // Wait for the previous session's composer to unmount. Its picker
+    // remains clickable while DSH creates and activates the blank session.
+    await page.getByText(fourth.text, { exact: true }).waitFor({ state: 'hidden' })
+    await account.waitFor({ state: 'hidden' })
     await picker.click()
     const group = page
       .locator('button:visible')
