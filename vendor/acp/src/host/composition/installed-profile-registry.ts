@@ -1,7 +1,6 @@
 import { childService } from '../subagent/bridge-children.mjs'
 import { publishColdChild } from '../subagent/external-projector.ts'
 import { ClaudeSettings } from './claude-settings.mjs'
-import { bridgeProfileSync } from '../../persistence/sidecar.ts'
 import { createKernelSwitch, hasPersistedKernelSelection } from './kernel-switch.mjs'
 import { journalOwner } from './kernel-activity.mjs'
 import { selectSessionModel } from './session-model-selection.ts'
@@ -1278,14 +1277,13 @@ export async function installInstalledProfileRegistry(
   initializeNativeForkScope?.()
 
   let registeredProfileIds: string | undefined
-  const syncBridgeProfiles = bridgeProfileSync(sidecar)
   const refreshConfig = (): void => {
     if (disposed) return
     const snapshot: typeof agents = structuredClone(config.agents.get())
     const ids = Object.keys(snapshot).sort()
     const profileList = JSON.stringify(ids)
     if (profileList !== registeredProfileIds) {
-      profileInstances = syncBridgeProfiles(ids)
+      profileInstances = sidecar?.syncProfileInstances(ids) ?? new Map()
       registeredProfileIds = profileList
     }
     for (const [id, instance] of profileInstances) {

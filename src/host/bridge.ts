@@ -26,7 +26,7 @@ import {
   contribution,
   type DefaultModel,
 } from '../shared/bridge-remote.ts'
-import { fresh, type Result } from '../shared/schema.ts'
+import type { Result } from '../shared/schema.ts'
 import { registerBridgeCapabilities } from './bridge-capabilities.ts'
 import { NativeChildren } from './projection.ts'
 import { NativeHost } from './runtime.ts'
@@ -227,7 +227,7 @@ class BridgeService extends TypertRemoteService {
   }
   async snapshot() {
     this.owner()
-    return { ...(await this.host.catalog()), data: fresh(), pluginVersion }
+    return { ...(await this.host.catalog()), pluginVersion }
   }
 }
 declare module '@deepseek-ai/cordis' {

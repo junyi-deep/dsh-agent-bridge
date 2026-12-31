@@ -113,7 +113,7 @@ export async function scanHealth(
   active = () => true,
 ) {
   const [health, local] = await Promise.all([acp.health({ recheck: false }), scan()])
-  if (!health.ok) throw new Error('无法读取 ACP 状态')
+  if (!health.ok) throw new Error('无法读取内核状态')
   const agents: Health[] = health.value.providers.map((agent) => ({
     ...agent,
     local: local.find((row) => row.id === agent.id),
@@ -128,13 +128,13 @@ export async function scanHealth(
     )
   })
   if (!selected.length && target === true && agents.some((a) => a.checking))
-    return { agents, note: '正在进行 ACP 检查，结果将自动更新。' }
+    return { agents, note: '正在进行连接检查，结果将自动更新。' }
   if (!selected.length)
     return {
       agents,
       note:
         target === true
-          ? '扫描完成。没有可检查的内核，请查看命令路径和适配器状态。'
+          ? '扫描完成。没有可检查的内核，请查看内核是否已安装并启用。'
           : '状态已变化，未启动连接。请查看最新检测结果。',
     }
   let failed = 0
@@ -164,7 +164,7 @@ export async function scanHealth(
         ' 个可用。' +
         (failed ? failed + ' 个未能获取结果。' : '')
       : failed || !result
-        ? '无法完成连接检查，请确认适配器和设置权限后重试。'
+        ? '无法完成连接检查，请确认宿主连接和设置权限后重试。'
         : result.name + ' · ' + healthStatus(result)
   return { agents, note, connected: connected > 0 }
 }
@@ -183,7 +183,7 @@ export function diagnostics(agent: Health) {
   } else if (agent.state === 'unavailable' || agent.state === 'incompatible') {
     const failure = [agent.probe.phase, agent.probe.failureKind, agent.probe.message].filter(Boolean)
     if (failure.length) lines.push(failure.join(' · '))
-    else if (agent.executable === false) lines.push('请检查 ACP 启动命令和宿主 PATH。')
+    else if (agent.executable === false) lines.push('请检查内核启动命令和宿主 PATH。')
   }
   return lines
 }
@@ -208,7 +208,7 @@ export function agentRows(
       const status = agent
         ? healthStatus(agent)
         : !installed
-          ? '适配器未连接'
+          ? '内核服务未连接'
           : health && !group
             ? '未配置'
             : '状态未知'

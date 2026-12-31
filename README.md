@@ -4,20 +4,25 @@
 
 ## 开始使用
 
-1. 在 DSH「插件 → 发现」添加 `https://github.com/junyi-deep/dsh-agent-bridge`，安装 Agent Bridge。
-2. 打开「Agent 内核」，展开对应行。已安装的 CLI 可以直接使用。缺少 CLI 时，点击「安装」，再按提示登录。托管程序可在这里更新和卸载，外部安装仍由原工具维护。
-3. 选择账号和协议。Claude Code 和 Codex 默认使用 ACP，也可以分别启用 Stream JSON 和 App Server。原生直连和每个新增账号都使用单独的配置。Antigravity 使用官方 `agy acp --stdio`。
-4. 在会话的模型列表中选择对应配置。需要改动后续新会话的默认选项时，到「内核设置」中保存默认内核和模型。
+1. 在 DSH「插件 → 发现」添加 `https://github.com/junyi-deep/dsh-agent-bridge`，安装并启用 Agent Bridge。支持 DSH 0.4.0-rc.1 至 0.4.x。
+2. 从侧栏打开「Agent 内核」，或在插件设置中点击「打开 Agent 内核」。Bridge 会自动发现可用的本机 CLI。缺少 CLI 时，展开对应内核，点击「安装」并按提示登录。外部安装仍由原工具更新和卸载。
+3. 在会话的模型列表中选择已就绪的内核和模型。要设置新会话的默认值，在「内核设置 → 新会话」中选择并保存。这里与 DSH 共用默认模型。
+
+首次配置时，Claude Code 优先使用 Stream JSON，Codex 优先使用 App Server。原生连接未通过本机检查时，Bridge 会尝试可用的 ACP 连接。OpenCode、Pi、Antigravity 和自定义内核使用 ACP。需要指定协议时，展开 Claude Code 或 Codex 的「高级设置」。已有会话保留原协议。
+
+## 选择账号
+
+在「Agent 内核」展开 Claude Code 或 Codex，选择「默认账号」。该内核下未固定账号的会话从下一次发送时跟随。切换本身不发消息、不传历史。进行中的任务和审批继续用原账号。
+
+在输入框旁打开「会话账号」可固定当前会话、解除固定或撤销交接授权。切换后会优先恢复目标账号可用的原生线程。需要新授权时，核对接收方与摘录范围，选择仅本次允许、记住此方向（可用时）或不带历史继续。原 DSH 时间线和工作区会保留。
 
 使用独立登录、Kimi Code 或 CC Switch 时，请查看[账号管理与网络诊断](docs/manager.md)。直连的权限、工具和恢复能力见[原生协议说明](docs/native-protocols.md)。
 
-本版支持 DSH 0.4.0-rc.1 至 0.4.x，内置 ACP Adapter 0.4.0-rc.1.4。使用 DSH 0.3.x 时请选择 Bridge 0.1.1。
-
 ## 在会话中工作
 
-Claude Code 在当前模型步骤中使用 DSH 为该会话开放的工具。例如，给当前会话授权知识库后，下一次提问可以检索和读取授权资料。撤权后旧工具不能继续读取，已经进入对话的内容仍会留在历史记录中。
+外部内核优先使用自己的文件编辑、搜索和终端工具，也可使用 DSH 为当前会话授权的补充工具。例如，给当前会话授权知识库后，下一次提问可以检索和读取授权资料。撤权后旧工具不能继续读取，已经进入对话的内容仍会留在历史记录中。
 
-在新会话选择内核和模型。输入 `/` 搜索该内核提供的命令。原生工具权限仍由所选内核和宿主控制。等待回合和审批结束，在内核选择器里点击「在此切换」。同一条 DSH 会话可保存多条原生线程，切回原配置时点击「返回原线程」。向新内核同步文字摘录需要主动勾选。详见[切换、关联分支与跨项目协作](docs/threads.md)。
+在新会话选择内核和模型。输入 `/` 搜索该内核提供的命令。原生工具权限仍由所选内核和宿主控制。等待回合和审批结束，在内核选择器里点击「在此切换」。同一条 DSH 会话可保存多条原生线程，切回原配置时点击「返回原线程」。跨内核切换时，需要同步文字摘录可主动勾选。详见[切换、关联分支与跨项目协作](docs/threads.md)。
 
 发送首条消息后，点击输入框旁的叠层图标「原生会话」。
 
@@ -44,8 +49,8 @@ pnpm pack:plugins
 
 可用 Node 26 和 pnpm 12.6.0 构建。产物在 `dist/agent-bridge`。另见[发布流程](docs/releases.md)、[Market 可选接口](docs/market-integration.md)和[许可声明](NOTICE)。
 
+- [工具活动与事件兼容性](docs/dsh-events.md)
 - [历史导入与原生恢复](docs/session-import.md)
 - [会话引用、委派、交接与分支](docs/threads.md)
 - [验证范围与版本对照](docs/verification.md)
 - [与 T3 Code 的会话能力对照](docs/t3-session-comparison.md)
-- [Claude 旧版回执补丁](examples/patches/claude-handback.patch)仅供追溯，当前构建已处理此问题，无需修改安装目录。
