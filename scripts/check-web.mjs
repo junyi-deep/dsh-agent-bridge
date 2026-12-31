@@ -1,11 +1,12 @@
 // Optional browser test. Run the installed DSH Web entry under a new disposable
-// home. Test only local synthetic App Server and ACP peers. No real CLI login.
+// home. Test only local synthetic App Server, Stream JSON and ACP peers. No real CLI login.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import {
   mkdtempSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
   rmSync,
   existsSync,
@@ -13,7 +14,7 @@ import {
   copyFileSync,
   symlinkSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -26,7 +27,10 @@ const { chromium } = require(resolve(deps, 'node_modules/playwright-core'))
 const version = require('../plugins/agent-bridge/package.json').version
 const pkg = resolve('dist/dsh-agent-bridge-' + version + '.tgz')
 assert(existsSync(cli) && existsSync(pkg), 'Install Web test dependencies and pack the plugin first.')
-const root = mkdtempSync(join(tmpdir(), 'bridge-web-'))
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'bridge-web-')))
+const override = join(root, 'workspace.yml')
+const documentsDirectory = join(root, 'Documents')
+const workspace = join(documentsDirectory, 'deepseek-harness/default-workspace')
 const home = join(root, 'home')
 const dsh = join(home, '.dsh')
 const env = {
@@ -69,7 +73,7 @@ function checkObservation(protocol, turns) {
   assert(sessionId)
   const session = all.filter((e) => e.sessionId === sessionId)
   assert.equal(new Set(calls.map((e) => e.callId)).size, turns.length)
-  assert(!all.some((e) => e.type === 'tools/result'))
+  assert(!all.slice(all.indexOf(session[0])).some((e) => e.type.startsWith('tools/')))
   assert(!session.some((e) => e.type === 'tool/call' || e.type === 'tool/result'))
   for (const turn of turns) {
     const events = session.filter((e) => e.turn === turn)
@@ -93,22 +97,44 @@ async function start() {
     .flatMap((dir) => ['claude', 'codex', 'pi', 'opencode', 'agy'].map((id) => join(dir, id)))
     .filter(existsSync)
   const isolate = []
-  if (fallback.length && process.platform !== 'win32') {
+  if (process.platform === 'darwin' || (fallback.length && process.platform !== 'win32')) {
     assert.equal(process.platform, 'darwin', 'Use a clean Web runner without global kernel CLIs')
     isolate.push(
       '/usr/bin/sandbox-exec',
       '-p',
-      '(version 1)(allow default)(deny file-read* ' +
+      '(version 1)(allow default)' +
+        '(deny file-write* (subpath ' +
+        JSON.stringify(homedir()) +
+        '))' +
+        '(deny file-read* (subpath ' +
+        JSON.stringify(join(homedir(), 'Documents')) +
+        ') ' +
         fallback.map((p) => '(literal "' + p + '")').join(' ') +
         ')',
     )
   }
   const [exe, ...args] = [...isolate, process.execPath]
-  web = spawn(exe, [...args, cli, 'web', '--no-open', '--host', '127.0.0.1', '--port', '0'], {
-    env,
-    cwd: root,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+  web = spawn(
+    exe,
+    [
+      ...args,
+      cli,
+      '--profile',
+      'web',
+      '--patch',
+      override,
+      '--no-open',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '0',
+    ],
+    {
+      env,
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  )
   let output = ''
   for (const stream of [web.stdout, web.stderr])
     stream.on('data', (data) => {
@@ -142,17 +168,30 @@ async function stop() {
 }
 try {
   mkdirSync(home)
+  // macOS and Windows resolve Documents via the OS, independently of HOME.
+  // Override only the host workspace policy, leaving Bridge unconfigured.
+  writeFileSync(
+    override,
+    stringify([
+      {
+        id: 'workspace-controller',
+        name: '@deepseek-ai/dsh-api-workspace-controller',
+        config: { documentsDirectory },
+      },
+    ]),
+  )
   const local = join(root, 'bridge.tgz')
   copyFileSync(pkg, local)
   const fixture = join(root, 'fixture.mjs')
   copyFileSync(resolve('test/fixture.mjs'), fixture)
-  const install = (file) =>
-    execFileSync(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', file, '--save-exact'], {
+  const plugin = (...args) =>
+    execFileSync(process.execPath, [cli, 'plugin', '--profile', 'web', ...args], {
       cwd: root,
       env: { ...env, PATH: process.env.PATH },
       stdio: 'ignore',
       timeout: 180000,
     })
+  const install = (file) => plugin('add', file, '--save-exact')
   install(local)
   if (process.platform !== 'win32') symlinkSync(process.execPath, join(root, 'node'))
   await start()
@@ -161,6 +200,7 @@ try {
   await button('继续').click()
   await page.getByText('开始使用', { exact: true }).waitFor()
   await page.keyboard.press('Escape')
+  assert(existsSync(workspace), 'DSH must initialize its default workspace inside the disposable root')
   await button('Agent 内核').click()
   const management = page.getByRole('region', { name: '内核管理' })
   await management.getByRole('button', { name: '安装', exact: true }).first().waitFor()
@@ -200,12 +240,18 @@ try {
     copyFileSync(resolve('test/fixtures/web-observer.mjs'), join(dir, 'index.mjs'))
     execFileSync('tar', ['-czf', 'observer.tgz', 'package'], { cwd: root })
     install(join(root, 'observer.tgz'))
-    copyFileSync(resolve('test/fixtures/web-codex.mjs'), join(root, 'web-codex.mjs'))
-    writeFileSync(
-      join(root, 'codex'),
-      '#!/bin/sh\nexec "' + process.execPath + '" "' + join(root, 'web-codex.mjs') + '" "$@"\n',
-      { mode: 0o700 },
+    mkdirSync(join(root, 'node_modules'))
+    symlinkSync(
+      resolve('node_modules/@modelcontextprotocol'),
+      join(root, 'node_modules/@modelcontextprotocol'),
     )
+    for (const name of ['codex', 'claude']) {
+      const peer = join(root, 'web-' + name + '.mjs')
+      copyFileSync(resolve('test/fixtures/web-' + name + '.mjs'), peer)
+      writeFileSync(join(root, name), '#!/bin/sh\nexec "' + process.execPath + '" "' + peer + '" "$@"\n', {
+        mode: 0o700,
+      })
+    }
     await start()
     await button('Agent 内核').click()
     await button('Codex').click()
@@ -344,6 +390,82 @@ try {
     assert.doesNotMatch(JSON.stringify(fourth.input), /Back on Alpha|Alpha private message/)
     console.log('Unavailable pin retained the draft. Unpin resumed Beta in place.')
     checkObservation('app-server', [1, 2, 3, 4])
+
+    await button('新建会话').click()
+    await picker.click()
+    await page.locator('button:visible').filter({ hasText: 'Claude Code' }).last().click()
+    await page.locator('button:visible .sab-model-name').last().click()
+    await picker.filter({ hasText: 'Stream JSON' }).waitFor()
+    await send('Web tool activity')
+    await page.getByText('Web Stream JSON reply', { exact: true }).waitFor()
+    await button('停止生成').waitFor({ state: 'hidden' })
+    const events = () => read(join(dsh, 'events.jsonl'))
+    const observed = events()
+    const pipeline = observed.filter((e) => e.type.startsWith('tools/'))
+    assert.deepEqual(
+      pipeline.map((e) => e.type),
+      ['tools/pre-execute', 'tools/execute', 'tools/post-execute', 'tools/result'],
+    )
+    const activity = observed.filter((e) => e.protocol === 'stream-json')
+    assert.deepEqual(
+      activity.map((e) => [e.origin, e.state]),
+      [
+        ['kernel', 'in_progress'],
+        ['kernel', 'failed'],
+        ['mcp', 'in_progress'],
+        ['dsh', 'completed'],
+      ],
+    )
+    const [shell, failure, goal, receipt] = activity
+    assert(shell.callId && goal.callId && receipt.hostCallId)
+    assert.equal(shell.callId, failure.callId)
+    assert.equal(goal.callId, receipt.callId)
+    assert.notEqual(shell.callId, goal.callId)
+    assert(pipeline.every((e) => e.callId === receipt.hostCallId))
+    assert(activity.every((e) => e.sessionId === shell.sessionId && e.turn === 1))
+    assert(observed.indexOf(goal) < observed.indexOf(pipeline[0]))
+    assert(observed.indexOf(receipt) > observed.indexOf(pipeline.at(-1)))
+    const sessionEvents = observed.filter((e) => e.sessionId === shell.sessionId)
+    assert(sessionEvents.some((e) => e.type === 'user/message'))
+    assert.deepEqual(
+      sessionEvents.filter((e) => e.type !== 'user/message').map((e) => e.state ?? e.type),
+      ['turn/start', 'in_progress', 'failed', 'in_progress', 'completed', 'assistant/message', 'turn/end'],
+    )
+    console.log('Stream JSON reported a failed native command and a single correlated DSH tool execution.')
+
+    const dirHistory = join(home, '.claude/projects/web')
+    mkdirSync(dirHistory, { recursive: true })
+    const snapshot = [
+      ['user', 'Web history question'],
+      ['assistant', [{ type: 'tool_use', name: 'Bash', id: 'past', input: { command: 'hidden-command' } }]],
+      ['user', [{ type: 'tool_result', tool_use_id: 'past', content: 'hidden-output' }]],
+      ['assistant', 'Web history answer'],
+    ].map(([type, content]) =>
+      JSON.stringify({ type, cwd: workspace, sessionId: 'web-history', message: { role: type, content } }),
+    )
+    writeFileSync(join(dirHistory, 'web-history.jsonl'), snapshot.join('\n') + '\n')
+    await button('Agent 内核').click()
+    await page.getByRole('tab', { name: '历史会话' }).click()
+    const historyRow = page.getByRole('button', { name: /Claude Code · Web history question/ })
+    await historyRow.click()
+    await page.getByText('Web history answer', { exact: true }).waitFor()
+    assert.doesNotMatch(await page.locator('body').innerText(), /hidden-command|hidden-output/)
+    await button('导入并打开').click()
+    await picker.filter({ hasText: 'Stream JSON' }).waitFor()
+    const imported = events().slice(observed.length)
+    assert.deepEqual(
+      imported.map((e) => e.type),
+      ['plugin:dsh-agent-bridge/history'],
+    )
+    assert(imported[0].sessionId && imported[0].sessionId !== shell.sessionId)
+    await button('Agent 内核').click()
+    await page.getByRole('tab', { name: '历史会话' }).click()
+    await historyRow.click()
+    await button('打开会话').click()
+    await picker.filter({ hasText: 'Stream JSON' }).waitFor()
+    assert.deepEqual(events().slice(observed.length), imported)
+    assert.deepEqual(read(join(root, 'claude-turns.jsonl')), [1])
+    console.log('Import and reopen committed one excerpt without replaying a turn or tool.')
 
     await stop()
   }
@@ -526,6 +648,40 @@ try {
     await button('确认移除配置').waitFor({ state: 'hidden' })
     assert(!settings().agents[managedId])
   }
+  await button('插件').click()
+  const name = 'dsh-agent-bridge'
+  await button(name).click()
+  const toggle = (checked) => page.getByRole('switch', { name: '启用 ' + name, exact: true, checked })
+  await toggle(true).click()
+  await toggle(false).waitFor()
+  await button('Agent 内核').waitFor({ state: 'hidden' })
+  await button('打开 Agent 内核').waitFor({ state: 'hidden' })
+  await page.keyboard.press('Escape')
+  await toggle(false).click()
+  await toggle(true).waitFor()
+  await button('Agent 内核').waitFor()
+  await button('打开 Agent 内核').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Agent 内核', exact: true }).count(), 1)
+  await stop()
+
+  // dsh plugin forwards to the package manager. Remove and add the very
+  // same local archive, keeping the profile's existing settings in place.
+  plugin('remove', name)
+  await start()
+  await button('插件').click()
+  await button('添加插件').waitFor()
+  assert.equal(await button(name).count(), 0)
+  assert.equal(await button('Agent 内核').count(), 0)
+  await stop()
+  install(local)
+  await start()
+  await button('插件').click()
+  await button(name).click()
+  await button('打开 Agent 内核').click()
+  await button('编辑 Lab edited').waitFor()
+  assert.equal(await page.getByRole('region', { name: '内核管理' }).count(), 1)
+  assert.equal(await page.getByRole('button', { name: 'Agent 内核', exact: true }).count(), 1)
+  console.log('Disabled, re-enabled, uninstalled and reinstalled the local package in the same Web profile.')
   assert.deepEqual(errors, [])
   console.log('Both entry points reached Agent Bridge, preserving hidden configuration through edits.')
 } finally {

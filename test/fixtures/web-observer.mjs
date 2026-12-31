@@ -8,14 +8,32 @@ export function apply(ctx) {
     appendFileSync(join(process.env.DSH_HOME, 'events.jsonl'), JSON.stringify({ type, ...fields }) + '\n')
   ctx.on('session/event', (session, event) => {
     if (
-      ['turn/start', 'turn/end', 'user/message', 'assistant/message', 'tool/call', 'tool/result'].includes(
-        event.type,
-      )
+      [
+        'turn/start',
+        'turn/end',
+        'user/message',
+        'assistant/message',
+        'tool/call',
+        'tool/result',
+        'plugin:dsh-agent-bridge/history',
+      ].includes(event.type)
     )
       record(event.type, { sessionId: session.id, turn: event.data.turn })
   })
-  ctx.on('tools/result', ({ callId }) => record('tools/result', { callId }))
-  ctx.on('dsh-agent-bridge/tool-activity', ({ sessionId, protocol, turn, callId, origin, state }) => {
-    record('activity', { sessionId, protocol, turn, callId, origin, state })
+  for (const type of ['tools/pre-execute', 'tools/execute'])
+    ctx.on(type, ({ callId }, next) => {
+      record(type, { callId })
+      return next()
+    })
+  ctx.on('tools/post-execute', ({ callId }, _result, next) => {
+    record('tools/post-execute', { callId })
+    return next()
   })
+  ctx.on('tools/result', ({ callId }) => record('tools/result', { callId }))
+  ctx.on(
+    'dsh-agent-bridge/tool-activity',
+    ({ sessionId, protocol, turn, callId, origin, state, hostCallId }) => {
+      record('activity', { sessionId, protocol, turn, callId, origin, state, hostCallId })
+    },
+  )
 }

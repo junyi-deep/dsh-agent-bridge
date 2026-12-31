@@ -6,9 +6,9 @@
 
 - [x] 在隔离的 Cordis 环境加载[只读监听插件](../test/fixtures/event-observer.ts)。用同一工具分别走 DSH 直接调用和 MCP 回调，核对事件顺序、调用 ID 和会话日志。发布校验排除测试代码。
 - [x] 本机运行 `pnpm check` 和 `pnpm pack:plugins`。186 项中 185 项通过、1 项 Windows 专属测试跳过。检查压缩包内 325 个文件，没有监听插件。该结果仅覆盖本次基线。
-- [x] [Web 验收](../scripts/check-web.mjs)将首次启动和预置模拟内核分开。在临时 HOME 安装压缩包，先不写入任何配置，验证管理页加载。分别使用空目录、可检测的模拟 CLI 和主动禁用后的重启场景。不得扫描用户日常账号或调用付费模型。
+- [x] [Web 验收](../scripts/check-web.mjs)将首次启动和预置模拟内核分开。在临时 HOME 安装压缩包，指定隔离工作区，先不写入任何 Bridge 配置，验证管理页加载。分别使用空目录、可检测的模拟 CLI 和主动禁用后的重启场景。不得扫描用户日常账号或调用付费模型。
 - [x] 在临时 DSH Web 环境独立安装[只读监听插件](../test/fixtures/web-observer.mjs)，核对模拟 Codex App Server 和 ACP 的回合、消息与内核工具事件。监听记录只含事件类型、状态和关联信息。
-- [ ] 在完整 Web 宿主中补齐 Stream JSON、MCP 工具、历史导入和异常路径的交叉验证。[现有验证](dsh-events.md)中的 MCP 和导入覆盖来自隔离宿主服务。
+- [x] 在完整 Web 宿主中验证模拟 Stream JSON 的失败终态、真实 MCP 工具调用和历史导入。核对[实测事件矩阵](dsh-events.md#web-宿主实测)，检查历史预览和导入使用同一份本机配置。
 
 阶段结束时保留各路径的实际事件矩阵。未触发的宿主事件要区分协议能力缺失和实现缺陷，避免把现有缺陷当作长期要求。
 
@@ -41,7 +41,8 @@
 
 ## 5　成品验收
 
-- [ ] 在 macOS、Linux、Windows 运行 `pnpm check` 和 `pnpm pack:plugins`。在独立环境验证压缩包安装、重启、禁用、卸载、重装。检查开发依赖、测试监听插件及旧入口均未进入成品。
+- [ ] 在 macOS、Linux、Windows 运行 `pnpm check` 和 `pnpm pack:plugins`。检查开发依赖、测试监听插件及旧入口均未进入成品。
+- [x] 在 macOS 隔离 Web 环境验证本地压缩包安装、重启、停用、启用、卸载和重装。
 - [x] 按[验证说明](verification.md)检查真实 Web 宿主下的键盘、悬停、模拟触屏、提示气泡及无障碍名称。另用[生命周期检查](../scripts/verify-lifecycle.mjs)验证损坏配置与注册冲突的隔离。
 - [x] 更新[安装文档](../README.md)与[能力矩阵](dsh-events.md)，区分真实宿主、模拟内核和未覆盖场景。构建和验收不包含发布、推送或修改日常 DSH 配置。
 

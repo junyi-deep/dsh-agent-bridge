@@ -187,6 +187,26 @@ test('sort, paging and filters honor workspace, agent, date and message matches'
   assert.equal(last.rows[0]?.archived, true)
 })
 
+function historyProfiles() {
+  const ids = new Map([
+    ['claude/acp', 'acp-claude'],
+    ['claude/native', 'acp-claude-native'],
+    ['codex/acp', 'acp-codex'],
+  ])
+  return {
+    ids,
+    target({ kernel, route }: { kernel: string; route: string }, account: string) {
+      assert.equal(account, 'default')
+      const provider = ids.get(kernel + '/' + route)
+      return provider && { provider, kernel, route, account, available: true }
+    },
+    commandScope(id: string) {
+      const key = [...ids].find(([, provider]) => provider === 'acp-' + id)?.[0]
+      return key && { kernel: key.split('/')[0] }
+    },
+  }
+}
+
 function fakeHost(cwd: string, home: string, bound: boolean | string = false, parked = false) {
   // Use the session-store's own in-memory data implementation, avoiding any
   // writes to the local DSH database or starts of the user's installed CLIs.
@@ -206,6 +226,7 @@ function fakeHost(cwd: string, home: string, bound: boolean | string = false, pa
   let before!: Step
   let verifier!: Context['agentBridgeHistory']
   const agents = new Map<string, { session: Session }>()
+  const profiles = historyProfiles()
   const ctx = {
     agents,
     provide: (_key: string, value: Context['agentBridgeHistory']) => {
@@ -216,7 +237,7 @@ function fakeHost(cwd: string, home: string, bound: boolean | string = false, pa
     },
     get: (key: string) =>
       key === 'bridgeProfiles'
-        ? { commandScope: (id: string) => ({ kernel: id.replace(/-native$/, '') }) }
+        ? profiles
         : key === 'agentBridgeKernelSwitch' && parked
           ? { active: () => true, parked: () => [{ provider: bound, nativeId: 'claude-a' }] }
           : key === 'dshHomePath'
@@ -281,7 +302,7 @@ function fakeHost(cwd: string, home: string, bound: boolean | string = false, pa
     assert.deepEqual(decision.messages.at(-1), input)
     return decision.messages
   }
-  return { sessions, archived, selected, run, prepare, send, verifier }
+  return { sessions, archived, selected, run, prepare, send, verifier, profiles }
 }
 
 test('native continuation is idempotent, rechecks the writer and never injects a history excerpt', async (t) => {
@@ -341,6 +362,7 @@ test('a DSH listener sees a history import commit without replaying tools or sen
     committed.push(event.type)
   })
   const sessionIds: string[] = []
+  ctx.provide('bridgeProfiles', historyProfiles() as never)
   ctx.provide('workspaceRegistry', {
     list: () => [{ id: 'w', title: 'test', sessionIds, defaultEnvironmentId: 'env' }],
     environments: { mainDirectory: () => cwd },
@@ -444,6 +466,24 @@ test('default direct profiles keep active and parked owners, never adopting a cu
     assert(list.kind === 'list')
     assert.equal(list.rows[0]?.sid, undefined)
   }
+})
+
+test('history preview and pending excerpt stay with the exact local profile, even after recreation', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  await write('.claude/projects/w/a.jsonl', claude)
+  const { profiles, run, prepare, selected, send } = fakeHost(cwd, home)
+  const old = 'acp-p-2b363685-16f2-4320-9777-45bb1dad671e'
+  const replacement = 'acp-p-634e3d97-5443-4099-b993-c02d506a528f'
+  profiles.ids.set('claude/acp', old)
+  const stale = await prepare()
+  profiles.ids.set('claude/acp', replacement)
+  assert.equal((await run(stale)).kind, 'error')
+  assert.equal((await run(await prepare())).kind, 'opened')
+  assert.deepEqual(selected, [{ provider: replacement, model: 'm' }])
+  assert.equal((await send('next', 'owner', 'test', old)).length, 1)
+  assert.equal((await send('next', 'owner', 'test', replacement)).length, 2)
+  profiles.ids.delete('claude/acp')
+  assert.equal((await send('next', 'owner', 'test', replacement)).length, 1)
 })
 
 test('preview binds direct default-account choice to a revision and original thread, including excerpt consent', async (t) => {
