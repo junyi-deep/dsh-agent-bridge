@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "title": "DSH Agent Bridge",
+  "plugins": [
+    {
+      "name": "dsh-agent-bridge",
+      "title": "Agent Bridge",
+      "author": "junyi-deep",
+      "homepage": "https://github.com/junyi-deep/dsh-agent-bridge",
+      "repository": {
+        "url": "https://github.com/junyi-deep/dsh-agent-bridge"
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1798607617,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/junyi-deep/dsh-super-agent-team",
+            "commit": "c34e7e2851f94a12cac95c36ef7a40512ae3c182",
+            "path": "agent-bridge"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.1 <0.5.0-0"
+          }
+        },
+        {
+          "version": "0.1.1",
+          "publishTimestamp": 1798386272,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/junyi-deep/dsh-super-agent-team",
+            "commit": "9f3509ffa25b8702e2fba179daf528b64b6a2f2c",
+            "path": "agent-bridge"
+          },
+          "engines": {
+            "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+          }
+        },
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798382626,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/junyi-deep/dsh-super-agent-team",
+            "commit": "b900089b5aad68259b358679980784c435e13e72",
+            "path": "agent-bridge"
+          },
+          "engines": {
+            "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+          }
+        }
+      ],
+      "description": {
+        "zh": "在 DSH 原生会话中使用 Claude Code、Codex、OpenCode 和 Pi。",
+        "en": "Claude Code, Codex, OpenCode and Pi in native DeepSeek Harness sessions"
+      }
+    }
+  ]
+}
