@@ -35,6 +35,7 @@ type Observation = { anchor: string; seq: number }
 export type ApprovalFailure = { kind: 'denied' } | { kind: 'usageLimit'; retryAt: string | undefined }
 
 interface TurnActivityHost {
+  toolPrompt?: { observe(update: Record<string, unknown>): void } | undefined
   sessionId: string
   profile: AcpStubAgentConfig
   profileKind: string
@@ -296,6 +297,15 @@ export function turnActivities(host: TurnActivityHost) {
         ...(update.content === undefined ? {} : { content: update.content }),
       }
       toolCall = toolCallReducer.apply(patch, { externalSignalAborted: host.signal?.aborted === true })
+      const outcome = update._meta?.['dsh/outcome']
+      host.toolPrompt?.observe({
+        ...toolCall,
+        sessionUpdate: 'tool_call',
+        toolCallId: toolId,
+        status: outcome === 'rejected' || outcome === 'cancelled' || outcome === 'unknown'
+          ? outcome
+          : toolCall.providerStatus ?? (toolCall.status === 'running' ? 'in_progress' : toolCall.status),
+      })
       const terminal = isTerminalActivityStatus(activityStatus(toolCall.status))
       const previousTerminal = toolContentBoundaries.get(toolId)
       if (previousTerminal === undefined || (previousTerminal && !terminal)) {

@@ -267,7 +267,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
     if (row) await activate(ctx, row)
   }
   ctx.effect(() => () => manager.dispose())
-  ctx.provide('agentBridgeResources', new BridgeResources())
+  ctx.provide('agentBridgeResources', new BridgeResources(ctx))
   ctx.inject(['subprocess', 'dshHomePath', 'attachments'] as never[], async (scope) => {
     await applyAdapter(scope, config, profiles)
   })

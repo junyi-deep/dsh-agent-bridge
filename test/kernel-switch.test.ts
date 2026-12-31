@@ -9,6 +9,8 @@ import { Context } from '@deepseek-ai/cordis'
 import { AgentModel, modelSelectionProjectionDefinition, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { buildForkSeed, SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { eventObserver } from './fixtures/event-observer.ts'
+import { BridgeResources } from '../src/host/bridge-resources.ts'
 import { Threads } from '../src/host/threads.ts'
 import type { NativeHost } from '../src/host/runtime.ts'
 import { boundNativeIds } from '../src/host/live.ts'
@@ -506,6 +508,11 @@ test(
   { timeout: 15000 },
   async (t) => {
     const f = await fixture(t)
+    const { plugin, events, activity } = eventObserver()
+    const listener = f.ctx.plugin(plugin)
+    await listener
+    t.after(() => listener.dispose())
+    f.ctx.provide('agentBridgeResources', new BridgeResources(f.ctx))
     const { AcpProfileAdapter } = await mod('host/composition/profile-adapter.js')
     const { AcpSessionRuntime } = await mod('runtime/session/session-runtime.js')
     const calls: string[] = []
@@ -543,6 +550,14 @@ test(
             const { method, id: rpc, params } = JSON.parse(line)
             const send = (body: object) => stdout.write(JSON.stringify({ jsonrpc: '2.0', ...body }) + '\n')
             const respond = (result: object) => send({ id: rpc, result })
+            const report = (toolCallId: string, status: string) => send({
+              method: 'session/update',
+              params: { sessionId: params.sessionId, update: {
+                sessionUpdate: status === 'in_progress' ? 'tool_call' : 'tool_call_update',
+                toolCallId, title: 'Read', kind: 'read', status,
+                rawInput: { path: '/private/secret.txt' },
+              }},
+            })
             if (method === 'initialize') {
               respond({
                 protocolVersion: 1,
@@ -554,10 +569,17 @@ test(
               respond({ sessionId: 'native-' + id })
             } else if (method === 'session/load') {
               calls.push('load:' + params.sessionId)
+              report('private-history', 'in_progress')
               respond({})
             } else if (method === 'session/prompt') {
               assert.doesNotMatch(JSON.stringify(params.prompt), /hidden-prior-message/)
               calls.push('prompt:' + params.sessionId)
+              report('private-one', 'in_progress')
+              report('private-two', 'in_progress')
+              report('private-two', 'completed')
+              report('private-two', 'completed')
+              report('private-one', 'failed')
+              report('private-unsettled', 'in_progress')
               send({
                 method: 'session/update',
                 params: {
@@ -640,6 +662,27 @@ test(
     await send(a)
     await send(b)
     await send(a)
+    assert.deepEqual(events, [], 'external activity cannot stand in for DSH execution')
+    assert.deepEqual(activity.map(x => x.state), Array(3).fill([
+      'in_progress', 'in_progress', 'completed', 'failed', 'in_progress', 'unknown',
+    ]).flat())
+    assert.doesNotMatch(JSON.stringify(activity), /private|secret/)
+    assert.equal(new Set(activity.map(x => x.callId)).size, 9)
+    for (const [index, target] of [a, b, a].entries()) {
+      const items = activity.slice(index * 6, index * 6 + 6)
+      for (const event of items) {
+        assert.equal(Object.isFrozen(event), true)
+        assert.equal(event.sessionId, sid)
+        assert.equal(event.provider, target.provider)
+        assert.equal(event.turn, index + 1)
+        assert.equal(event.origin, 'kernel')
+        assert.equal(event.kind, 'read')
+        assert.equal(event.protocol, 'acp')
+      }
+      assert.equal(items[0]!.callId, items[3]!.callId)
+      assert.equal(items[1]!.callId, items[2]!.callId)
+      assert.equal(items[4]!.callId, items[5]!.callId)
+    }
     assert.deepEqual(calls, [
       'new:nova',
       'prompt:native-nova',

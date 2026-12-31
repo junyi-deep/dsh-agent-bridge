@@ -20,6 +20,8 @@ const statuses: Record<string, string> = {
   completed: '已完成',
   failed: '失败',
   cancelled: '已取消',
+  rejected: '已拒绝',
+  unknown: '结果未知',
 }
 
 export function ToolCards({ items }: { items: ToolActivity[] }) {

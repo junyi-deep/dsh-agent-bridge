@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { ToolActivity } from '../shared/bridge-session.ts'
 type RecordValue = Record<string, unknown>
 function object(value: unknown): RecordValue {
@@ -14,7 +15,8 @@ function token(v: unknown, limit: number) {
 function integer(n: unknown) {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined
 }
-const states = new Set(['pending', 'in_progress', 'completed', 'failed', 'cancelled'])
+const outcomes = ['completed', 'failed', 'cancelled', 'rejected', 'unknown']
+const states = new Set(['pending', 'in_progress', ...outcomes])
 const kinds = new Set([
   'read',
   'edit',
@@ -27,7 +29,7 @@ const kinds = new Set([
   'switch_mode',
   'other',
 ])
-const terminal = (state: string) => ['completed', 'failed', 'cancelled'].includes(state)
+const terminal = (state: string) => outcomes.includes(state)
 const commands = new Set([
   'ls',
   'pwd',
@@ -57,6 +59,31 @@ const files = (list: unknown) => (Array.isArray(list) ? list.slice(0, 64).map((v
 export class ToolTimeline {
   private rows = new Map<string, ToolActivity>()
   private seq = 0
+  prompt(scope: ToolScope, publish: (event: ToolEvent) => void) {
+    const calls = new Map<string, ToolEvent>()
+    const observe = (update: RecordValue) => {
+      const id = update.toolCallId
+      if (typeof id !== 'string' || !id || id.length > 512) return
+      const prior = calls.get(id)
+      if (prior && terminal(prior.state)) return
+      const callId = prior?.callId ?? randomUUID()
+      const row = this.observe({ ...update, toolCallId: callId })
+      if (!row || (prior?.state === row.state && prior.kind === row.kind)) return
+      const event = Object.freeze({ ...scope, callId, kind: row.kind, state: row.state, origin: 'kernel' as const })
+      calls.set(id, event)
+      publish(event)
+    }
+    return {
+      observe,
+      settle() {
+        for (const [toolCallId, item] of calls) {
+          if (!terminal(item.state))
+            observe({ sessionUpdate: 'tool_call', toolCallId, kind: item.kind, status: 'unknown' })
+        }
+        calls.clear()
+      },
+    }
+  }
   observe(update: RecordValue, now = Date.now()) {
     const id = update.toolCallId
     if (typeof id !== 'string' || !id || id.length > 512) return
@@ -115,8 +142,23 @@ export class ToolTimeline {
     }
     if (!previous && this.rows.size >= 64) this.rows.delete(this.rows.keys().next().value!)
     this.rows.set(id, row)
+    return row
   }
   list() {
     return [...this.rows.values()].reverse()
   }
 }
+
+export type ToolScope = {
+  sessionId: string
+  provider: string
+  protocol: 'acp' | 'stream-json' | 'app-server'
+  turn?: number
+}
+export type ToolEvent = Readonly<ToolScope & {
+  callId: string
+  origin: 'kernel' | 'mcp' | 'dsh'
+  kind: string
+  state: string
+  hostCallId?: string
+}>
