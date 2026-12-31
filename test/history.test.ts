@@ -16,7 +16,7 @@ import { historyPage, historyRequest, historyResult, type HistoryRequest } from 
 import type { NativeHost } from '../src/host/runtime.ts'
 
 async function project(t: TestContext) {
-  const home = await realpath(await mkdtemp(join(tmpdir(), 'sat-history-')))
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'bridge-history-')))
   t.after(() => rm(home, { force: true, recursive: true }))
   const cwd = join(home, 'workspace')
   await mkdir(cwd)

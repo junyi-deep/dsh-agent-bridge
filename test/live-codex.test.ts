@@ -58,7 +58,7 @@ function answered(clientId: string, text = 'MATCHED', prompt = q) {
 }
 
 async function fixture(t: TestContext) {
-  const home = await mkdtemp(join(await realpath('/tmp'), 'sat-cx-'))
+  const home = await mkdtemp(join(await realpath('/tmp'), 'bridge-cx-'))
   const previous = process.env.CODEX_HOME
   process.env.CODEX_HOME = home
   const dir = join(home, 'app-server-control')

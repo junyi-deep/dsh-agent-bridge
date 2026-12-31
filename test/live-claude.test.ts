@@ -19,7 +19,7 @@ type Request = {
 }
 
 async function fixture(t: TestContext) {
-  const dir = await mkdtemp('/tmp/sat-peer-')
+  const dir = await mkdtemp('/tmp/bridge-peer-')
   const sessions = join(dir, 'sessions')
   const sockets = join(dir, 'cc-socks')
   await mkdir(sessions, { mode: 0o700 })

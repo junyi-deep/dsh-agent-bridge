@@ -75,7 +75,7 @@ export function CustomAgents({
   }
   return (
     <>
-      <div className="sat-health-heading">
+      <div className="sab-health-heading">
         <h3>自定义 ACP</h3>
         <Action
           type="button"

@@ -27,12 +27,12 @@
   font-weight: 580;
   padding-inline: 5px;
 }
-.sab-manager .sab-product .sat-glyph {
+.sab-manager .sab-product .sab-glyph {
   width: 14px;
   height: 14px;
   color: var(--sub);
 }
-.sab-manager .sab-product[aria-expanded='true'] .sat-glyph {
+.sab-manager .sab-product[aria-expanded='true'] .sab-glyph {
   transform: rotate(180deg);
 }
 .sab-manager .sab-sub,
@@ -120,7 +120,7 @@
   .sab-manager .sab-sub:nth-child(4) {
     grid-area: 2/2;
   }
-  .sab-manager .sab-manager-row .sat-health-state {
+  .sab-manager .sab-manager-row .sab-health-state {
     grid-area: 1/2;
   }
   .sab-manager .sab-detail {

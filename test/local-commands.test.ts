@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test'
 import { localCommands } from '../src/host/local-commands.ts'
 
 async function fixture(t: TestContext) {
-  const root = await mkdtemp(join(tmpdir(), 'sat commands '))
+  const root = await mkdtemp(join(tmpdir(), 'bridge commands '))
   t.after(() => rm(root, { force: true, recursive: true }))
   const cwd = join(root, 'repo')
   const home = join(root, 'home')

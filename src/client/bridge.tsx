@@ -53,7 +53,7 @@ export function SidebarAgent({ sessionId, agent }: { sessionId: string; agent: E
     [sessionId],
   )
   const mark = (
-    <span className="sat-session-agent" role="img" aria-label={names[agent]}>
+    <span className="sab-session-agent" role="img" aria-label={names[agent]}>
       <AgentIcon agent={agent} />
     </span>
   )
@@ -166,7 +166,7 @@ export async function apply(ctx: Context) {
                   hidden={tab !== 1}
                   tabIndex={0}
                 >
-                  <div className="sab sab-home sat-dashboard">
+                  <div className="sab sab-home sab-dashboard">
                     {tab === 1 && <HistoryImport remote={remote} open={open} />}
                   </div>
                 </div>
@@ -211,7 +211,7 @@ export async function apply(ctx: Context) {
       scope.slots.register(
         {
           name: 'conversation.session.panel.section',
-          id: 'sat-claude-usage',
+          id: 'bridge-claude-usage',
           order: 30,
           label: () => 'Token 用量 · Claude Code',
         },

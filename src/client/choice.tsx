@@ -1,4 +1,3 @@
-import { ui } from './client-state.ts'
 import { groupedModels } from './kernels.ts'
 import { Action } from './action.tsx'
 import { AgentIcon } from './icons.tsx'
@@ -89,7 +88,7 @@ export function Choice({
     ...x,
     label: (
       <MenuCaption label={x.label} hint={label + ' · ' + x.label}>
-        {grouped ? <span className="sat-model-name">{x.caption ?? x.label}</span> : render(x)}
+        {grouped ? <span className="sab-model-name">{x.caption ?? x.label}</span> : render(x)}
         {x.detail && <small>{x.detail}</small>}
       </MenuCaption>
     ),
@@ -107,9 +106,9 @@ export function Choice({
             label: (
               <MenuCaption label={hint} hint={hint} expanded={expanded}>
                 <AgentIcon agent={engine(provider)} />
-                <span className="sat-group-name">{group.label}</span>
-                <span className="sat-group-value">{current}</span>
-                <span className="sat-group-count">{count}</span>
+                <span className="sab-group-name">{group.label}</span>
+                <span className="sab-group-value">{current}</span>
+                <span className="sab-group-count">{count}</span>
                 <Glyph name="down" />
               </MenuCaption>
             ),
@@ -122,7 +121,7 @@ export function Choice({
     <>
       {name && <input type="hidden" name={name} disabled={disabled} value={selected?.id ?? ''} />}
       <Menu
-        className="sat-choice"
+        className="sab-choice"
         listClassName={menuId}
         open={open && !disabled && !!items.length}
         portal
@@ -162,7 +161,7 @@ export function Choice({
         anchor={
           <Action
             type="button"
-            className="sat-trigger"
+            className="sab-trigger"
             aria-label={label + '，' + caption}
             aria-haspopup="menu"
             aria-expanded={open && !disabled && !!items.length}
@@ -298,7 +297,7 @@ function MenuCaption({
     <span
       hidden={!!clear}
       ref={ref}
-      className={clear ? undefined : ui + '-agent-choice'}
+      className={clear ? undefined : 'sab-agent-choice'}
       data-expanded={expanded}
       aria-label={label}
     >
@@ -307,7 +306,7 @@ function MenuCaption({
         createPortal(
           <span
             role="tooltip"
-            className={ui + '-choice-hint'}
+            className="sab-choice-hint"
             style={{
               left: Math.max(8, Math.min(bounds.left, innerWidth - 308)),
               ...(bounds.top > innerHeight / 2

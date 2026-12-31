@@ -142,7 +142,7 @@ export function SessionAccount({ session, remote, settings, provider }: Props) {
   return (
     <>
       {(account || open) && (
-        <span ref={anchor} className="sat-link-trigger">
+        <span ref={anchor} className="sab-link-trigger">
           <IconAction
             name={account?.pinned ? 'lock' : 'user'}
             label="固定本会话账号、跟随默认或撤销交接授权"
@@ -160,7 +160,7 @@ export function SessionAccount({ session, remote, settings, provider }: Props) {
       {open &&
         createPortal(
           <div
-            className="sab sat-threads sat-account"
+            className="sab sab-threads sab-account"
             ref={panel}
             role="dialog"
             aria-label="会话账号"

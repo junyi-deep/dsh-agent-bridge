@@ -26,7 +26,7 @@ const catalog = [
   ...Array.from({ length: 70 }, (_, i) => 'mcp__inventory__inventory_long_method_with_common_prefix_' + i),
 ]
 
-test('Team MCP reserves the actual Claude prefix and respects 64/65 even on a resumed lease', () => {
+test('DSH MCP reserves the actual Claude prefix and respects 64/65 even on a resumed lease', () => {
   const source = definitions(catalog)
   const wire = teamMcpNames(testServer, source)
   const fresh = teamMcpNames('dshteam_0123456789abcdef', definitions(catalog.toReversed()))
@@ -64,7 +64,7 @@ test('generated aliases cannot shadow native tools even after client normalizati
 const bridgeUrl = new URL('../lib/acp/lib/host/tools/bridge.js', import.meta.url).href
 async function fixture(t: TestContext, profile = 'claude', names = catalog) {
   const { createDshToolBridge } = await import(bridgeUrl)
-  const agent = { id: 'sat-agent', session: {}, inbox: { nextStep: [], nextTurn: [] } }
+  const agent = { id: 'bridge-agent', session: {}, inbox: { nextStep: [], nextTurn: [] } }
   const calls: { name: string; arguments: string; id: string }[] = []
   const received: string[] = []
   const current = definitions(names)
@@ -106,7 +106,7 @@ async function fixture(t: TestContext, profile = 'claude', names = catalog) {
     undefined,
     () => [labTool],
   )
-  const client = new Client({ name: 'sat-test', version: '1.0' })
+  const client = new Client({ name: 'bridge-test', version: '1.0' })
   t.after(async () => {
     lease.endPrompt()
     await client.close()
@@ -128,7 +128,7 @@ test('the MCP directory prefers native file, search and shell tools while retain
   assert.ok(listed.some((item) => item.name === 'knowledge_search'))
 })
 
-test('all 75 Team MCP entries in a 123-tool request route by exact alias and return original receipts', async (t) => {
+test('all 75 DSH MCP entries in a 123-tool request route by exact alias and return original receipts', async (t) => {
   const { lease, server, client, calls, received, listed, alias, current } = await fixture(t)
   assert.match(server, /^dshteam_[a-f0-9]{16}$/)
   const { configs } = await sdkMcpServers(lease.servers)
@@ -375,7 +375,7 @@ test('Claude MCP follows session grants and does not replay revoked knowledge re
     schemas(),
     admission,
   )
-  const client = new Client({ name: 'sat-knowledge', version: '1.0' })
+  const client = new Client({ name: 'bridge-knowledge', version: '1.0' })
   t.after(async () => {
     lease.endPrompt()
     await client.close()

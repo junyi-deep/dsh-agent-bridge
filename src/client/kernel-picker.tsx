@@ -77,7 +77,7 @@ export function KernelPicker({ session, directory, sid, blank, locked, adapter, 
     }
   }
   return (
-    <div className="sat-kernel" aria-busy={scanning || switching}>
+    <div className="sab-kernel" aria-busy={scanning || switching}>
       <Choice
         grouped
         label="选择内核"

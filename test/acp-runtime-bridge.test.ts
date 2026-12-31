@@ -75,7 +75,7 @@ test('steering requires atomic idle refusal, a live dispatch proof, and a positi
 test('an interrupted dispatch rejects every prior message, including steered inputs after restart', async (t) => {
   const { createAcpSidecar } = await moduleAt('persistence/sidecar')
   const { DispatchLedger } = await moduleAt('runtime/session/dispatch-ledger')
-  const dir = await mkdtemp(join(tmpdir(), 'sat-runtime-'))
+  const dir = await mkdtemp(join(tmpdir(), 'bridge-runtime-'))
   let store = createAcpSidecar({ root: dir })
   t.after(async () => {
     store.dispose()

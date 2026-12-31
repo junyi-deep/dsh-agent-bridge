@@ -81,7 +81,7 @@ const state = {
   updatedAt: 1,
 }
 async function interrupted(t: TestContext, provider = state.provider) {
-  const root = await mkdtemp(join(tmpdir(), 'sat-recovery-'))
+  const root = await mkdtemp(join(tmpdir(), 'bridge-recovery-'))
   let store = createAcpSidecar({ root })
   t.after(async () => {
     store.dispose()

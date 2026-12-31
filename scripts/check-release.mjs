@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { marketInstallTarget, parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
 import { gitMarketIndexSource } from '@deepseek-ai/dsh-plugin-market-index/source'
-const cwd = mkdtempSync(join(tmpdir(), 'sat-release-check-'))
+const cwd = mkdtempSync(join(tmpdir(), 'bridge-release-check-'))
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
 const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 const scripts = (name) => resolve('scripts', name + '.mjs')

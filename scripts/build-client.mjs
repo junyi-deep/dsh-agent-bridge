@@ -44,7 +44,6 @@ const result = await build({
   define: {
     'process.env.NODE_ENV': '"production"',
     __DSH_ACP_ADAPTER_VERSION__: JSON.stringify(pkg.version),
-    __BRIDGE_UI__: 'true',
   },
   external: [
     'react',
@@ -64,15 +63,7 @@ const stylesheets = ['bridge', 'history', 'threads', 'native-session', 'manageme
 const styles = (
   await Promise.all(['controls', ...stylesheets].map((name) => readFile('src/client/' + name + '.css', 'utf8')))
 ).join('\n')
-// Both clients may be loaded in either order, even at different versions.
-// Give their shared control roots, portal nodes and animations distinct names.
-const css = styles
-  .replace(
-    /\.sat(?:-(?:home-head|home-search|home-actions|home|frame|agent-choice|choice-hint|sidebar-tip))?(?![\w-])/g,
-    (selector) => selector.replace('.sat', '.sab'),
-  )
-  .replace(/\bsat-(show|spin|tip-in)\b/g, 'sab-$1')
-modules.set('src/client/' + id + '.css', css)
+modules.set('src/client/' + id + '.css', styles)
 const resources = [...modules]
   .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   .map(([path, text]) => JSON.stringify(path) + ': { text: () => ' + JSON.stringify(text) + ' }')
