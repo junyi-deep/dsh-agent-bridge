@@ -115,6 +115,9 @@ export function accountRuntime(kernel: KernelId, root: string, state: State, id 
   return { active: id, route: state.route, env, provider: account.provider, keyEnv: account.keyEnv }
 }
 
+export const providerEnvironment =
+  /^(ANTHROPIC_|CLAUDE_CODE_(?:OAUTH|USE_|ACCESS_TOKEN|API_KEY)|OPENAI_|CODEX_(?:API_KEY|ACCESS_TOKEN|AUTH|BASE_URL)|KIMI_(?:[A-Z0-9_]+_)?API_KEY$)/i
+
 // Called on a child environment, never the DSH host. Never publish secrets in
 // the runtime descriptor, the account index, a probe, a command line or RPC.
 export function applyKernelEnvironment(
@@ -125,14 +128,7 @@ export function applyKernelEnvironment(
   if (runtime.provider === 'default') return
   const keyName = runtime.keyEnv
   const token = keyName && env[keyName]
-  for (const key of Object.keys(env)) {
-    if (
-      /^(ANTHROPIC_|CLAUDE_CODE_(?:OAUTH|USE_|ACCESS_TOKEN|API_KEY)|OPENAI_|CODEX_(?:API_KEY|ACCESS_TOKEN|AUTH|BASE_URL)|KIMI_(?:[A-Z0-9_]+_)?API_KEY$)/i.test(
-        key,
-      )
-    )
-      delete env[key]
-  }
+  for (const key of Object.keys(env)) if (providerEnvironment.test(key)) delete env[key]
   Object.assign(env, runtime.env)
   if (runtime.provider === 'kimi' || runtime.provider === 'kimi-global') {
     const path = runtime.env.CLAUDE_CONFIG_DIR ?? runtime.env.CODEX_HOME

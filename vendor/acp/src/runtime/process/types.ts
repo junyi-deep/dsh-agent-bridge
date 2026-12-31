@@ -22,6 +22,7 @@ export interface AcpSpawnPlanView {
 
 /** 一条 ACP agent 子进程的结构化 spawn 规格。 */
 export interface AcpConnectionSpec {
+  nativeKernel?: import('../session/native-driver.ts').NativeKernel | undefined
   /**
    * 完整 argv（`argv[0]` 为可执行文件）。经 {@link subprocess} 缝 spawn，
    * 绝不拼成 shell 字符串。

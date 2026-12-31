@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import type {
-  AgentContext,
-  ClientCapabilities,
   ContentBlock,
   McpServer,
   PromptResponse,
@@ -11,18 +9,8 @@ import type {
   AvailableCommand,
 } from '@agentclientprotocol/sdk/unstable'
 import { failed, identifier, invalid, type NativeProcess, type Packet } from './transport.ts'
+import type { NativeLaunch as Launch } from '#bridge-acp'
 
-export type Launch = {
-  cli: string
-  cwd: string
-  client: AgentContext
-  capabilities: ClientCapabilities
-  servers: McpServer[]
-  source?: string
-  fork?: boolean
-  cursor?: string
-  replay?: boolean
-}
 export type Model = { name: string; value: string; efforts?: string[]; defaultEffort?: string }
 
 export function content(block: ContentBlock) {
@@ -33,7 +21,14 @@ export function content(block: ContentBlock) {
   throw invalid()
 }
 
-export function httpServers(servers: McpServer[]) {
+// Pass only the bridge's opaque correlation token. The host checks it
+// against the live MCP lease before joining a tool observation to execution.
+export function toolOutput(content: unknown, result?: Packet) {
+  const token = result?._meta?.['dsh/call']
+  return identifier(token) ? { content, _meta: { 'dsh/call': token } } : content
+}
+
+export function httpServers(servers: readonly McpServer[]) {
   return servers.map((server) => {
     if (
       !('type' in server) ||
@@ -115,7 +110,7 @@ export abstract class NativeSession {
   }
   protected update(update: SessionUpdate, sessionId = this.id) {
     if (this.closed || !sessionId) return
-    void this.launch.client.notify('session/update', { sessionId, update }).catch(() => this.close())
+    this.launch.update({ sessionId, update })
   }
   protected commands(commands: AvailableCommand[]) {
     this.update({ sessionUpdate: 'available_commands_update', availableCommands: commands.slice(0, 512) })
@@ -135,7 +130,7 @@ export abstract class NativeSession {
       )
   }
   protected cursor(cursorId: string, messageId: string) {
-    if (this.launch.capabilities.session?.cursors)
+    if (this.launch.cursors)
       this.update({
         sessionUpdate: 'cursor_update',
         cursorId,
@@ -151,8 +146,7 @@ export abstract class NativeSession {
     if (!this.turn || (status === 'in_progress' && this.turn.compact)) return
     const compactionId = this.turn.compact ?? randomUUID()
     this.turn.compact = status === 'in_progress' ? compactionId : undefined
-    if (this.launch.capabilities.session?.compaction)
-      this.update({ sessionUpdate: 'compaction_update', compactionId, status })
+    this.update({ sessionUpdate: 'compaction_update', compactionId, status })
   }
   protected child(
     id: string,
@@ -163,7 +157,7 @@ export abstract class NativeSession {
     owner = this.id,
   ) {
     if (
-      !this.launch.capabilities.subagents ||
+      !this.launch.children ||
       !identifier(id) ||
       id === owner ||
       id === this.id ||
@@ -191,8 +185,7 @@ export abstract class NativeSession {
     const turn = this.turn
     if (!turn || !this.owns(sessionId) || turn.controller.signal.aborted) return false
     try {
-      const result = await this.launch.client.request(
-        'session/request_permission',
+      const result = await this.launch.permission(
         {
           sessionId,
           toolCall,
@@ -201,12 +194,7 @@ export abstract class NativeSession {
             { optionId: 'no', kind: 'reject_once', name: 'Deny' },
           ],
         },
-        {
-          cancellationSignal: cancel
-            ? AbortSignal.any([turn.controller.signal, cancel])
-            : turn.controller.signal,
-          stopWaitingOnCancel: true,
-        },
+        cancel ? AbortSignal.any([turn.controller.signal, cancel]) : turn.controller.signal,
       )
       return (
         this.turn === turn &&
@@ -227,16 +215,9 @@ export abstract class NativeSession {
     cancel?: AbortSignal,
   ) {
     const turn = this.turn
-    if (
-      !turn ||
-      !this.owns(sessionId) ||
-      !this.launch.capabilities.elicitation?.form ||
-      turn.controller.signal.aborted
-    )
-      return
+    if (!turn || !this.owns(sessionId) || turn.controller.signal.aborted) return
     try {
-      const result = await this.launch.client.request(
-        'elicitation/create',
+      const result = await this.launch.ask(
         {
           mode: 'form',
           sessionId,
@@ -244,12 +225,7 @@ export abstract class NativeSession {
           message,
           requestedSchema: schema,
         },
-        {
-          cancellationSignal: cancel
-            ? AbortSignal.any([turn.controller.signal, cancel])
-            : turn.controller.signal,
-          stopWaitingOnCancel: true,
-        },
+        cancel ? AbortSignal.any([turn.controller.signal, cancel]) : turn.controller.signal,
       )
       if (
         this.turn === turn &&
@@ -282,6 +258,7 @@ export abstract class NativeSession {
     turn.resolve(response)
   }
   protected fail() {
+    if (!this.closed) this.launch.disconnect()
     this.closed = true
     this.turn?.controller.abort()
     this.turn?.reject(failed())

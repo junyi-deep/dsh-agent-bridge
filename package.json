@@ -147,6 +147,7 @@
     "acp"
   ],
   "imports": {
+    "#bridge-native": "./src/host/native/index.ts",
     "#bridge-acp": {
       "types": "./lib/acp-types/index.d.ts",
       "default": "./lib/acp/lib/index.js"

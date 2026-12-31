@@ -1,7 +1,7 @@
 import type * as acp from '@agentclientprotocol/sdk'
 import { performance } from 'node:perf_hooks'
 import type { LiveDiagnosticTrace } from '../../contract/live-diagnostic-trace.ts'
-import type { AcpClientConnection } from '../../protocol/v1/connection.ts'
+import type { KernelConnection } from '../../protocol/v1/connection.ts'
 import { AcpClientError } from '../../protocol/v1/errors.ts'
 import { isDevinResourceError, providerErrorCodes } from '../../protocol/v1/request-error.ts'
 import { waitWithin } from '../process/timeout.ts'
@@ -108,7 +108,7 @@ export function startPromptTrace(
 export function watchPromptCancellation(
   prompting: Promise<acp.PromptResponse>,
   signal: AbortSignal | undefined,
-  connection: AcpClientConnection,
+  connection: KernelConnection,
   sessionId: string,
   graceMs: number,
   mayHaveStarted: () => boolean,

@@ -4,6 +4,7 @@
  * This plugin also contributes ACP LLM routes and its existing settings/
  * sidecar services through public seams.
  */
+import type { NativeDriverFactory } from '../../runtime/session/native-driver.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { Config } from './config.ts'
 export { Config }
@@ -20,9 +21,9 @@ import { installHandoffHistory } from '../tools/handoff-history.ts'
 // `promptImage: unsupported` result before the host finishes booting.
 export const inject = ['llm', 'sessions', 'subprocess', 'dshHomePath', 'attachments', 'sessionProjections']
 
-export async function apply(ctx: Context, config: Config): Promise<void> {
+export async function apply(ctx: Context, config: Config, nativeDriver?: NativeDriverFactory): Promise<void> {
   warnOnHostVersionMismatch(ctx)
-  await installInstalledProfileRegistry(ctx, config, { installRemote: true })
+  await installInstalledProfileRegistry(ctx, config, { installRemote: true, nativeDriver })
   await watchSessionTool(ctx, ctx, () => config.handoffHistoryTool?.get() !== false, installHandoffHistory)
 }
 

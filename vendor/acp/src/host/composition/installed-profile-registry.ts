@@ -242,6 +242,7 @@ export interface InstalledProfileRegistry {
 }
 
 export interface InstalledProfileRegistryOptions {
+  nativeDriver?: import('../../runtime/session/native-driver.ts').NativeDriverFactory | undefined
   /** Mount the additive bridgeAcp activity Remote in the provider composition.
    * The additive provider composition mounts its own service when enabled. */
   installRemote?: boolean
@@ -422,7 +423,10 @@ export async function installInstalledProfileRegistry(
   // The additive composition has no AgentLoop constructor to hand this seam
   // down. Resolve the host-owned service at the composition boundary instead;
   // keeping the explicit option is useful for isolated tests and embedders.
-  const subprocess = options.subprocess ?? resolveSubprocessSeam(ctx)
+  const processHost = options.subprocess ?? resolveSubprocessSeam(ctx)
+  const subprocess = processHost.ok && options.nativeDriver
+    ? { ok: true as const, seam: { ...processHost.seam, nativeDriver: options.nativeDriver } }
+    : processHost
   const localExecution = subprocess.ok && subprocess.seam?.localExecution === true
   const holder = ctx as Context & { get(name: string, strict?: boolean): unknown }
   const sessionStore =

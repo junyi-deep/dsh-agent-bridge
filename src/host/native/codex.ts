@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { ContentBlock, ToolCall } from '@agentclientprotocol/sdk/unstable'
-import { NativeSession, content, httpServers } from './session.ts'
+import { NativeSession, content, httpServers, toolOutput } from './session.ts'
 import {
   failed,
   identifier,
@@ -80,12 +80,10 @@ export class CodexSession extends NativeSession {
   private lastMessage?: string
   private manualCompact = false
   async ready() {
-    const { cli, cwd, source, fork, cursor, servers, replay } = this.launch
+    const { cwd, source, fork, cursor, servers, replay } = this.launch
     if ((source && !uuid(source)) || (cursor && !identifier(cursor))) throw invalid()
     this.pipe = new NativeProcess(
-      cli,
-      ['app-server', '--listen', 'stdio://'],
-      cwd,
+      this.launch.spawn(['app-server', '--listen', 'stdio://']),
       (p) => this.event(p),
       () => this.fail(),
     )
@@ -280,7 +278,7 @@ export class CodexSession extends NativeSession {
     }
     if (method === 'mcpServer/elicitation/request') {
       // Codex does not include itemId on this callback. An unambiguous,
-      // still-live match is required before a one-time ACP approval. Never
+      // still-live match is required before a one-time approval. Never
       // translate a general form or a durable allow rule into a tool grant.
       if (p._meta?.codex_approval_kind === 'mcp_tool_call') {
         const name = p._meta.tool_name
@@ -403,16 +401,25 @@ export class CodexSession extends NativeSession {
       this.tools.set(key, call)
     }
     if (complete) {
-      const error = ['failed', 'declined', 'cancelled', 'interrupted'].includes(item.status) || !!item.error
+      const outcome =
+        item.status === 'declined'
+          ? 'rejected'
+          : ['cancelled', 'interrupted'].includes(item.status)
+            ? 'cancelled'
+            : item.status != null && !['failed', 'completed'].includes(item.status)
+              ? 'unknown'
+              : undefined
+      const error = outcome || item.status === 'failed' || !!item.error
       this.update(
         {
           sessionUpdate: 'tool_call_update',
           toolCallId: item.id,
           status: error ? 'failed' : 'completed',
+          ...(outcome && { _meta: { 'dsh/outcome': outcome } }),
           rawOutput:
             item.type === 'commandExecution'
               ? { output: item.aggregatedOutput, exitCode: item.exitCode, durationMs: item.durationMs }
-              : item.result?.content,
+              : toolOutput(item.result?.content, item.type === 'mcpToolCall' ? item.result : undefined),
         },
         owner,
       )

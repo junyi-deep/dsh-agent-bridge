@@ -4,6 +4,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import * as adapter from '#bridge-acp'
 import { TYPERT } from '#bridge-acp-typert'
+import { nativeDriver } from '#bridge-native'
 import { createProfiles } from './profiles.ts'
 
 export { Config } from '#bridge-acp'
@@ -47,6 +48,6 @@ export async function applyAdapter(
   profiles: ReturnType<typeof createProfiles>,
 ) {
   ctx.effect(() => ctx.typert.register(TYPERT as Parameters<typeof ctx.typert.register>[0]))
-  await adapter.apply(ctx, { ...config, agents: profiles.agents })
+  await adapter.apply(ctx, { ...config, agents: profiles.agents }, nativeDriver)
   profiles.warmup()
 }

@@ -1,4 +1,5 @@
-import { RequestError, type PromptResponse } from '@agentclientprotocol/sdk/unstable'
+import { acpSdk } from './sdk.ts'
+import type { RequestError, PromptResponse } from '@agentclientprotocol/sdk/unstable'
 import { plainToolRecord } from '../../agents/mcp-tool.ts'
 
 // CodeBuddy 2.161/2.185 classifyErrorAsRequestError. A numeric code alone
@@ -191,6 +192,7 @@ export function codeBuddyRefusalError(response: PromptResponse): RequestError | 
   const quota = data.category === 'quota' && quotaFacts(data)
   if (quota) facts.quotaExceed = quota
   // The original quota text may include the customer's department name.
+  const { RequestError } = acpSdk()
   if (hasQuotaScope(data)) return new RequestError(code, 'Quota exceeded', facts)
   if (code === -32603) return new RequestError(code, 'Internal error', facts)
   if (code === -32000) return new RequestError(code, 'Authentication required', facts)

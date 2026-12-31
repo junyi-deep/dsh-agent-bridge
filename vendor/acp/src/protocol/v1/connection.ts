@@ -1,3 +1,5 @@
+import { NativeRequestError } from '../../runtime/session/native-driver.ts'
+import { NativeConnection } from '../../runtime/session/native-connection.ts'
 import { claudeSignedOut } from '../../contract/commands.mjs'
 import { hasModelSpecificConfiguration } from '../../agents/compatibility.ts'
 import { codexMessageForkMeta } from '../../agents/codex.ts'
@@ -53,7 +55,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { clearTimeout, setTimeout } from 'node:timers'
-import * as acp from '@agentclientprotocol/sdk/unstable'
+import type * as acp from '@agentclientprotocol/sdk/unstable'
+import { acpSdk, isRequestError } from './sdk.ts'
 import { AcpAgentProcess } from '../../runtime/process/agent-process.ts'
 import { processWarningReporter } from '../../runtime/process/warnings.ts'
 import { ACP_SUBPROCESS_UNAVAILABLE_MESSAGE } from '../../runtime/process/subprocess.ts'
@@ -117,19 +120,19 @@ export function supportsFork(capabilities: acp.AgentCapabilities | undefined): b
 const CONNECTION_CLOSED_MESSAGE = 'ACP connection closed'
 
 function isConnectionClosedError(error: unknown): boolean {
-  return error instanceof Error && !(error instanceof acp.RequestError) && error.message === CONNECTION_CLOSED_MESSAGE
+  return error instanceof Error && !isRequestError(error) && error.message === CONNECTION_CLOSED_MESSAGE
 }
 
 /** Devin explicitly identifies a lock held by another client with a retryable structured error. */
 export function isRetryableAcpSessionLock(error: unknown): boolean {
   if (
-    error instanceof acp.RequestError &&
+    (error instanceof NativeRequestError || isRequestError(error)) &&
     error.code === -32600 &&
     record(error.data) &&
     error.data.reason === 'thread_active_writer'
   )
     return true
-  if (!(error instanceof acp.RequestError) || error.code !== -32015) return false
+  if (!isRequestError(error) || error.code !== -32015) return false
   const data = error.data
   return (
     typeof data === 'object' &&
@@ -152,7 +155,7 @@ export function isRetryableAcpSessionLock(error: unknown): boolean {
  * 短连接，无副作用外溢）。
  */
 async function probeSessionCleanup(
-  conn: AcpClientConnection,
+  conn: KernelConnection,
   capabilities: acp.AgentCapabilities | undefined,
   sessionId: string,
 ): Promise<AcpProbeCleanup> {
@@ -183,7 +186,7 @@ async function probeSessionCleanup(
  * same session. Isolate workers by session, then verify every returned model
  * identity before retaining its detached controls. */
 async function probeModelConfigurations(
-  conn: AcpClientConnection,
+  conn: KernelConnection,
   session: acp.NewSessionResponse,
   initialOptions: readonly acp.SessionConfigOption[] | undefined,
   options: {
@@ -250,7 +253,7 @@ async function probeModelConfigurations(
     conn.isTransportAvailable &&
     error instanceof AcpClientError &&
     error.kind === 'protocol-error' &&
-    error.cause instanceof acp.RequestError
+    isRequestError(error.cause)
   const capture = async (sessionId: string, value: string): Promise<boolean> => {
     let snapshot: readonly acp.SessionConfigOption[] | undefined
     if (sessionId === session.sessionId && value === model.currentValue) snapshot = initial
@@ -474,7 +477,7 @@ export class AcpClientConnection {
     this.onProcessWarn = processWarningReporter(options.onProcessWarn)
     if (options.onSessionUpdate !== undefined) this.updateListeners.add(options.onSessionUpdate)
     // Validate the pinned SDK dispatch seam before acquiring a child process.
-    const client = acp.client()
+    const client = acpSdk().client()
     this.bridgeChildren = options.bridgeChildren
     const app = this.registerClientHandlers(client)
 
@@ -493,7 +496,7 @@ export class AcpClientConnection {
 
     // Node 的 toWeb 与 SDK 期望的 lib.dom 流类型在 BYOB reader 签名上有结构性出入，
     // 仅在接缝处做一次显式收窄（运行时是同一套 Node web stream 实现；sdk-contract 先例）。
-    const stream = acp.ndJsonStream(
+    const stream = acpSdk().ndJsonStream(
       Writable.toWeb(this.process.stdin) as unknown as WritableStream<Uint8Array>,
       Readable.toWeb(this.process.stdout) as unknown as ReadableStream<Uint8Array>,
     )
@@ -1061,7 +1064,7 @@ export class AcpClientConnection {
       }
       callerOnUpdate?.(notification)
     }
-    const conn = new AcpClientConnection(spec, { initializeTimeoutMs: timeout, ...connectionOptions })
+    const conn = openKernelConnection(spec, { initializeTimeoutMs: timeout, ...connectionOptions })
     const createdSessions: string[] = []
     let capabilities: acp.AgentCapabilities | undefined
     const cleanupResults: AcpProbeCleanup[] = []
@@ -1080,22 +1083,22 @@ export class AcpClientConnection {
     try {
       let init: acp.InitializeResponse
       try {
-        conn.assertNotAborted('initialize', signal)
-        init = await conn.initialize()
+        signal?.throwIfAborted()
+        init = await conn.initialize(signal ? { signal } : {})
         capabilities = init.agentCapabilities
       } catch (error: unknown) {
         throw markProbePhase(error, 'initialize')
       }
       let session: acp.NewSessionResponse
       try {
-        conn.assertNotAborted('session/new', signal)
+        signal?.throwIfAborted()
         // session/new 的预算并入连接层单笔 deadline（同一套 RPC 定时器，
         // 不再自卷第二套 withTimeout）；超时错误经 markProbePhase 归 session 阶段
-        session = await conn.newSession({ cwd: probeCwd }, { timeoutMs: timeout })
+        session = await conn.newSession({ cwd: probeCwd }, { timeoutMs: timeout, ...(signal && { signal }) })
         createdSessions.push(session.sessionId)
         if (await conn.bridgeClaudeSignedOut())
           throw new AcpClientError('auth_required', 'Claude Code needs authentication')
-        conn.assertNotAborted('model discovery', signal)
+        signal?.throwIfAborted()
       } catch (error: unknown) {
         throw markProbePhase(error, 'session')
       }
@@ -1166,7 +1169,7 @@ export class AcpClientConnection {
         'initialize',
         Promise.race([
           this.conn.agent.request('initialize', {
-            protocolVersion: acp.PROTOCOL_VERSION,
+            protocolVersion: acpSdk().PROTOCOL_VERSION,
             clientCapabilities: {
               ...(this.enablePlanUpdates ? { plan: {} } : {}),
               // The provider composition implements only ACP form elicitation.
@@ -1184,10 +1187,10 @@ export class AcpClientConnection {
         options.signal,
         timeoutMs,
       )
-      if (response.protocolVersion !== acp.PROTOCOL_VERSION)
+      if (response.protocolVersion !== acpSdk().PROTOCOL_VERSION)
         throw new AcpClientError(
           'protocol-error',
-          `Unsupported ACP protocol version ${response.protocolVersion}. This client supports ${acp.PROTOCOL_VERSION}.`,
+          `Unsupported ACP protocol version ${response.protocolVersion}. This client supports ${acpSdk().PROTOCOL_VERSION}.`,
         )
       this.negotiated = response
       if (response.agentInfo?.name === '@agentclientprotocol/codex-acp' && response.agentCapabilities?.quota != null)
@@ -1469,7 +1472,7 @@ export class AcpClientConnection {
     // Harvest the outcome before deciding whether this was startup or a crash.
     const closed =
       !this.process.isClosing &&
-      (this.process.exited !== null || isConnectionClosedError(error) || error instanceof acp.MessageTooLargeError)
+      (this.process.exited !== null || isConnectionClosedError(error) || error instanceof acpSdk().MessageTooLargeError)
     const exit = closed ? await this.process.harvestExit() : undefined
     if (closed) {
       // A broken protocol stream is unusable even when the OS process remains
@@ -1488,7 +1491,7 @@ export class AcpClientConnection {
         { cause: this.process.failure },
       )
     }
-    if (error instanceof acp.RequestError) {
+    if (isRequestError(error)) {
       const reason = classifyRequestError(error, this.negotiated?.agentInfo?.name)
       if (reason === 'auth_required') {
         this.quotaWindows?.invalidate()
@@ -1519,7 +1522,7 @@ export class AcpClientConnection {
         stderrTail,
         cause: new Error(this.crashMessage(operation, exit, stderrTail), { cause: error }),
       }
-      if (error instanceof acp.MessageTooLargeError)
+      if (error instanceof acpSdk().MessageTooLargeError)
         return new AcpClientError(
           'crash',
           `The Agent response exceeded the incoming message limit (${String(error.maxMessageBytes)} bytes). The connection closed.`,
@@ -1548,4 +1551,11 @@ export class AcpClientConnection {
       ? base
       : `${base}\nagent stderr (last ${String(stderrTail.length)} lines):\n${stderrTail.join('\n')}`
   }
+}
+
+export type KernelConnection = Omit<AcpClientConnection, 'listSessions' | 'authMethods' | 'poisonedBy'>
+
+export function openKernelConnection(spec: AcpConnectionSpec, options: AcpConnectionOptions = {}): KernelConnection {
+  if (spec.nativeKernel) return new NativeConnection(spec.nativeKernel, spec, options)
+  return new AcpClientConnection(spec, options)
 }

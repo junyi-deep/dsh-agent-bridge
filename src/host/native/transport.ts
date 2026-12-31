@@ -1,12 +1,6 @@
-import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
-import type { ChildProcessWithoutNullStreams, spawn as nodeSpawn } from 'node:child_process'
-import { isAbsolute } from 'node:path'
-import { RequestError } from '@agentclientprotocol/sdk/unstable'
+import { NativeRequestError as RequestError, type NativePipe } from '#bridge-acp'
 
-// The Windows resolver understands npm .cmd shims. No user text, credentials,
-// workspace paths or MCP endpoints are interpolated into the command.
-const spawn: typeof nodeSpawn = createRequire(import.meta.url)('cross-spawn')
 export type Packet = Record<string, any>
 export const isPacket = (input: unknown): input is Packet =>
   !!input && typeof input === 'object' && !Array.isArray(input)
@@ -53,28 +47,17 @@ type Pending = ReturnType<typeof Promise.withResolvers<Packet>> & {
 const maximum = 32 * 1024 * 1024
 
 export class NativeProcess {
-  private process: ChildProcessWithoutNullStreams
   private pending = new Map<string, Pending>()
   private stopped = false
-  private exited: Promise<void>
   constructor(
-    cli: string,
-    args: string[],
-    cwd: string,
+    private process: NativePipe,
     private event: (packet: Packet) => void,
     private onFailure: () => void,
   ) {
-    if (!isAbsolute(cli) || !isAbsolute(cwd)) throw invalid()
-    const child = (this.process = spawn(cli, args, { cwd, windowsHide: true, stdio: 'pipe' }))
-    this.exited = new Promise((resolve) =>
-      child.once('close', () => {
-        this.close()
-        resolve()
-      }),
-    )
-    child.once('error', () => this.close())
+    const child = this.process
+    void child.exitPromise.then(() => this.close())
     child.stdin.once('error', () => this.close())
-    child.stderr.on('error', () => this.close()).resume()
+    child.stdout.once('end', () => this.close())
     child.stdout.once('error', () => this.close())
     let buffer = ''
     child.stdout.setEncoding('utf8').on('data', (data: string) => {
@@ -146,14 +129,7 @@ export class NativeProcess {
         request.reject(failed())
       }
       this.pending.clear()
-      this.process.stdin.end()
-      const terminate = setTimeout(() => this.process.kill(), 500)
-      const force = setTimeout(() => this.process.kill('SIGKILL'), 2500)
-      this.exited.then(() => {
-        clearTimeout(terminate)
-        clearTimeout(force)
-      })
     }
-    return this.exited
+    return this.process.close()
   }
 }
