@@ -956,6 +956,26 @@ function manageAccounts(f: Awaited<ReturnType<typeof fixture>>, defaults = { pro
   }
 }
 
+test('an unrelated provider with a colliding opaque ID may send, but cannot claim a recorded Bridge session', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const provider = 'acp-p-00112233-4455-4677-8899-aabbccddeeff'
+  let owned = false
+  f.ctx.provide('agentBridgeReload', { ownsProvider: () => owned } as never)
+  const other = { provider, model: 'sonnet' }
+  a.records.set(provider, { ...a.records.get(claude.provider)!, provider, id: provider.slice(4) })
+  a.select(other)
+  f.session.append('model/selection', other)
+  assert.equal(f.threads.allowRoute(f.agent, other, undefined, true), true)
+  assert.equal((await a.request('account')).account, undefined)
+  assert.ok((await a.request('admit')).ok)
+  owned = true
+  assert.ok((await a.request('account')).account)
+  owned = false
+  assert.equal(f.threads.allowRoute(f.agent, other, undefined, true), false)
+  assert.equal((await a.request('admit')).ok, false)
+})
+
 test('pinning an account survives restart, blocks a missing pin and follows the new default only on send', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)

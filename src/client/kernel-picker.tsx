@@ -107,7 +107,7 @@ export function KernelPicker({ session, directory, sid, blank, locked, adapter, 
       {(offline || error) && !switching && (
         <IconAction name="设置" label="检查内核连接或重新扫描" onClick={settings} />
       )}
-      {session && profileID.safeParse(acpAgentIdFromRoute(current)).success && (
+      {session && known?.has(current) && profileID.safeParse(acpAgentIdFromRoute(current)).success && (
         <SessionAccount session={session} remote={actions.remote} provider={current} settings={settings} />
       )}
       <ThreadPicker

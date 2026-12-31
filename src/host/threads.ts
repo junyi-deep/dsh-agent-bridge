@@ -194,8 +194,7 @@ export class Threads {
       const state = this.account(agent.id, target.provider)
       // Pre-step already captured the model. A caller bypassing the composer
       // must never send under a stale account or change an in-flight step.
-      if (state ? state.target?.provider !== target.provider : /^acp-p-[0-9a-f-]{36}$/.test(target.provider))
-        return false
+      if (state && state.target?.provider !== target.provider) return false
     }
     const slot = this.ctx.get('agentBridgeKernelSwitch', false)?.gate?.(agent, target)
     if (slot && slot !== 'none') return slot !== 'blocked'
@@ -206,7 +205,10 @@ export class Threads {
     const directory = this.ctx.get('bridgeProfiles', false)
     const store = this.ctx.get('agentBridgeKernelSwitch', false)
     if (!directory?.lookup || !store?.identity || !provider.startsWith('acp-')) return
-    const live = directory.lookup(provider)
+    // Only claim a fresh session when the provider actually belongs to us.
+    // A previously recorded origin remains authoritative after removal.
+    const owns = this.ctx.get('agentBridgeReload', false)?.ownsProvider(provider) !== false
+    const live = owns ? directory.lookup(provider) : undefined
     const source = store.identity(sid, provider, live)
     if (!source) return
     const pinned = store.pinned(sid, source.kernel)
@@ -221,7 +223,7 @@ export class Threads {
       source: changed ? { ...source, persistent: false } : source,
       pinned,
       target:
-        (pinned && target?.provider !== pinned) || (changed && target?.provider === provider)
+        (pinned && target?.provider !== pinned) || ((!owns || changed) && target?.provider === provider)
           ? undefined
           : target,
     }
@@ -238,7 +240,7 @@ export class Threads {
     if (!current || agent.session.header.origin !== undefined) return invalid('请先选择主会话内核。')
     const account = this.account(sid, current.provider)
     if (!account)
-      return input.action === 'admit' && (input.decision || /^acp-p-[0-9a-f-]{36}$/.test(current.provider))
+      return input.action === 'admit' && input.decision
         ? invalid('无法确认账号，请在管理页重新选择。')
         : { ok: true }
     const { source, target, pinned } = account
