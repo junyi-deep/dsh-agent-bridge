@@ -366,9 +366,16 @@ export async function apply(ctx: Context, config: BridgeConfig) {
   await fiber
   ctx.on(
     'agent/pre-step',
-    async ({ agent, modelSelection, signal, step }, next) => {
+    async ({ agent, modelSelection, signal, step, messages }, next) => {
       const previous = agent.session.requestHeader()?.config.provider
-      if (!threads.allowRoute(agent, modelSelection, previous)) {
+      if (
+        !threads.allowRoute(
+          agent,
+          modelSelection,
+          previous,
+          step === 1 && messages?.some((m) => m.source.kind === 'user'),
+        )
+      ) {
         ctx.logger.warn('Kernel switch is not authorized for this session.')
         return { kind: 'reject' }
       }

@@ -156,6 +156,7 @@ export function ThreadPicker({
   const [combined, setCombined] = useState(false)
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<ThreadRow[]>([])
+  const [transfers, setTransfers] = useState<ThreadsResult['transfers']>()
   const [kernels, setKernels] = useState<Route[]>([])
   const [plan, setPlan] = useState<ThreadsResult['switch']>()
   const [share, setShare] = useState(false)
@@ -235,6 +236,7 @@ export function ThreadPicker({
             : { action: 'timeline', sid }
     setLoading(true)
     setPlan(undefined)
+    setTransfers(undefined)
     setKernels([])
     if (preview) setLines([])
     else setRows([])
@@ -256,6 +258,7 @@ export function ThreadPicker({
               setEarlier(!!r.value.earlier)
             } else {
               setRows(r.value.rows ?? [])
+              setTransfers(r.value.transfers)
               setKernels(r.value.kernels ?? [])
             }
           })
@@ -469,6 +472,13 @@ export function ThreadPicker({
                   />
                 )}
                 <div key={preview?.id ?? mode} className="sat-thread-body" aria-busy={loading}>
+                  {!preview &&
+                    mode === 'timeline' &&
+                    transfers?.map((t) => (
+                      <p key={t.seq} className="sat-thread-segment">
+                        <time>{new Date(t.time).toLocaleString()}</time> {t.summary}
+                      </p>
+                    ))}
                   {!preview && mode === 'timeline' && kernels.length > 0 && (
                     <div className="sat-switch-kernels">
                       {kernels.map((k) => (

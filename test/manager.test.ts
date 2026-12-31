@@ -646,3 +646,21 @@ test('renaming an account preserves both protocol identities while deleting and 
   assert.notEqual(next.active, id)
   assert.ok(!before.profiles?.some((p) => p.id === next.profileId))
 })
+
+test('pinned prompt admission checks only the pinned login even after the default changes', async (t) => {
+  const { manager, dir } = fixture(t)
+  command(
+    join(dir, binary('codex')),
+    `if(process.argv.slice(1).join(' ')==='login status')process.exit(process.env.CODEX_HOME ? 1:0); console.log("codex 0.140.0")`,
+  )
+  const kernel = 'codex'
+  const work = row(
+    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
+    kernel,
+  )
+  const pin = manager.target(work)!
+  assert.ok(pin)
+  await issue(manager, { action: 'select', kernel, id: 'default' })
+  assert.equal(await manager.canPrompt(pin), false)
+  assert.equal(await manager.canPrompt(manager.target(work)!), true)
+})

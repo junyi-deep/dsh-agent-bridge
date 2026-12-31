@@ -251,6 +251,7 @@ export async function apply(ctx: Context) {
                   key={sessionId}
                   settings={() => scope.get('agentBridgeNavigation', false)?.open('settings')}
                   sid={sessionId}
+                  session={(scope.sessions as unknown as ISessions).binding(sessionId)?.session}
                   blank={blank}
                   locked={locked}
                   actions={{

@@ -151,6 +151,25 @@ export class KernelManager {
     return kernelRuntime(kernel, this.root, account, selected(this.read(), kernel))
   }
 
+  // Check a fixed identity before DSH admits the draft. The manager's
+  // cached status is for the default account, which may be different.
+  async canPrompt(profile: ProfileIdentity) {
+    const { kernel, account, accountProvider } = profile
+    try {
+      const runtime = this.runtime(kernel, account)
+      const bin = this.executable(kernel)
+      if (!bin || runtime.provider !== accountProvider) return false
+      directory(this.root, true)
+      const env = childEnvironment(this.host)
+      applyKernelEnvironment(kernel, runtime, env)
+      if (accountProvider === 'kimi' || accountProvider === 'kimi-global' || accountProvider === 'cc-switch')
+        return true
+      return (await auth(kernel, bin, this.root, env, this.stop.signal)) !== 'signed-out'
+    } catch {
+      return false
+    }
+  }
+
   executable(kernel: KernelId) {
     try {
       return managedCli(this.root, kernel, stateFor(this.root, kernel)) ?? externalCli(kernel, this.host)

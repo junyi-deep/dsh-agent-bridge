@@ -1,4 +1,8 @@
+import { acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
+import { profileID } from '../shared/manager.ts'
 import { isBridgeProvider, profiles } from './profile-directory.ts'
+import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
+import { SessionAccount } from './session-account.tsx'
 import { NativeSession } from './native-session.tsx'
 import { ThreadPicker, type Route, type ThreadActions } from './threads.tsx'
 import { Choice } from './choice.tsx'
@@ -9,6 +13,7 @@ import type { Adapter } from './kernels.ts'
 import { agentModelLabel, kernelChoices, kernelName, routeFor } from './kernels.ts'
 
 type Props = {
+  session?: ISession
   settings: () => void
   actions: ThreadActions
   directory: ModelDirectory
@@ -18,7 +23,7 @@ type Props = {
   locked: boolean
 }
 
-export function KernelPicker({ directory, sid, blank, locked, adapter, actions, settings }: Props) {
+export function KernelPicker({ session, directory, sid, blank, locked, adapter, actions, settings }: Props) {
   const state = useSyncExternalStore<ModelDirectoryState>(
     (fn) => directory.store.subscribe(fn),
     () => directory.store.getSnapshot(),
@@ -101,6 +106,9 @@ export function KernelPicker({ directory, sid, blank, locked, adapter, actions, 
       />
       {(offline || error) && !switching && (
         <IconAction name="设置" label="检查内核连接或重新扫描" onClick={settings} />
+      )}
+      {session && profileID.safeParse(acpAgentIdFromRoute(current)).success && (
+        <SessionAccount session={session} remote={actions.remote} provider={current} settings={settings} />
       )}
       <ThreadPicker
         sid={sid}
