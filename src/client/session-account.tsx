@@ -2,11 +2,13 @@ import { acpRouteId } from '../../vendor/acp/src/contract/agent-config.ts'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { MenuCaption } from './choice.tsx'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import type { ManagerRow } from '../shared/manager.ts'
 import type { ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import { Action } from './action.tsx'
-import { IconAction } from './glyph.tsx'
+import { Glyph, IconAction } from './glyph.tsx'
 import { names } from '../shared/schema.ts'
 import { protocolLabel, providerLabel } from '../shared/profiles.ts'
 import { guardSubmissions } from './session-submission.ts'
@@ -131,7 +133,7 @@ function TransferDecision({
 export function SessionAccount({ session, remote, settings, provider }: Props) {
   const sid = session.sessionId
   const [view, setView] = useState<ThreadsResult>()
-  const [rows, setRows] = useState<ManagerRow[]>([])
+  const [rows, setRows] = useState<ManagerRow[]>()
   const [open, show] = useState(false)
   const [busy, wait] = useState(false)
   const [note, report] = useState('')
@@ -142,9 +144,12 @@ export function SessionAccount({ session, remote, settings, provider }: Props) {
   const account = view?.account
   const plan = view?.switch
   const close = () => {
-    decide()
+    if (challenge) {
+      decide()
+      anchor.current?.querySelector('button')?.focus()
+    }
     show(false)
-    anchor.current?.querySelector('button')?.focus()
+    report('')
   }
   useEffect(() => {
     const versionAtRead = ++version.current
@@ -159,14 +164,35 @@ export function SessionAccount({ session, remote, settings, provider }: Props) {
   }, [sid, provider, remote])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setRows(undefined)
+      return
+    }
     const ctrl = new AbortController()
-    void remote
-      .manage({ action: 'list' }, ctrl.signal)
-      .then((r) => {
-        if (r.ok && !ctrl.signal.aborted) setRows(r.value.rows)
+    const ticket = ++version.current
+    // A default account or a grant may have changed in another window.
+    // Never replace a pending handoff with an ordinary account snapshot.
+    void Promise.all([
+      remote.manage({ action: 'list' }, ctrl.signal),
+      challenge ? undefined : remote.threads({ action: 'account', sid }, ctrl.signal),
+    ])
+      .then(([list, current]) => {
+        if (ctrl.signal.aborted || ticket !== version.current) return
+        if (!list.ok || !list.value.rows.length || (current && (!current.ok || !current.value.account)))
+          throw Error()
+        if (current?.ok) setView(current.value)
+        setRows(list.value.rows)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (ctrl.signal.aborted || ticket !== version.current) return
+        setRows([])
+        report('无法读取账号列表，请重新打开或检查内核设置。')
+      })
+    return () => ctrl.abort()
+  }, [open, challenge, remote, sid])
+
+  useEffect(() => {
+    if (!challenge) return
     const away = (e: PointerEvent) => {
       if (
         e.target instanceof Node &&
@@ -177,11 +203,8 @@ export function SessionAccount({ session, remote, settings, provider }: Props) {
     }
     panel.current?.querySelector('button')?.focus()
     document.addEventListener('pointerdown', away, true)
-    return () => {
-      ctrl.abort()
-      document.removeEventListener('pointerdown', away, true)
-    }
-  }, [open, remote])
+    return () => document.removeEventListener('pointerdown', away, true)
+  }, [challenge])
 
   async function update(input: ThreadsRequest) {
     const ticket = ++version.current
@@ -191,53 +214,147 @@ export function SessionAccount({ session, remote, settings, provider }: Props) {
       const reply = await remote.threads(input)
       if (ticket !== version.current) return
       if (!reply.ok || !reply.value.ok) report(reply.ok ? reply.value.note || offline : offline)
-      else setView(reply.value)
+      else {
+        setView(reply.value)
+        close()
+      }
     } catch {
-      report(offline)
+      if (ticket === version.current) report(offline)
     } finally {
       wait(false)
     }
   }
 
-  const row = rows.find((r) => r.kernel === account?.source.kernel)
-  const label = (a: Account['source']) => {
-    const name = rows
-      .find((r) => r.kernel === a.kernel)
-      ?.accounts.find((item) => item.id === a.account)?.label
-    return (
-      (name || '账号 ' + a.account.slice(-8)) +
-      ' · ' +
-      providerLabel(a.accountProvider) +
-      ' · 配置 ' +
-      a.provider.slice(-6)
-    )
+  const row = rows?.find((r) => r.kernel === account?.source.kernel)
+  const alias = (a: Account['source']) =>
+    rows?.find((r) => r.kernel === a.kernel)?.accounts.find((item) => item.id === a.account)?.label ||
+    '账号 ' + a.account.slice(-8)
+  const label = (a: Account['source']) =>
+    alias(a) + ' · ' + providerLabel(a.accountProvider) + ' · 配置 ' + a.provider.slice(-6)
+
+  const options = row?.profiles?.filter((p) => p.route === account?.source.route && !p.disabled) ?? []
+  const selected = account?.pinned
+    ? options.find((p) => p.account === account.pinned && acpRouteId(p.id) === account.target?.provider)?.id
+    : 'follow'
+  const items: MenuEntry[] = []
+  const item = (id: string, text: string, hint: string, icon: 'refresh' | 'lock' | '设置' | 'remove') => ({
+    id,
+    disabled: busy,
+    label: (
+      <MenuCaption label={id === selected ? '当前选择，' + text : text} hint={hint}>
+        <Glyph name={icon} />
+        <span>{text}</span>
+      </MenuCaption>
+    ),
+  })
+  if (open && !challenge) {
+    if (!rows) items.push({ type: 'label', id: 'loading', text: '正在读取会话账号…' })
+    else {
+      if (row && account) {
+        const active = row.accounts.find((a) => a.id === row.active)?.label
+        items.push(
+          { type: 'label', id: 'next', text: names[row.kernel] + ' · 下次发送时生效' },
+          item('follow', '跟随默认 · ' + (active || '不可用'), '默认账号变化时，本会话自动跟随', 'refresh'),
+        )
+        if (options.length) items.push({ type: 'label', id: 'pins', text: '仅在本会话固定账号' })
+        for (const profile of options) {
+          const name = row.accounts.find((a) => a.id === profile.account)?.label
+          if (!name) continue
+          const hint =
+            profile.account === 'default'
+              ? '固定使用本机 CLI 的登录配置。CLI 换号后会使用新登录的账号'
+              : '固定使用「' + name + '」，不随默认账号变化'
+          items.push(item(profile.id, name, hint, 'lock'))
+        }
+        if (view?.grants?.length) {
+          items.push(
+            { type: 'separator', id: 'divider' },
+            { type: 'label', id: 'grants', text: '自动交接摘录 · 所有会话' },
+          )
+          for (const grant of view.grants) {
+            const direction = alias(grant.source) + ' → ' + alias(grant.target)
+            items.push(
+              item(
+                grant.key,
+                '撤销 · ' + direction,
+                '撤销所有会话中 ' + label(grant.source) + ' → ' + label(grant.target) + ' 的自动交接授权',
+                'remove',
+              ),
+            )
+          }
+        }
+      }
+      items.push(
+        { type: 'separator', id: 'end' },
+        item('settings', '管理账号', '在内核设置中登录、添加账号或更改默认账号', '设置'),
+      )
+    }
   }
 
+  const select = (id: string) => {
+    if (busy) return
+    if (id === selected) return close()
+    if (id === 'settings') {
+      close()
+      settings()
+    } else if (id === 'follow') void update({ action: 'pin', sid, provider: null })
+    else if (options.some((p) => p.id === id)) void update({ action: 'pin', sid, provider: acpRouteId(id) })
+    else if (view?.grants?.some((g) => g.key === id)) void update({ action: 'revoke', sid, key: id })
+  }
+
+  if (!account && !open) return null
   return (
     <>
-      {(account || open) && (
-        <span ref={anchor} className="sab-link-trigger">
-          <IconAction
-            name={account?.pinned ? 'lock' : 'user'}
-            label="固定本会话账号、跟随默认或撤销交接授权"
-            aria-expanded={open}
-            onClick={() => {
-              if (open) close()
-              else {
-                show(true)
-                void update({ action: 'account', sid })
+      <span ref={anchor}>
+        <Menu
+          className="sab-link-trigger"
+          listClassName="sab-account-menu"
+          open={open && !challenge}
+          portal
+          autoFocus
+          side="top"
+          maxVisibleRows={9}
+          items={items}
+          selectedId={selected}
+          onClose={close}
+          onSelect={select}
+          anchor={
+            <IconAction
+              name={account?.pinned ? 'lock' : 'user'}
+              label="会话账号"
+              title={
+                account?.pinned
+                  ? '会话账号 · 已固定，点击更换或跟随默认'
+                  : '会话账号 · 跟随默认，点击为本会话固定账号'
               }
-            }}
-          />
-        </span>
-      )}
-      {open &&
+              aria-haspopup="menu"
+              aria-expanded={open && !challenge}
+              onClick={() => (open ? close() : show(true))}
+              onKeyDown={(e) => {
+                if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                  e.preventDefault()
+                  show(true)
+                }
+              }}
+            />
+          }
+        >
+          {note ? (
+            <div role="alert">{note}</div>
+          ) : row && account?.pinned && !selected ? (
+            <div role="alert">固定账号不可用，请跟随默认或选择其他账号。</div>
+          ) : null}
+        </Menu>
+      </span>
+      {challenge &&
+        account?.target &&
+        plan &&
         createPortal(
           <div
-            className="sab sab-threads sab-account"
+            className="sab sab-threads sab-transfer"
             ref={panel}
             role="dialog"
-            aria-label="会话账号"
+            aria-label="交接对话摘录"
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.stopPropagation()
@@ -246,71 +363,17 @@ export function SessionAccount({ session, remote, settings, provider }: Props) {
             }}
           >
             <header>
-              <strong>{challenge ? '交接对话摘录' : '会话账号'}</strong>
+              <strong>交接对话摘录</strong>
               <IconAction name="close" label="关闭并保留草稿" onClick={close} />
             </header>
             {note && <p role="alert">{note}</p>}
-            {challenge && account?.target && plan ? (
-              <TransferDecision
-                account={account}
-                target={account.target}
-                label={label}
-                plan={plan}
-                decide={decide}
-              />
-            ) : (
-              <>
-                {account && (
-                  <>
-                    <p>
-                      {account.pinned ? '固定账号' : '跟随默认'} ·{' '}
-                      {account.target ? label(account.target) : '账号不可用'}
-                    </p>
-                    <Action
-                      title="从下次发送起使用此内核的默认账号"
-                      disabled={busy || !account.pinned}
-                      onClick={() => void update({ action: 'pin', sid, provider: null })}
-                    >
-                      解除固定，跟随默认
-                    </Action>
-                    {row?.profiles
-                      ?.filter((p) => p.route === account.source.route && !p.disabled)
-                      .map((p) => (
-                        <Action
-                          key={p.id}
-                          title="仅固定这个会话，下次发送时生效"
-                          disabled={
-                            busy ||
-                            (account.pinned === p.account && account.target?.provider === acpRouteId(p.id))
-                          }
-                          onClick={() => void update({ action: 'pin', sid, provider: acpRouteId(p.id) })}
-                        >
-                          固定 · {row.accounts.find((a) => a.id === p.account)?.label || p.account.slice(-8)}
-                        </Action>
-                      ))}
-                    {view?.grants?.map((g) => (
-                      <Action
-                        key={g.key}
-                        title="撤销此方向在所有会话中的持续文字交接授权"
-                        disabled={busy}
-                        onClick={() => void update({ action: 'revoke', sid, key: g.key })}
-                      >
-                        撤销 · {label(g.source)} → {label(g.target)}
-                      </Action>
-                    ))}
-                  </>
-                )}
-                <Action
-                  title="打开管理页登录或切换默认账号"
-                  onClick={() => {
-                    close()
-                    settings()
-                  }}
-                >
-                  登录或更换账号
-                </Action>
-              </>
-            )}
+            <TransferDecision
+              account={account}
+              target={account.target}
+              label={label}
+              plan={plan}
+              decide={decide}
+            />
           </div>,
           document.body,
         )}

@@ -194,7 +194,7 @@ export function Choice({
 // DSH owns the actual menuitem button. Anchor its hint to the full row,
 // not to the small logo nested inside the item label.
 let dismissMenuHint: (() => void) | undefined
-function MenuCaption({
+export function MenuCaption({
   hint,
   label,
   children,

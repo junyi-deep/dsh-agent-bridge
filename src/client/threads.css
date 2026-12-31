@@ -145,13 +145,21 @@
 .sab-threads footer {
   flex-wrap: wrap;
 }
-.sab.sab-threads.sab-account {
+.sab.sab-threads.sab-transfer {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
   max-height: calc(100dvh - 24px);
 }
-.sab-account > button {
+.sab-transfer > button {
   flex: none;
+  white-space: normal;
+}
+.sab-account-menu [role='alert'] {
+  padding: 6px 10px;
+  max-width: min(270px, 76vw);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 1.5;
   white-space: normal;
 }
