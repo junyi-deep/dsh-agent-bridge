@@ -121,7 +121,7 @@ test('settings distinguish unavailable, unconfigured and unknown agents and pref
   assert.equal(rows.find((r) => r.id === 'acp-custom')?.status, '需要登录')
   assert.equal(rows.find((r) => r.id === 'acp-pi')?.status, '不可用')
   assert.ok(!rows.some((r) => r.id === 'acp-codex'))
-  assert.equal(agentRows(groups, undefined, false, '—')[1]?.status, '适配器未连接')
+  assert.equal(agentRows(groups, undefined, false, '—')[1]?.status, '内核服务未连接')
   assert.equal(agentRows(groups, undefined, true, '—')[1]?.status, '状态未知')
 })
 

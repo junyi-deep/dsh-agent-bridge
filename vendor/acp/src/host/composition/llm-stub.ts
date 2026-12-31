@@ -234,13 +234,13 @@ function acpProbeFailure(
       case 'spawn-failure':
         return wrap(
           error.kind,
-          `Cannot start ACP agent command "${config.command}" (not found or not executable). Check its command and arguments in ACP settings${ref}`,
+          `Cannot start ACP agent command "${config.command}" (not found or not executable). Check its command and arguments in Agent Bridge settings${ref}`,
         )
       case 'auth_required': {
         const hint = config.loginHint === undefined ? 'sign in with the agent CLI' : `run \`${config.loginHint}\``
         return wrap(
           error.kind,
-          `ACP agent "${config.command}" requires authentication. ${hint}, then re-check it in ACP settings${ref}`,
+          `ACP agent "${config.command}" requires authentication. ${hint}, then re-check it in Agent Bridge settings${ref}`,
         )
       }
       case 'resource-exhausted':
@@ -251,14 +251,14 @@ function acpProbeFailure(
       case 'timeout':
         return wrap(
           error.kind,
-          `ACP agent "${config.command}" did not answer initialization or session configuration discovery before the probe timeout. Verify the command, then re-check it in ACP settings${ref}`,
+          `ACP agent "${config.command}" did not answer initialization or session configuration discovery before the probe timeout. Verify the command, then re-check it in Agent Bridge settings${ref}`,
         )
       case 'aborted':
         return wrap(error.kind, `ACP agent probe for "${config.command}" was cancelled${ref}`)
       case 'crash':
         return wrap(
           error.kind,
-          `The Agent disconnected during model discovery. Check its connection in ACP settings.${ref}`,
+          `The Agent disconnected during model discovery. Check its connection in Agent Bridge settings.${ref}`,
         )
       case 'protocol-error':
         return wrap(

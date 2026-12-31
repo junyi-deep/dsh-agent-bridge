@@ -283,7 +283,7 @@ export class Threads {
   private async changeKernel(input: Switch, admission?: Admission): Promise<ThreadsResult> {
     const { sid, provider, model } = input
     const store = this.ctx.get('agentBridgeKernelSwitch', false)
-    if (!store?.preview) return invalid('同一会话切换需要内置适配器。仍可派生新会话。')
+    if (!store?.preview) return invalid('当前会话无法切换内核。可另开分支。')
     const space = this.ctx.workspaceRegistry.list().find((w) => w.sessionIds.includes(sid as SessionId))
     if (!space || !this.inWorkspace(sid, space.id)) return invalid('请先打开工作区主会话。')
     if (this.busy.has(sid)) return invalid('会话正在切换或派生，请稍候。')
