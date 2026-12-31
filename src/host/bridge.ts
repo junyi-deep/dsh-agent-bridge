@@ -387,7 +387,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
           direct.kind !== 'user' ||
           !('rpcId' in direct) ||
           (direct.principal && direct.principal.kind !== 'owner') ||
-          String(direct.rpcId).startsWith('sat-command-'))
+          String(direct.rpcId).startsWith('bridge-command-'))
       )
         throw Error('请将模型委派单独发送，不能混入命令或插话。')
       if (step !== 1) return decision
@@ -397,7 +397,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
       // Keep the namespace through DSH's command and skill matching. Restore
       // the selected spelling only on the addressed, direct user message.
       const first = m.content[0]
-      if (typeof m.source.rpcId === 'string' && m.source.rpcId.startsWith('sat-command-')) {
+      if (typeof m.source.rpcId === 'string' && m.source.rpcId.startsWith('bridge-command-')) {
         if (!ctx.get('agentBridgeV1', false)?.describe(modelSelection.provider) || first?.type !== 'text')
           return { kind: 'reject' }
         const text = unwrapCommand(modelSelection.provider, first.text)

@@ -2,9 +2,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { CommandClaim, InputTriggerSource } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { PromptContentPart, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
-import type {} from '@zaimokuza/dsh-acp-adapter/remote'
+import type {} from '../../lib/acp/lib/typert.remote-client.js'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import { engine } from '../shared/schema.ts'
 import { commandToken, nativeSpelling, parseToken } from '../shared/native-command.ts'
@@ -93,9 +93,9 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
             if (!item || (connection && connection !== item.connection))
               return refused('当前连接的命令目录已变化，请重新选择。')
             const text = token + (args ? ' ' + args : '')
-            const requestId = ('sat-command-' + crypto.randomUUID()) as SessionRequestId
+            const requestId = ('bridge-command-' + crypto.randomUUID()) as SessionRequestId
             const result = await now.binding.session.prompt(
-              [{ type: 'text', text }, ...attachments],
+              [{ type: 'text', text }, ...(attachments as readonly PromptContentPart[])],
               'queue',
               undefined,
               requestId,

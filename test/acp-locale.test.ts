@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Context } from '@deepseek-ai/cordis'
-import type { AcpAgentSessionSnapshotView } from '@zaimokuza/dsh-acp-adapter/client'
+import type { AcpAgentSessionSnapshotView } from 'dsh-agent-bridge.protocol/client'
 import { chineseAcpControls, installAcpLocale } from '../src/client/acp-locale.tsx'
 
 const snapshot: AcpAgentSessionSnapshotView = {
@@ -218,7 +218,7 @@ test('adapter load, language changes, reconnects and disposal retain one native 
   })
   slots.register(
     { name: 'root', children: { [slot]: { kind: 'list', scope: 'session' } } },
-    ({ renderSlot }) => renderSlot(slot),
+    ({ renderSlot }) => renderSlot(slot, {}),
   )
   const ctx = {
     slots,

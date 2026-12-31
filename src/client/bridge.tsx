@@ -256,7 +256,7 @@ export async function apply(ctx: Context) {
                           [{ type: 'text', text: commandToken(provider, 'compact') }],
                           'queue',
                           undefined,
-                          ('sat-command-' + crypto.randomUUID()) as SessionRequestId,
+                          ('bridge-command-' + crypto.randomUUID()) as SessionRequestId,
                         )
                       ).ok
                     },

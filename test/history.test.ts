@@ -328,7 +328,7 @@ test('double import uses one real DSH session record; it is not a fabricated tur
   assert.equal(session.deriveMessages().length, 0)
   assert.equal(pendingHistory(session, 'acp-pi'), undefined)
   assert.equal((await send('/help')).length, 1)
-  assert.equal((await send('native command', 'owner', 'sat-command-1')).length, 1)
+  assert.equal((await send('native command', 'owner', 'bridge-command-1')).length, 1)
   assert.equal((await send('read', 'guest')).length, 1)
   const first = await send('继续')
   assert.equal(first.length, 2)

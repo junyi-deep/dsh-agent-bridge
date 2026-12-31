@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 const { DeferredWorkflows, allowNextWorkflow } = await import(
-  new URL('../scripts/acp-workflows.mjs', import.meta.url).href
+  new URL('../lib/acp/lib/contract/workflows.mjs', import.meta.url).href
 )
 
 function fixture(initial: boolean | string = 'off') {
