@@ -112,6 +112,9 @@ export function installNamedModelCompaction(inner, canSwitch, steps, ownsProvide
             };
         };
         const preSteps = new WeakMap();
+        const externalSwitch = (agent, target) =>
+            ownsProvider(target.provider) &&
+            ['resume', 'new'].includes(ctx.get('agentBridgeKernelSwitch', false)?.gate(agent, target));
         const switchable = (agent, target) => {
             const preset = ctx.agentPresets.presetForSession(agent.session);
             return (ownsProvider(target.provider) &&
@@ -134,7 +137,7 @@ export function installNamedModelCompaction(inner, canSwitch, steps, ownsProvide
             if (name === 'agent/pre-step') {
                 const step = payload;
                 const terminal = args[1];
-                if (typeof terminal !== 'function' || !switchable(step.agent, step.modelSelection))
+                if (typeof terminal !== 'function' || !switchable(step.agent, step.modelSelection) && !externalSwitch(step.agent, step.modelSelection))
                     return;
                 const hooks = hooksFor(carrier, name);
                 const owners = hooks?.map((hook) => hook.ctx);
@@ -176,8 +179,7 @@ export function installNamedModelCompaction(inner, canSwitch, steps, ownsProvide
                 const switching = switchable(agent, target);
                 // Discovery can finish in prepareCall. Capture the existing route now, but
                 // never authorize a switch until the dispatch connection verifies the Agent.
-                const continuation = previous?.provider === target.provider &&
-                    previous.model === target.model &&
+                const continuation = (externalSwitch(agent, target) || (previous?.provider === target.provider && previous.model === target.model)) &&
                     acpModelSelection(target.model).kind === 'declared-model' &&
                     ownsProvider(target.provider) &&
                     preset === ctx.agentPresets.composedPreset(agent.ctx) &&
@@ -191,7 +193,7 @@ export function installNamedModelCompaction(inner, canSwitch, steps, ownsProvide
                     throw unavailable();
                 }
                 const captured = preSteps.get(payload);
-                if (switching && captured?.carrier === this) {
+                if ((switching || externalSwitch(agent, target)) && captured?.carrier === this) {
                     preSteps.delete(payload);
                     const now = hooksFor(this, 'agent/pre-step');
                     const self = now?.findIndex((hook) => Reflect.get(hook.ctx, preStepOwner) === agent) ?? -1;

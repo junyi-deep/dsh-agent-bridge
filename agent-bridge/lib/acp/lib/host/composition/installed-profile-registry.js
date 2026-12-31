@@ -1,3 +1,9 @@
+import { bridgeProfileSync } from '../../persistence/sidecar.js';
+import { createKernelSwitch,hasPersistedKernelSelection } from './kernel-switch.mjs';
+import { journalOwner } from './kernel-activity.mjs';
+import { selectSessionModel } from './session-model-selection.js';
+import { acpLaunchFingerprintsCompatible } from '../../domain/session/launch-fingerprint.js';
+import { toRecoveryState } from '../../persistence/binding-records.js';
 function runtimeView(adapter, sid) {
   const session = adapter?.sessionOf(sid)
   const owner = session?.identity ?? session
@@ -117,8 +123,7 @@ export async function bindingOwnerOf(sessionId, installations, sidecar, headerPr
 export async function activityReadStatusOf(input) {
     if (input.sidecar === undefined)
         return 'denied';
-    if (await input.sidecar.hasDurableActivityOwner(input.sessionId))
-        return 'owned';
+    if (await journalOwner(input.sidecar, input.sessionId)) return 'owned';
     const binding = await input.sidecar.readLatestBinding(input.sessionId);
     if (binding !== undefined)
         return 'denied';
@@ -313,6 +318,11 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
     const stopCreates = sidecar?.independentSessions &&
         installCreateAgentSession(ctx, sidecar.independentSessions, () => [...registrations.keys()], currentProfileIdentity, () => config.createAgentSessionTool?.get() !== false);
     const profileAdapters = new Map();
+    const bridgeSwitch = sidecar && createKernelSwitch(ctx, sidecar, profileAdapters, {
+        ownsProvider, select: selectSessionModel, persisted: hasPersistedKernelSelection,
+        compatible: acpLaunchFingerprintsCompatible, recovery: toRecoveryState,
+    });
+    if (bridgeSwitch) ctx.provide('agentBridgeKernelSwitch', bridgeSwitch);
     ctx.provide('agentBridgeRuntime', {
         read(sid, provider) {
             const profile = acpAgentIdFromRoute(provider);
@@ -556,12 +566,12 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
     const ownedSessionReadGate = async (sessionId) => {
         // The sidecar is the authority for both audit and Activity ownership;
         // SessionStore liveness is intentionally not accepted as a grant.
-        return (await ownedSidecar?.hasDurableActivityOwner(sessionId)) ?? false;
+        return journalOwner(ownedSidecar, sessionId);
     };
     const activityReadStatus = async (sessionId) => {
         let liveProvider;
         try {
-            liveProvider = sessionStore?.get(sessionId)?.requestHeader()?.config.provider;
+            liveProvider = bridgeSwitch?.active(sessionId)?.provider ?? sessionStore?.get(sessionId)?.requestHeader()?.config.provider;
         }
         catch {
             liveProvider = undefined;
@@ -704,16 +714,16 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
                     const session = sessionStore?.get(sessionId);
                     if (session === undefined)
                         throw new Error('DSH session is not available');
-                    return session.requestHeader()?.config.provider;
+                    return bridgeSwitch?.active(sessionId)?.provider ?? session.requestHeader()?.config.provider;
                 },
                 hasLiveAgent: (sessionId) => sessionStore?.get(sessionId) !== undefined,
             },
             bindingFacts: {
                 countBoundSessions: async (provider) => {
                     const bindings = await sidecar.listBindings();
-                    return bindings.filter((entry) => entry.binding.provider === provider).length;
+                    return bindings.filter((entry) => entry.binding.provider === provider).length + (bridgeSwitch?.count(provider) ?? 0);
                 },
-                listBoundProviders: () => sidecar.listBoundProviders(),
+                listBoundProviders: async () => [...new Set([...(await sidecar.listBoundProviders()), ...(bridgeSwitch?.providers() ?? [])])],
             },
             recentApprovalReviews: (sessionId, beforeSeq) => sidecar.readPermissionHistory(sessionId, projectApprovalReviewPage, beforeSeq),
             auditTimeline: {
@@ -904,7 +914,7 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
                             });
                         }, (message, fields) => log.warn(message, fields ?? { operation: 'claude-draft-subagent-capability' }), (sessionId) => resolveTerminalJobs(ctx, sessionId), (sessionId, capabilities, wireProfile, schemas) => createDshToolBridge(ctx, sessionId, capabilities, wireProfile, schemas, readToolAdmission, reviewIntents, () => nativeFiles(sessionId), () => projectTools(sessionId)), (sessionId, schemas) => toolBridgeKey(ctx, sessionId, schemas, () => nativeFiles(sessionId), () => projectTools(sessionId)), controlsChanged, ctx[Context.root], continuity, namedSteps, reviewIntents);
                     profileAdapters.set(id, routeAdapter);
-                    if (localExecution && config.args?.[1] === 'claude-agent-acp') {
+                    if (localExecution && config.args?.[1] === 'claude-agent-acp' && !config.args?.[2]?.startsWith('--dsh-bridge=')) {
                         routeAdapter.satSettings = new ClaudeSettings(routeAdapter,
                             route => ctx.emit('llm/models-updated', route),
                             message => ctx.logger.warn(message));
@@ -1061,6 +1071,7 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
     // This setup is synchronous; Remote reads never create or replace the scope.
     initializeNativeForkScope?.();
     let registeredProfileIds;
+    const syncBridgeProfiles = bridgeProfileSync(sidecar);
     const refreshConfig = () => {
         if (disposed)
             return;
@@ -1068,7 +1079,7 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
         const ids = Object.keys(snapshot).sort();
         const profileList = JSON.stringify(ids);
         if (profileList !== registeredProfileIds) {
-            profileInstances = sidecar?.syncProfileInstances(ids) ?? new Map();
+            profileInstances = syncBridgeProfiles(ids);
             registeredProfileIds = profileList;
         }
         for (const [id, instance] of profileInstances) {
@@ -1134,6 +1145,7 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
             return id === undefined ? undefined : profileAdapters.get(id);
         });
     ctx.on('loader/volatile-update', refreshConfig);
+    ctx.provide('agentBridgeReload', { refresh: refreshConfig });
     return {
         ready: ready.promise,
         agents: () => new Map(Object.entries(agents)),

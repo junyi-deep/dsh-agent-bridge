@@ -24,3 +24,11 @@ Team 继续使用 dsh-super-agent-team 和原存储域。Agent Bridge 单独安�
 - 卸载插件不等于删除对话。需要保留历史时，请备份配置和数据库，不要删除 profile 或勾选清除数据。重装时使用原 profile，核对原生会话绑定后再发送消息。
 
 卸载 Bridge 或从旧合并版只升级 Team 后，DSH 可能保留 `sat-acp` 配置并显示 `entry sat-acp not found`。在没有启用 ACP 的情况下，这条提示不影响 Team 和 DSH 原生会话。重装 Bridge 后若仍有提示，请检查配置中的模块名与内核 ID。
+
+## 从原 Git 仓库安装的独立 Bridge 更新
+
+0.2.0 及更早版本仍固定在原仓库原提交。新仓库的发现地址为 `https://github.com/junyi-deep/dsh-agent-bridge`。加入此索引后，如果 DSH 按旧仓库地址匹配来源，只显示有新版本，请先让所有会话空闲、退出并备份 profile 和 dsh-acp。使用同一个 profile 更新同名包到新索引提供的完整 Git 安装地址，核对新仓库、40 位提交号和 `&path:/agent-bridge`。不要装两份，也不要清除数据。已经是 `dsh-agent-bridge/acp` 的配置无需重命名。重启后核对历史和原生续接，再移除不再使用的索引。仍需从旧索引更新其他插件时可保留它。
+
+## 从独立迁移版 0.2.1 更新到 0.3.0
+
+在同一索引升级即可。继续使用原有 `sat-acp`、`dsh-acp`、`super_agent_threads` 和会话 ID。Bridge 不会自动切换既有会话的协议、账号或提供方。可选的上下文阈值存放在新域 `agent_bridge_context`。首次[切换内核](threads.md)后，暂停使用的原生线程随现有 ACP 数据库保存。降级前切回需要继续的内核，完整备份 DSH 和 ACP 数据。旧版无法读取其他停用线程。新增的[托管程序与账号](manager.md)位于用户目录，卸载插件时不会删除。

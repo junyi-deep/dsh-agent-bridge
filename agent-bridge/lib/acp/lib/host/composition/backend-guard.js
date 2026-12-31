@@ -100,9 +100,11 @@ export function installAcpBackendGuard(ctx, options) {
                 readSessionFacts(projectionCtx, session).lastTurnSettled)
                 return { kind: 'enter', messages: [] };
             const previous = session.requestHeader()?.config.provider;
+            const slot = projectionCtx.get('agentBridgeKernelSwitch', false)?.gate(agent, modelSelection);
+            if (slot === 'blocked') throw backendChangeRequiresNewSession(projectionCtx);
             // Compaction prices (and can prune) history for the step's fixed route.
             // An inherited header alone does not establish this session's backend.
-            if (session.header.origin === undefined &&
+            if (slot !== 'new' && slot !== 'resume' && session.header.origin === undefined &&
                 previous !== undefined &&
                 previous !== modelSelection.provider &&
                 (options.ownsProvider(previous) || options.ownsProvider(modelSelection.provider)) &&
@@ -152,7 +154,9 @@ export function installAcpBackendGuard(ctx, options) {
             const facts = readSessionFacts(projectionCtx, session);
             // A committed request identifies the backend that owns the transcript.
             // agent.model.current() is the future choice and must not stand in for it.
-            const previous = session.requestHeader()?.config ?? null;
+            const slot = projectionCtx.get('agentBridgeKernelSwitch', false)?.gate(payload.agent, resolved);
+            if (slot === 'blocked') throw backendChangeRequiresNewSession(projectionCtx);
+            const previous = slot === 'new' ? null : slot === 'resume' ? resolved : session.requestHeader()?.config ?? null;
             const managed = targetProfile !== undefined && isAcpAgentManagedModel(resolved.model);
             if (managed && !permitsManagedModelScope(projectionCtx, payload.agent, resolved.model))
                 throw managedModelUnavailable();
@@ -233,7 +237,7 @@ export function installAcpBackendGuard(ctx, options) {
             }
             if (targetProfile === undefined && (previous === null || !options.ownsProvider(previous.provider)))
                 return resolved;
-            if (previous === null && !facts.priorSemanticHistory)
+            if (previous === null && (slot === 'new' || !facts.priorSemanticHistory))
                 return resolved;
             if (targetProfile === undefined || previousProfile !== targetProfile || previous === null)
                 throw backendChangeRequiresNewSession(projectionCtx);

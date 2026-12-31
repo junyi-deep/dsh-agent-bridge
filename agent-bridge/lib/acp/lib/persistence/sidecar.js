@@ -1,3 +1,15 @@
+function bridgeProfileId(id) {
+  if (id === 'agy' || id === 'claude-native' || id === 'codex-native') return true
+  return /^(?:claude|codex)(?:-native)?-account-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
+}
+export function bridgeProfileSync(sidecar) {
+  let previous = new Set()
+  return (ids) => {
+    const current = sidecar?.syncProfileInstances(ids, previous) ?? new Map()
+    previous = new Set(ids)
+    return current
+  }
+}
 /**
  * ACP audit records, session bindings and recovery state live in `<DSH_HOME>/dsh-acp/sidecar.sqlite`.
  * Binding and permission writes commit before their callers continue. Lower-priority audit records
@@ -815,7 +827,7 @@ class SidecarStore {
             });
         });
     }
-    syncProfileInstances(profileIds) {
+    syncProfileInstances(profileIds, previous = new Set()) {
         const ids = new Set(profileIds);
         const db = this.ensureDb();
         return this.transaction(() => {
@@ -828,7 +840,7 @@ class SidecarStore {
                     if (row.incarnation !== null)
                         current.set(row.profile_id, row.incarnation);
                 }
-                else if (row.present) {
+                else if (row.present && (!bridgeProfileId(row.profile_id) || previous.has(row.profile_id))) {
                     db.prepare('UPDATE profile_instances SET present=0, incarnation=? WHERE profile_id=?').run(randomUUID(), row.profile_id);
                 }
             }

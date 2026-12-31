@@ -159,7 +159,9 @@ function pickedCommand(messages) {
     !/^[/$]\S+/.test(part.text) ||
     m.content.slice(1).some((p) => p.type !== 'image') ||
     messages.some(
-      (x) => x !== m && !['time-context', 'runtime-context', 'skill-catalog'].includes(x.source.kind),
+      (x) =>
+        x !== m &&
+        !['time-context', 'runtime-context', 'skill-catalog', 'model-selection'].includes(x.source.kind),
     )
   )
     throw new Error('当前回合还有其他输入，请单独发送内核命令。')
@@ -1480,6 +1482,10 @@ export class AcpProfileAdapter extends LlmAdapter {
                     code: 'ACP_BINDING_UNAVAILABLE',
                 });
             const durableSidecar = self.sidecar;
+            const kernelOwner = self.hostRoot?.get('agents', false)?.get(sessionKey);
+            const slot = kernelOwner && self.hostRoot.get('agentBridgeKernelSwitch', false)?.gate(kernelOwner, options);
+            if (slot === 'blocked') throw LlmError.fromFailure({code:'ACP_BACKEND_RECOVERY_REQUIRED', message:'请先确认会话的内核绑定。'});
+            const independent = slot === 'new';
             const session = self.sessionOf(sessionKey);
             const managedRoute = isAcpAgentManagedModel(options.model);
             const selection = acpModelSelection(options.model);
@@ -1794,7 +1800,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                     // that conversation and the host instructions admitted back then.
                     // History from before this route was selected is never replayed.
                     const facts = session?.facts;
-                    const undeliveredStart = !forceBlank &&
+                    const undeliveredStart = !independent && !forceBlank &&
                         session !== undefined &&
                         session.header?.isSeeded !== true &&
                         session.header?.parentSession === undefined &&
@@ -1956,7 +1962,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                             detail: `The session working directory changed from ${binding.canonicalCwd} to ${canonicalCwd}`,
                         }, binding);
                     }
-                    if (binding.executionHost === 'local' && binding.provider === 'acp-claude' &&
+                    if (binding.executionHost === 'local' && ['acp-claude', 'acp-claude-native'].includes(binding.provider) &&
                         await self.hostRoot?.get('agentBridgeHistory', false)?.occupied(
                             binding.provider, binding.agentSessionId,
                             runtime.acpSessionId === binding.agentSessionId && !runtime.idleNativeProcessExited
@@ -2159,11 +2165,11 @@ export class AcpProfileAdapter extends LlmAdapter {
                     let forkParentAgentSessionId;
                     let forkParentBinding;
                     let forked = false;
-                    const ordinaryFork = session?.header?.isSeeded && session.header.parentSession === undefined
+                    const ordinaryFork = !independent && session?.header?.isSeeded && session.header.parentSession === undefined
                         ? await self.sidecar.readNativeFork(sessionKey)
                         : undefined;
                     const parentSessionId = session?.header?.parentSession ?? ordinaryFork?.sourceSessionId;
-                    if (!forceBlank &&
+                    if (!independent && !forceBlank &&
                         session?.header?.isSeeded &&
                         (parentSessionId === undefined ||
                             (ordinaryFork !== undefined && session.inheritedEventCount !== ordinaryFork.atSeq + 1))) {
@@ -2331,7 +2337,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                         if (!forked)
                             forkOutcome = 'blank';
                     }
-                    if (!forceBlank && !forked && session?.header?.isSeeded === true && session.inheritedEventCount !== 0) {
+                    if (!independent && !forceBlank && !forked && session?.header?.isSeeded === true && session.inheritedEventCount !== 0) {
                         await self.releaseRuntime(runtimeKey, runtime);
                         const delegated = session.header.origin === 'subagent';
                         throw LlmError.fromFailure({
@@ -2346,7 +2352,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                     // missing executable/login/session creation does not poison recovery.
                     if (!forked) {
                         try {
-                            if (!forceBlank && sessionKey.startsWith('session-bridge-native-')) {
+                            if (!independent && !forceBlank && sessionKey.startsWith('session-bridge-native-')) {
                                 const native = self.hostRoot?.get('agentBridgeHistory', false);
                                 const id = self.executionHost() === 'local' && await native?.verify(
                                     sessionKey, options.provider, canonicalCwd, options.signal
@@ -4698,7 +4704,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                 if (kind === 'config_option_update' || kind === 'current_mode_update' || kind === 'usage_update')
                     void this.persistRuntimeSnapshot(sessionId, runtime);
                 recordCodeBuddyReview?.(runtime.agentInfo?.name, notification);
-  if (notification.update?._meta?.['dsh/resources'] || notification.update?.sessionUpdate === 'available_commands_update') {
+  if (notification.update?._meta?.['dsh/resources'] || ['available_commands_update','tool_call','tool_call_update'].includes(notification.update?.sessionUpdate)) {
     const ref = new WeakRef(runtime), native = notification.sessionId, profileRef = new WeakRef(this);
     this.hostRoot?.get?.('agentBridgeResources', false)?.observe(sessionId, 'acp-' + this.profileId, runtime,
       () => profileRef.deref()?.runtimeForSession(sessionId) === ref.deref() && ref.deref()?.acpSessionId === native, notification.update);
@@ -4716,6 +4722,11 @@ export class AcpProfileAdapter extends LlmAdapter {
             throw LlmError.fromFailure({ message: this.subprocess.message, code: 'ACP_SPAWN_FAILURE' });
         const processSeam = this.subprocess.seam;
         const runtime = effectiveRuntimeOf(this.profileId, profile);
+        const bridgeProduct = profile.command === process.execPath &&
+            profile.args.length === 3 && /(?:^|[\\/])acp-run[.]js$/.test(profile.args[0]) &&
+            /^--dsh-bridge=(?:native|acp):(?:default|[0-9a-f-]{36})$/.test(profile.args[2])
+            ? profile.args[1] === 'claude-agent-acp' ? 'claude' : profile.args[1] === 'codex-acp' ? 'codex' : runtime
+            : runtime;
         const provider = `acp-${this.profileId}`;
         const session = this.sessionOf(sessionId);
         // Discovery identifies the configured peer before a conversation advertises plan-only delivery.
@@ -4755,8 +4766,8 @@ export class AcpProfileAdapter extends LlmAdapter {
         return {
             profileId: this.profileId,
             diagnosticDshSessionId: sessionId,
-            ...((runtime === 'claude' || runtime === 'codex') && {
-                bridgeChildren: new ChildSessions(sessionId, runtime, this.sidecar),
+            ...((bridgeProduct === 'claude' || bridgeProduct === 'codex') && {
+                bridgeChildren: new ChildSessions(sessionId, bridgeProduct, this.sidecar),
             }),
             ...(enablePlanUpdates && { enablePlanUpdates: true }),
             ...(diagnosticTrace === undefined ? {} : { diagnosticTrace }),
