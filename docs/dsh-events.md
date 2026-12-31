@@ -51,6 +51,19 @@ ctx.on('dsh-agent-bridge/tool-activity', event => {
 
 子代理不能把自己的工具 ID 或审批冒充为父会话。只有可定位的子任务才提供停止操作。能力随 CLI 版本和当前连接而变，详见[原生协议说明](native-protocols.md)。
 
+## Web 宿主实测
+
+在 macOS 上安装本地归档，启动 DSH 0.4.0-rc.1 Web 和 Chrome。[独立监听插件](../test/fixtures/web-observer.mjs)只记录事件类型、状态及关联信息。以下为[浏览器用例](../scripts/check-web.mjs)的观察结果。三种 CLI 均为模拟对端，宿主、工具服务和 MCP 连接实际运行。
+
+| 路径 | 活动通知 | 宿主工具执行 | 会话提交 |
+| --- | --- | --- | --- |
+| App Server 命令、ACP 自带工具 | 同一调用从 `in_progress` 到 `completed` | 无 | 用户消息与助手消息位于回合中，无工具记录 |
+| Stream JSON 模拟 Bash 返回错误 | 同一调用从 `in_progress` 到 `failed` | 无 | 工具失败后本回合仍可正常回复，无工具记录 |
+| 同回合 MCP 调用 `get_goal` | 从 `mcp` 更新为 `dsh`，调用 ID 不变 | 四个管线阶段依次各一次，均与回执的 `hostCallId` 匹配 | 无 `tool/call`、`tool/result` |
+| 导入并再次打开含工具记录的 Claude 历史 | 无 | 无 | 仅一次 `plugin:dsh-agent-bridge/history`，无回合或消息 |
+
+导入时按本机默认登录解析可用配置，预览版本包含所选提供方。删除后重建同名配置需要重新预览。摘录和原生续接意图均限定在导入时的配置，其他账号不能凭名称继承。Web 中的模拟 Bash 只发出协议报告，没有启动 shell。真实客户端是否保留 MCP 回执仍取决于客户端行为。
+
 ## 隔离验证
 
 [只读插件](../test/fixtures/event-observer.ts)仅在测试环境加载，不导入 Bridge 实现，不进入安装包。[DSH 工具与 MCP 回环](../test/acp-mcp-bridge.test.ts)覆盖管线顺序、会话日志及撤权。[ACP 流](../test/kernel-switch.test.ts)使用模拟协议对端、真实 DSH 工具服务和本机 MCP 回环，检查同名并行调用、重复通知、回执冒用、拒绝、未知结果和恢复回放。[历史导入测试](../test/history.test.ts)检查导入记录和工具事件。模拟对端的通过结果不能证明任意 CLI 或第三方插件均保留关联回执。
