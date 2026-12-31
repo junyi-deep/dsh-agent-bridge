@@ -11,4 +11,3 @@ export function advertiseAtomicSteering(source) {
   assert.equal(source.match(capability)?.length, 1, 'Unexpected steering capability declaration')
   return source.replace(capability, 'steering: { supported: true, idleBehavior: "promptRequired" }')
 }
-
