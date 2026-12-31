@@ -5,9 +5,10 @@ export type KernelId = z.infer<typeof kernelId>
 const accountKernel = z.enum(['claude', 'codex'])
 const provider = z.enum(['isolated', 'kimi', 'kimi-global', 'cc-switch'])
 const route = z.enum(['acp', 'native'])
+const profileID = z.string().regex(/^p-[0-9a-f-]{36}$/)
 const action = z.enum(['install', 'update', 'uninstall', 'login', 'diagnose', 'status'])
 const id = z.union([z.literal('default'), z.uuid()])
-const revision = z.union([z.literal('initial'), z.uuid()])
+const revision = z.union([z.literal('initial'), z.string().regex(/^[0-9a-f]{64}$/)])
 // Callers may build an action separately, then attach this pair from the
 // displayed row. The host checks both before it accepts any operation.
 export const expectedManagerState = {
@@ -42,6 +43,12 @@ export const managerRequest = z.discriminatedUnion('action', [
     kernel: kernelId,
     ...expectedManagerState,
   }),
+  z.strictObject({
+    action: z.enum(['disable', 'remove']),
+    kernel: kernelId,
+    profileId: profileID,
+    ...expectedManagerState,
+  }),
   z.strictObject({ action: z.literal('route'), kernel: accountKernel, route, ...expectedManagerState }),
   z.strictObject({
     action: z.literal('add'),
@@ -56,6 +63,8 @@ export type ManagerRequest = z.infer<typeof managerRequest>
 export const account = z.strictObject({ id, provider: z.union([z.literal('default'), provider]), ...profile })
 export type Account = z.infer<typeof account>
 const row = z.strictObject({
+  profileId: profileID.optional(),
+  profiles: z.array(z.strictObject({ id: profileID, account: id, route, disabled: z.boolean() })).optional(),
   kernel: kernelId,
   installation: z.enum(['managed', 'external', 'missing']),
   version: z.string().max(48).optional(),

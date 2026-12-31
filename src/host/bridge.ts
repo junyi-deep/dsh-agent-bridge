@@ -129,26 +129,19 @@ class BridgeService extends TypertRemoteService {
   }
   async manage(request: Manage): Promise<ManagerView> {
     this.owner()
-    if (request.action === 'uninstall' || request.action === 'update') {
-      if (hasActiveKernel(this.ctx, request.kernel))
+    if (request.action === 'uninstall' || request.action === 'update' || 'profileId' in request) {
+      if (hasActiveKernel(this.ctx, request.kernel, 'profileId' in request ? request.profileId : undefined))
         return { rows: [], error: '请等待正在运行的会话和审批结束后再操作。' }
     }
     const state = await this.manager.request(request.action === 'attach' ? { action: 'list' } : request)
-    if (
-      !state.error &&
-      'kernel' in request &&
-      ['attach', 'add', 'select', 'route'].includes(request.action)
-    ) {
+    if (!state.error && request.action === 'attach') {
       const row = state.rows.find((r) => r.kernel === request.kernel)
-      if (
-        row &&
-        request.action === 'attach' &&
-        (row.active !== request.expectedActive || row.revision !== request.expectedRevision)
-      )
+      if (row && (row.active !== request.expectedActive || row.revision !== request.expectedRevision))
         return { ...state, error: '账号或配置已变更，请核对后重试。' }
       if (row)
         try {
           await activate(this.ctx, row)
+          return this.manager.request({ action: 'list' })
         } catch {
           return {
             ...state,
@@ -238,13 +231,14 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-export function hasActiveKernel(ctx: Context, kernel: KernelId) {
+export function hasActiveKernel(ctx: Context, kernel: KernelId, profileId?: string) {
   const local = ctx.get('bridgeProfiles', false)
   return ctx.agents.list().some((agent) => {
     if (agent.status === 'idle' && !agent.inbox.nextTurn.length && !agent.inbox.nextStep.length) return false
     const provider = agent.model.current()?.provider
     if (!provider?.startsWith('acp-')) return false
     const id = provider.slice(4)
+    if (profileId) return id === profileId
     return id === kernel || local?.kind(id) === kernel
   })
 }

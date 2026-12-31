@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSy
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
-import { account, type KernelId } from '../shared/manager.ts'
+import { type KernelId } from '../shared/manager.ts'
 
 // Only show errors we wrote ourselves. CLI output, paths, HTTP errors and
 // validation failures can all include credentials or other private data.
@@ -22,9 +22,6 @@ const stateSchema = z.strictObject({
   installed: z
     .strictObject({ id: z.uuid(), version: z.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,10}$/) })
     .optional(),
-  route: z.enum(['acp', 'native']),
-  active: z.union([z.literal('default'), z.uuid()]),
-  accounts: z.array(account).min(1).max(32),
 })
 export type State = z.infer<typeof stateSchema>
 
@@ -53,28 +50,8 @@ export function ownedFile(file: string, limit: number, privateOnly = false) {
 
 export function stateFor(root: string, kernel: KernelId): State {
   const raw = directory(root) && ownedFile(join(root, kernel + '.json'), 64 * 1024)
-  if (raw === false || raw === undefined)
-    return {
-      accounts: [{ id: 'default', label: '本机默认', provider: 'default' }],
-      active: 'default',
-      route: kernel === 'agy' ? 'native' : 'acp',
-    }
-  const state = stateSchema.parse(JSON.parse(raw))
-  const ids = new Set(state.accounts.map((a) => a.id))
-  if (
-    ids.size !== state.accounts.length ||
-    !ids.has(state.active) ||
-    !ids.has('default') ||
-    state.accounts.some(
-      (a) =>
-        (a.id === 'default') !== (a.provider === 'default') ||
-        (a.provider === 'kimi' || a.provider === 'kimi-global'
-          ? !a.model || !a.keyEnv
-          : !!a.model || !!a.keyEnv),
-    )
-  )
-    throw new ManagerError(invalid)
-  return state
+  if (raw === false || raw === undefined) return {}
+  return stateSchema.parse(JSON.parse(raw))
 }
 
 // Build a new CLI outside the lock, then compare the state revision before
