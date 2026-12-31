@@ -17,9 +17,13 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
   return {
     manager,
     agents: {
-      get: (): ReturnType<BridgeConfig['agents']['get']> => Object.fromEntries(
-        Object.entries(config.agents.get()).map(([id, agent]) => [id, launchAgent(resolvedProfile(id, agent))]),
-      ),
+      get: (): ReturnType<BridgeConfig['agents']['get']> =>
+        Object.fromEntries(
+          Object.entries(config.agents.get()).map(([id, agent]) => [
+            id,
+            launchAgent(resolvedProfile(id, agent)),
+          ]),
+        ),
     },
     async activate(row: ManagerRow) {
       const editor = ctx.get('configEditor', false)
@@ -38,24 +42,26 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
     },
     warmup() {
       const ready = ctx[Context.root].loader.await()
-      void ready.then(async () => {
-        if (!active) return
-        if (entry && !Object.hasOwn(entry.options.config ?? {}, 'agents')) {
-          await ctx.configEditor.edit(entry, seedAgents)
-        }
-        const local = await scanProfiles(config.agents.get())
-        await probeQueue(
-          local.filter((row) => row.found),
-          async ({ id }) => {
-            const provider = 'acp-' + id
-            if (!ctx.llm.listProviders().some((item) => item.id === provider)) return
-            await ctx.llm.listModels(provider).catch(() => undefined)
-          },
-          () => active,
-        )
-      }).catch(() => {
-        if (active) ctx.logger.warn('外部内核自动检查失败，可在设置中重新扫描。')
-      })
+      void ready
+        .then(async () => {
+          if (!active) return
+          if (entry && !Object.hasOwn(entry.options.config ?? {}, 'agents')) {
+            await ctx.configEditor.edit(entry, seedAgents)
+          }
+          const local = await scanProfiles(config.agents.get())
+          await probeQueue(
+            local.filter((row) => row.found),
+            async ({ id }) => {
+              const provider = 'acp-' + id
+              if (!ctx.get('agentBridgeReload', false)?.ownsProvider(provider)) return
+              await ctx.llm.listModels(provider).catch(() => undefined)
+            },
+            () => active,
+          )
+        })
+        .catch(() => {
+          if (active) ctx.logger.warn('外部内核自动检查失败，可在设置中重新扫描。')
+        })
     },
   }
 }

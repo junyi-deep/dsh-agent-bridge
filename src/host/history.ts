@@ -219,7 +219,7 @@ export class SessionHistory {
     const path = (this.ctx as unknown as { get(key: string): ((dir: string) => string) | undefined }).get(
       'dshHomePath',
     )
-    if (!path || (await boundNativeIds(path('dsh-acp'))).has(id)) return false
+    if (!path || (await boundNativeIds(path('dsh-agent-bridge'))).has(id)) return false
     return kernel !== 'claude' || !(await activeClaude(id, this.home))
   }
 

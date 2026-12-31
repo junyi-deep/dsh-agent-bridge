@@ -38,7 +38,7 @@ import { codexLive } from './live-codex.ts'
 import type { LiveRequest } from '../shared/live.ts'
 
 import { createProfiles } from './profiles.ts'
-import { applyAdapter, type BridgeConfig } from './acp.ts'
+import { applyAdapter, registrationIssues, type BridgeConfig } from './acp.ts'
 export { Config } from './acp.ts'
 export const name = bundleName
 export const inject = [
@@ -67,6 +67,7 @@ class BridgeService extends TypertRemoteService {
     private mailbox: LiveMailbox,
     private manager: KernelManager,
     private budgets: ContextBudgets,
+    private config: BridgeConfig,
   ) {
     super(ctx, serviceKey, { namespace })
   }
@@ -155,6 +156,8 @@ class BridgeService extends TypertRemoteService {
           }
         }
     }
+    if (request.action === 'list' && !state.error)
+      return { ...state, error: registrationIssues(this.ctx, this.config) }
     return state
   }
   async scanAgents() {
@@ -173,7 +176,7 @@ class BridgeService extends TypertRemoteService {
     )
     return home
       ? localClaudeUsage(
-          home('dsh-acp'),
+          home('dsh-agent-bridge'),
           sid,
           workspace.id,
           agent?.session.header.cwd ?? ws.environments.mainDirectory(workspace.defaultEnvironmentId),
@@ -253,7 +256,9 @@ async function activate(ctx: Context, row: ManagerRow) {
 }
 export async function apply(ctx: Context, config: BridgeConfig) {
   ctx.inject(['settings' as never], (scope) => {
-    const settings = scope.get('settings' as never) as unknown as { configure(options: { auto: boolean }, owner: typeof ctx.fiber): () => void }
+    const settings = scope.get('settings' as never) as unknown as {
+      configure(options: { auto: boolean }, owner: typeof ctx.fiber): () => void
+    }
     scope.effect(() => settings.configure({ auto: false }, ctx.fiber))
   })
   const profiles = createProfiles(ctx, config)
@@ -337,14 +342,14 @@ export async function apply(ctx: Context, config: BridgeConfig) {
         'dshHomePath',
       )
       if (!home) throw Error('DSH home unavailable')
-      return boundNativeIds(home('dsh-acp'))
+      return boundNativeIds(home('dsh-agent-bridge'))
     },
     abort.signal,
   )
   const fiber = ctx.plugin(
     class extends BridgeService {
       constructor(scope: Context) {
-        super(scope, host, histories, threads, mailbox, manager, budgets)
+        super(scope, host, histories, threads, mailbox, manager, budgets, config)
       }
     },
   )

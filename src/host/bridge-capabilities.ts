@@ -105,6 +105,7 @@ export function registerBridgeCapabilities(ctx: Context, children: Pick<NativeCh
       if (
         !active ||
         !provider.startsWith('acp-') ||
+        scope.get('agentBridgeReload', false)?.ownsProvider(provider) === false ||
         !scope.llm.listProviders().some((p) => p.id === provider)
       )
         return
