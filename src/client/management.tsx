@@ -307,6 +307,7 @@ type ManagementProps = {
 }
 
 export function Management({ form, remote, agents, refresh, revision }: ManagementProps) {
+  const [discovering, setDiscovering] = useState(false)
   const [rows, show] = useState<ManagerRow[]>([])
   const [open, expand] = useState<KernelId>()
   const [confirm, setConfirm] = useState<KernelId>()
@@ -337,6 +338,8 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
       if (!response.ok) throw Error()
       const { rows: next, error: failure } = response.value
       report(failure ?? '')
+      setDiscovering(!!response.value.discovering)
+      if (discovering && !response.value.discovering) refreshRef.current()
       if (next.length) {
         const finished = next.filter(
           (r) =>
@@ -383,14 +386,14 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
       inFlight.current = null
     }
   }, [remote, revision])
-  const polling = rows.some((row) => row.busy)
+  const polling = discovering || rows.some((row) => row.busy)
   useEffect(() => {
     if (!polling) return
     const timer = setInterval(() => {
       if (!document.hidden) void run({ action: 'list' })
     }, 900)
     return () => clearInterval(timer)
-  }, [polling, remote])
+  }, [polling, discovering, remote])
   return (
     <section className="sab-manager" aria-label="内核管理">
       {error && (

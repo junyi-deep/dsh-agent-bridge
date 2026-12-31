@@ -282,7 +282,15 @@ export class KernelManager {
     this.onChanged?.()
   }
 
-  async discover() {
+  private discovery?: Promise<void>
+  discover() {
+    this.discovery ??= this.discoverProfiles().finally(() => {
+      this.discovery = undefined
+    })
+    return this.discovery
+  }
+
+  private async discoverProfiles() {
     if (!this.config || Object.hasOwn(this.config.read(), 'agents')) return
     const choices = await Promise.all(
       kernelId.options.map(async (kernel) => {
@@ -520,7 +528,10 @@ export class KernelManager {
         error = message(e)
       }
     }
+    // Capture before awaiting rows. Discovery can publish settings during
+    // the read, so the client still needs one more refresh in that case.
+    const discovering = !!this.discovery
     const rows = await Promise.all(kernelId.options.map((k) => this.row(k)))
-    return managerView.parse({ rows, error })
+    return managerView.parse({ rows, error, discovering })
   }
 }

@@ -92,6 +92,7 @@ const row = z.strictObject({
 })
 export type ManagerRow = z.infer<typeof row>
 export const managerView = z.strictObject({
+  discovering: z.boolean().optional(),
   rows: z.array(row).max(5),
   error: z.string().max(300).optional(),
 })
