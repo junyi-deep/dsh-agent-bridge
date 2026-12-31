@@ -1,10 +1,10 @@
 import { HarnessError } from '@deepseek-ai/dsh-llm';
 import { appendPluginRecord } from '@deepseek-ai/dsh-session-store';
-import { delegationInteractionRecord } from "../../contract/delegation.js";
-import { permissionCopy } from "../../domain/policy/permission-copy.js";
-import { captureSubagentTree, localSubagentIdentity } from "../subagent/tree.js";
-import { hostLocale } from "./host-locale.js";
-import { sessionFactsReader } from "./session-facts.js";
+import { delegationInteractionRecord } from '../../contract/delegation.js';
+import { permissionCopy } from '../../domain/policy/permission-copy.js';
+import { captureSubagentTree, localSubagentIdentity } from '../subagent/tree.js';
+import { hostLocale } from './host-locale.js';
+import { sessionFactsReader } from './session-facts.js';
 export function installDelegationPolicy(ctx, config, ownsProvider) {
     const activePrompts = new WeakMap();
     const facts = sessionFactsReader(ctx);
@@ -88,4 +88,3 @@ export function installDelegationPolicy(ctx, config, ownsProvider) {
     ctx.provide('acpDelegationPolicy', policy);
     return policy;
 }
-//# sourceMappingURL=delegation-policy.js.map

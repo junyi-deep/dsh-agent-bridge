@@ -86,4 +86,3 @@ export function hostSystemPrompt(options) {
     });
     return [legacy, ...instructions].filter((text) => text !== '').join('\n\n');
 }
-//# sourceMappingURL=host-system-prompt.js.map

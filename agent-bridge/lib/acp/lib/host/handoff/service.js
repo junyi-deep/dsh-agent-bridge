@@ -50,16 +50,16 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { observedLength, readObservedEvents } from "../composition/observation-events.js";
+import { observedLength, readObservedEvents } from '../composition/observation-events.js';
 import { randomUUID } from 'node:crypto';
-import { hasLocalToolHost, observeColdSources, transferHostError } from "./execution-host.js";
+import { hasLocalToolHost, observeColdSources, transferHostError } from './execution-host.js';
 import { Service } from '@deepseek-ai/cordis';
 import { createUserMessage, HarnessError } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol';
-import { deliveryPrompt, sameTransferLocation } from "../../contract/handoff.js";
-import { mainAgent, handoffInboxReady, HandoffWorktreeChanged, UnlistedHandoffModel, checkHandoffModel, changedSession, createHandoffDestination, currentHandoffAgent, handoffWorkspaces, observeHandoffSession, observedWorkingDirectory, handoffSessions, transferLocation, transferPlacement, executionLocation, handoffPlacement, matchesTransferSource, observedEnvironment, } from "./destination.js";
-import { handoffInputBudget, handoffReceipt, ownsHandoffMessage, summaryPrompt } from "./messages.js";
+import { deliveryPrompt, sameTransferLocation } from '../../contract/handoff.js';
+import { mainAgent, handoffInboxReady, HandoffWorktreeChanged, UnlistedHandoffModel, checkHandoffModel, changedSession, createHandoffDestination, currentHandoffAgent, handoffWorkspaces, observeHandoffSession, observedWorkingDirectory, handoffSessions, transferLocation, transferPlacement, executionLocation, handoffPlacement, matchesTransferSource, observedEnvironment, } from './destination.js';
+import { handoffInputBudget, handoffReceipt, ownsHandoffMessage, summaryPrompt } from './messages.js';
 function view(record) {
     const { provider, model, reasoningEffort } = record.target;
     return {
@@ -703,4 +703,3 @@ export class AcpHandoffs extends Service {
         return candidate?.isCurrent() ? candidate.grant : undefined;
     }
 }
-//# sourceMappingURL=service.js.map

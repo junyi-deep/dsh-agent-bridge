@@ -1,6 +1,6 @@
 import { Context } from '@deepseek-ai/cordis';
 import { createRequire } from 'node:module';
-import { currentTool } from "./current-tool.js";
+import { currentTool } from './current-tool.js';
 const require = createRequire(import.meta.url);
 const hostPolicyPackage = '@deepseek-ai/dsh-exec-host-policy';
 // Cordis publishes FiberState as a type-only const enum. Check the value
@@ -149,4 +149,3 @@ export function nativeToolProvider(ctx, agent, definition, packageName, register
         return;
     }
 }
-//# sourceMappingURL=native-tool-provider.js.map

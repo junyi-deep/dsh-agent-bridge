@@ -1,8 +1,8 @@
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import { supportsCodeBuddyReview } from "../../../contract/codebuddy-review.js";
-import { ApprovalReviewError } from "../../../contract/approval-review.js";
+import { supportsCodeBuddyReview } from '../../../contract/codebuddy-review.js';
+import { ApprovalReviewError } from '../../../contract/approval-review.js';
 const unverified = () => new ApprovalReviewError('unverified-reviewer');
 async function requireAbsent(path) {
     if (await lstat(path).catch((error) => {
@@ -86,4 +86,3 @@ export async function codeBuddyWorkspace(profile) {
         throw error;
     }
 }
-//# sourceMappingURL=workspace.js.map

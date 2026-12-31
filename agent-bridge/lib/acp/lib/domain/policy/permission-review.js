@@ -1,9 +1,9 @@
-import { reviewOperationDetail, safeReviewExplanation } from "../../contract/review-operation-detail.js";
-import { reviewOperation } from "../../contract/review-history.js";
+import { reviewOperationDetail, safeReviewExplanation } from '../../contract/review-operation-detail.js';
+import { reviewOperation } from '../../contract/review-history.js';
 import { randomUUID } from 'node:crypto';
-import { devinChangesPermissionMode } from "../../contract/devin-review.js";
-import { ApprovalReviewError } from "../../contract/approval-review.js";
-import { redactSecretText, permissionOperationHash } from "./events.js";
+import { devinChangesPermissionMode } from '../../contract/devin-review.js';
+import { ApprovalReviewError } from '../../contract/approval-review.js';
+import { redactSecretText, permissionOperationHash } from './events.js';
 function reviewText(value) {
     return redactSecretText(value)
         .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
@@ -124,4 +124,3 @@ export async function reviewPermissionRisk(reviewer, params, toolCall, requestId
             : copy.reviewHighRisk(explanation(copy)),
     };
 }
-//# sourceMappingURL=permission-review.js.map

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { RUN_CODE_NAME } from '@deepseek-ai/dsh-tools';
-import { isToolFileLabel } from "../../contract/tool-files.js";
-import { maxProgramCalls } from "../../contract/program-calls.js";
-import { plainToolRecord } from "../../agents/mcp-tool.js";
+import { isToolFileLabel } from '../../contract/tool-files.js';
+import { maxProgramCalls } from '../../contract/program-calls.js';
+import { plainToolRecord } from '../../agents/mcp-tool.js';
 const PROGRAM_RECEIPT = 'zaimokuza.dsh/program-call';
 /** A Host-only property: JSON received from an ACP peer cannot supply this symbol. */
 export const hostProgramCalls = Symbol('dsh-acp-program-calls');
@@ -109,4 +109,3 @@ export class ProgramCallReceipts {
         return { toolName: entry.toolName, program: entry.program };
     }
 }
-//# sourceMappingURL=program-call-receipts.js.map

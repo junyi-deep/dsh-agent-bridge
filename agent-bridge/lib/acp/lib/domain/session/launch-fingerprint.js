@@ -16,19 +16,19 @@
  * - capability/config hash：保持 advisory（capabilityHash/configHash 字段
  *   只记录不阻断），保住热切换与 devin 既有行为。
  *
- * @module @zaimokuza/dsh-acp-adapter/domain/session/launch-fingerprint
+ * @module dsh-agent-bridge/domain/session/launch-fingerprint
  */
 /// <reference types="node" />
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { effectiveRuntimeOf } from "./agent-config.js";
-import { accountUsageProvider } from "../../contract/account-usage.js";
-import { windowsPathForComparison } from "../../contract/windows-path.js";
-import { isLocalDevinReviewProfile } from "../../contract/devin-review.js";
-import { executableOverrideEnvFor } from "../../agents/compatibility.js";
-import { ACP_NATIVE_XDG_ENV_KEYS } from "../policy/sandbox.js";
-import { acpCanonicalHash16 } from "../../persistence/sidecar.js";
+import { effectiveRuntimeOf } from './agent-config.js';
+import { accountUsageProvider } from '../../contract/account-usage.js';
+import { windowsPathForComparison } from '../../contract/windows-path.js';
+import { isLocalDevinReviewProfile } from '../../contract/devin-review.js';
+import { executableOverrideEnvFor } from '../../agents/compatibility.js';
+import { ACP_NATIVE_XDG_ENV_KEYS } from '../policy/sandbox.js';
+import { acpCanonicalHash16 } from '../../persistence/sidecar.js';
 /** Local registration metadata. Never accepted from the editable profile or sent over ACP. */
 export const ACP_PROFILE_INSTANCE = Symbol('ACP profile installation');
 /**
@@ -234,4 +234,3 @@ export function acpSessionLaunchCanContinue(saved, current) {
         saved.explicitEnv &&
         isDeepStrictEqual(launchDestination(saved, migrateWindows), launchDestination(current, migrateWindows)));
 }
-//# sourceMappingURL=launch-fingerprint.js.map

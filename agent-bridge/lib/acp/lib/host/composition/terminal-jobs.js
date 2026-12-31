@@ -1,5 +1,5 @@
 import { win32 } from 'node:path';
-import { readReviewOperationDetail } from "../../contract/review-operation-detail.js";
+import { readReviewOperationDetail } from '../../contract/review-operation-detail.js';
 /** DSH uses the description as a heading and the label for its command preview.
  * Keep argument boundaries for redaction. Some clients pass an entire shell line. */
 function terminalPresentation(argv) {
@@ -79,4 +79,3 @@ export function resolveTerminalJobs(ctx, sessionId) {
         };
     };
 }
-//# sourceMappingURL=terminal-jobs.js.map

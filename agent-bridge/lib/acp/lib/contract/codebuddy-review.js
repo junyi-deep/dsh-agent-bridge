@@ -1,4 +1,4 @@
-import { ACP_CONFIG_IDENTIFIER_MAX } from "./config-options.js";
+import { ACP_CONFIG_IDENTIFIER_MAX } from './config-options.js';
 export const CODEBUDDY_REVIEW_VERSIONS = ['2.191.3', '2.191.6'];
 export function supportsCodeBuddyReview(version) {
     return CODEBUDDY_REVIEW_VERSIONS.some((verified) => verified === version);
@@ -24,4 +24,3 @@ export function isLocalCodeBuddyReviewProfile(profile) {
 export function isCodeBuddyReviewModel(value) {
     return typeof value === 'string' && value.length <= ACP_CONFIG_IDENTIFIER_MAX && /^[A-Za-z0-9][\w.-]*$/.test(value);
 }
-//# sourceMappingURL=codebuddy-review.js.map

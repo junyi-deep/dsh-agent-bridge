@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { activityDiffsOf } from "../../contract/activity-diffs.js";
+import { activityDiffsOf } from '../../contract/activity-diffs.js';
 const planEntry = z.object({ content: z.string(), status: z.enum(['pending', 'in_progress', 'completed']) });
 const planPriority = z.enum(['low', 'medium', 'high']);
 export const identifiedPlanEntries = z.array(planEntry.extend({ priority: planPriority }));
@@ -29,4 +29,3 @@ export function activityPresentation(value, kind) {
     const diffs = activityDiffsOf(value);
     return diffs.length === 0 ? undefined : boundedActivityPresentation({ diffs });
 }
-//# sourceMappingURL=activity-presentation.js.map

@@ -1,4 +1,4 @@
-import { acpRemoteFailure, badRequest } from "./errors.js";
+import { acpRemoteFailure, badRequest } from './errors.js';
 import { SessionId } from '@deepseek-ai/dsh-session';
 export class RemoteAccess {
     ctx;
@@ -66,4 +66,3 @@ export function validateSessionId(sessionId) {
         sessionId === '..')
         throw badRequest('ACP activity session id is invalid');
 }
-//# sourceMappingURL=access.js.map

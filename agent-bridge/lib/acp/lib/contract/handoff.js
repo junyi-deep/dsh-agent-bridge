@@ -25,4 +25,3 @@ export function deliveryPrompt(record) {
         .filter(Boolean)
         .join('\n\n');
 }
-//# sourceMappingURL=handoff.js.map

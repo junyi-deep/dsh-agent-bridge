@@ -7,6 +7,7 @@ const entry = 'bin/opencode.exe';
 const buddy = ['@tencent-ai/codebuddy-code', 'bin/codebuddy'];
 const renamedBins = { codex: 'codex-acp', claude: 'claude-agent-acp' };
 const nodeBins = new Map([
+    ['codex', ['@openai/codex', 'bin/codex.js']],
     [renamedBins.codex, ['@agentclientprotocol/codex-acp', 'dist/index.js']],
     [renamedBins.claude, ['@agentclientprotocol/claude-agent-acp', 'dist/index.js']],
     ['copilot', ['@github/copilot', 'npm-loader.js']],
@@ -169,4 +170,3 @@ export async function windowsAgentCommand(launcher, env, seam, signal, platform 
     signal?.throwIfAborted();
     return [node, script];
 }
-//# sourceMappingURL=windows-npm-launch.js.map

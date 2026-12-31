@@ -1,5 +1,5 @@
 import { createUserMessage, fileHandleText } from '@deepseek-ai/dsh-llm';
-import { toAcpPrompt } from "../../domain/session/prompt-content.js";
+import { toAcpPrompt } from '../../domain/session/prompt-content.js';
 /** Preserve model-facing tool output; unsupported blocks are disclosed, never silently dropped. */
 export async function toolContent(blocks, signal, imageEnabled, attachments) {
     const normalized = [];
@@ -39,4 +39,3 @@ export async function toolContent(blocks, signal, imageEnabled, attachments) {
             });
     }
 }
-//# sourceMappingURL=tool-content.js.map

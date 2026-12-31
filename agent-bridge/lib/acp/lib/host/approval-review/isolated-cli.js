@@ -1,6 +1,6 @@
-import { ApprovalReviewError, supportsLocalApprovalReview, } from "../../contract/approval-review.js";
-import { reviewDeadline } from "./deadline.js";
-import { reviewPrompt } from "./decision.js";
+import { ApprovalReviewError, supportsLocalApprovalReview, } from '../../contract/approval-review.js';
+import { reviewDeadline } from './deadline.js';
+import { reviewPrompt } from './decision.js';
 /** Each request starts its own process. Unload aborts and drains every in-flight worker. */
 export class IsolatedCliReviewer {
     subprocess;
@@ -41,4 +41,3 @@ export class IsolatedCliReviewer {
         await Promise.allSettled([...this.active]);
     }
 }
-//# sourceMappingURL=isolated-cli.js.map

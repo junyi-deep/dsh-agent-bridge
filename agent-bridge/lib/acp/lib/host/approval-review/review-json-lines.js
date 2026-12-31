@@ -1,5 +1,5 @@
 import { addAbortSignal } from 'node:stream';
-import { ApprovalReviewError } from "../../contract/approval-review.js";
+import { ApprovalReviewError } from '../../contract/approval-review.js';
 /** Bound the whole CLI response, including inventories and unterminated frames. Never forward parse diagnostics. */
 export async function* reviewJsonLines(stdout, signal) {
     const invalid = () => new ApprovalReviewError('unverified-reviewer');
@@ -31,4 +31,3 @@ export async function* reviewJsonLines(stdout, signal) {
         throw invalid();
     }
 }
-//# sourceMappingURL=review-json-lines.js.map

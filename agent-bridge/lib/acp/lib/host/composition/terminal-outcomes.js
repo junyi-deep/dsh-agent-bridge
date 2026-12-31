@@ -1,4 +1,4 @@
-import { singleActivityTerminalId } from "../../contract/terminal-outcome.js";
+import { singleActivityTerminalId } from '../../contract/terminal-outcome.js';
 /** One runtime's bounded process facts, retained after terminal/release until
  * its explicit tool reference is projected. No command/time guessing or I/O. */
 export class HostTerminalOutcomes {
@@ -58,4 +58,3 @@ export class HostTerminalOutcomes {
         };
     }
 }
-//# sourceMappingURL=terminal-outcomes.js.map

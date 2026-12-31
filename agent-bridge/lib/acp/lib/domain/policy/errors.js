@@ -4,9 +4,9 @@
  *
  * 本包 tsconfig 用 `types: []`；本文件不触碰 node 全局（correlation id 生成
  * 在 src/protocol/v1/errors.ts），无需 triple-slash reference。
- * @module @zaimokuza/dsh-acp-adapter/domain/policy/errors
+ * @module dsh-agent-bridge/domain/policy/errors
  */
-import { newAcpCorrelationId } from "../../protocol/v1/errors.js";
+import { newAcpCorrelationId } from '../../protocol/v1/errors.js';
 /** spawn 计划组装的配置类失败。 */
 export class AcpSpawnPlanError extends Error {
     code;
@@ -21,4 +21,3 @@ export class AcpSpawnPlanError extends Error {
         this.correlationId = correlationId;
     }
 }
-//# sourceMappingURL=errors.js.map

@@ -39,4 +39,3 @@ export function isAcpModelOrReasoningOption(option) {
     const kind = acpConfigOptionKind(option);
     return kind === 'model' || kind === 'reasoning';
 }
-//# sourceMappingURL=config-options.js.map

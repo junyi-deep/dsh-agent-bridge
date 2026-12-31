@@ -10,7 +10,7 @@ export function hostVersionMismatch(manifest, running) {
     return { adapter: typeof manifest.version === 'string' ? manifest.version : 'unknown', required, running };
 }
 function readVersions() {
-    const manifest = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+    const manifest = JSON.parse(readFileSync(new URL('../../../../../package.json', import.meta.url), 'utf8'));
     // A Host package this adapter already runs against; all DSH packages share one version.
     const host = createRequire(import.meta.url)('@deepseek-ai/dsh-tools/package.json');
     return hostVersionMismatch(manifest, host.version);
@@ -39,6 +39,5 @@ export function warnOnHostVersionMismatch(ctx, read = currentHostVersionMismatch
     }
     if (mismatch === undefined)
         return;
-    ctx.logger.error('dsh-acp-adapter %s is built for DSH %s but this Host runs DSH %s. ACP sessions and DSH tools may fail. Install the adapter version that matches this Host.', mismatch.adapter, mismatch.required, mismatch.running);
+    ctx.logger.error('dsh-agent-bridge %s is built for DSH %s but this Host runs DSH %s. ACP sessions and DSH tools may fail. Install the adapter version that matches this Host.', mismatch.adapter, mismatch.required, mismatch.running);
 }
-//# sourceMappingURL=host-version.js.map

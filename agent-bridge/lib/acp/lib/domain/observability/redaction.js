@@ -1,5 +1,5 @@
-import { createSensitiveFieldMatcher, redactSecretText } from "../../contract/redaction.js";
-export { createSensitiveFieldMatcher, isSensitiveActivityField, isPublicTokenArgument, maskPrivateKeyBlocks, redactSecretText, } from "../../contract/redaction.js";
+import { createSensitiveFieldMatcher, redactSecretText } from '../../contract/redaction.js';
+export { createSensitiveFieldMatcher, isSensitiveActivityField, isPublicTokenArgument, maskPrivateKeyBlocks, redactSecretText, } from '../../contract/redaction.js';
 /** Redact an activity's structured payload before it is flattened or clipped for display. */
 export function redactActivityValue(input, maxStringChars = Infinity) {
     const sensitive = createSensitiveFieldMatcher();
@@ -27,4 +27,3 @@ export function redactActivityValue(input, maxStringChars = Infinity) {
     }
     return redact(input, 0);
 }
-//# sourceMappingURL=redaction.js.map

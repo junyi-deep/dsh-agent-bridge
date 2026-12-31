@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { HOOK_UNAVAILABLE } from "../process/agy-hook-wire.js";
+import { HOOK_UNAVAILABLE } from '../process/agy-hook-wire.js';
 /** Official agy omits the ACP call ID from its hook. Only a unique live native command may enter policy. */
 function matchAgyPreToolCall(calls, input) {
     if (input.toolName !== 'run_command' || typeof input.args.CommandLine !== 'string')
@@ -50,4 +50,3 @@ export class AgyPreToolCalls {
         return signal.aborted ? HOOK_UNAVAILABLE : reply;
     }
 }
-//# sourceMappingURL=agy-pre-tool.js.map

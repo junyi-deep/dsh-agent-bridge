@@ -139,4 +139,3 @@ export class StreamHandoff {
         return this.remainder.splice(0);
     }
 }
-//# sourceMappingURL=stream-handoff.js.map

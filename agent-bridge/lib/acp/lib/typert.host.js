@@ -3,22 +3,22 @@ import { z } from 'zod'
 
 import { createTypertRemoteInfo } from '@deepseek-ai/dsh-typert-protocol/remote-info'
 
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_1$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_2$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_2$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_2$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_3$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_3$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_3$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_4$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_4$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_4$schema$value ??= z.union([z.undefined(), z.number()]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_1$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_2$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_2$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_2$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_3$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_3$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_3$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_4$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_4$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_4$schema$value ??= z.union([z.undefined(), z.number()]))
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_result$schema$value ??= z.object({
   'manualCheckId': z.string().readonly().optional().describe('Opaque ID for one manual read. A matching metadata check carries no account fields.'),
   'stale': z.literal(true).readonly().optional().describe('The previous verified snapshot survived a temporary transport failure. checkedAt is still the original time.'),
   'status': z.union([z.literal("ready"), z.literal("partial"), z.literal("available"), z.literal("unavailable"), z.literal("unsupported"), z.literal("signin-required")]).readonly().describe('Unless stale is set, partial reads retain only fields reported by this query.'),
-  'provider': z.union([z.literal(null), z.literal("devin"), z.literal("codex"), z.literal("claude"), z.literal("antigravity"), z.literal("opencode")]).readonly(),
+  'provider': z.union([z.literal(null), z.literal("claude"), z.literal("codex"), z.literal("devin"), z.literal("antigravity"), z.literal("opencode")]).readonly(),
   'reason': z.union([z.literal("local-only"), z.literal("cli-upgrade"), z.literal("location"), z.literal("ineligible"), z.literal("api-key"), z.literal("codex-api-key"), z.literal("quota-failed"), z.literal("quota-not-reported"), z.literal("window-expired")]).readonly().optional(),
   'checkedAt': z.union([z.literal(null), z.number()]).readonly(),
   'plan': z.union([z.literal(null), z.string()]).readonly(),
@@ -43,10 +43,10 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_result$schema = () => (_zai
   'remainingCount': z.number().readonly(),
 })])).readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_1$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_1$schema$value ??= z.object({
   'ownerDshSessionId': z.string().readonly(),
   'promptAnchorMessageId': z.string().readonly(),
   'afterActivitySeq': z.number().readonly().optional(),
@@ -54,8 +54,8 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_1$schema =
   'limit': z.number().readonly().optional(),
   'snapshotHead': z.number().readonly().optional(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_result$schema$value ??= z.object({
   'sessionId': z.string().readonly(),
   'activities': z.array(z.object({
   'detailDeferred': z.boolean().readonly().optional().describe('Large detail is fetched on expansion, at this exact revision.'),
@@ -90,7 +90,7 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_result$schema = () =
   'revisionSeq': z.number().readonly(),
   'time': z.number().readonly(),
   'kind': z.union([z.literal("tool"), z.literal("plan"), z.literal("terminal"), z.literal("diff"), z.literal("resource"), z.literal("delegated"), z.literal("review-decline"), z.literal("review-decision"), z.literal("other")]).readonly(),
-  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished")]).readonly(),
+  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished"), z.literal("rejected"), z.literal("unknown")]).readonly(),
   'presentation': z.string().readonly(),
   'rawDetail': z.string().readonly().optional(),
   'rawDetailRef': z.string().readonly().optional(),
@@ -98,15 +98,15 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_result$schema = () =
   'head': z.number().readonly(),
   'nextActivitySeq': z.union([z.literal(null), z.number()]).readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_1$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_1$schema$value ??= z.object({
   'ownerDshSessionId': z.string().readonly(),
   'promptAnchorMessageIds': z.array(z.string()).readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_result$schema$value ??= z.object({
   'sessionId': z.string().readonly(),
   'head': z.number().readonly(),
   'windows': z.array(z.object({
@@ -144,7 +144,7 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_result$schema = (
   'revisionSeq': z.number().readonly(),
   'time': z.number().readonly(),
   'kind': z.union([z.literal("tool"), z.literal("plan"), z.literal("terminal"), z.literal("diff"), z.literal("resource"), z.literal("delegated"), z.literal("review-decline"), z.literal("review-decision"), z.literal("other")]).readonly(),
-  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished")]).readonly(),
+  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished"), z.literal("rejected"), z.literal("unknown")]).readonly(),
   'presentation': z.string().readonly(),
   'rawDetail': z.string().readonly().optional(),
   'rawDetailRef': z.string().readonly().optional(),
@@ -152,16 +152,16 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_result$schema = (
   'nextActivitySeq': z.union([z.literal(null), z.number()]).readonly(),
 })).readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_1$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_1$schema$value ??= z.object({
   'activityId': z.string().readonly(),
   'revisionSeq': z.number().readonly(),
   'ownerDshSessionId': z.string().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activityDetail_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityDetail_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityDetail_result$schema$value ??= z.object({
   'detailDeferred': z.boolean().readonly().optional().describe('Large detail is fetched on expansion, at this exact revision.'),
   'detailPaths': z.array(z.string()).readonly().optional().describe('Small file metadata for a stable collapsed tool summary. No file contents.'),
   'detailOperation': z.union([z.literal("write"), z.literal("edit")]).readonly().optional(),
@@ -194,15 +194,15 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_result$schema = () => (_z
   'revisionSeq': z.number().readonly(),
   'time': z.number().readonly(),
   'kind': z.union([z.literal("tool"), z.literal("plan"), z.literal("terminal"), z.literal("diff"), z.literal("resource"), z.literal("delegated"), z.literal("review-decline"), z.literal("review-decision"), z.literal("other")]).readonly(),
-  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished")]).readonly(),
+  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished"), z.literal("rejected"), z.literal("unknown")]).readonly(),
   'presentation': z.string().readonly(),
   'rawDetail': z.string().readonly().optional(),
   'rawDetailRef': z.string().readonly().optional(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_1$schema$value ??= z.union([z.undefined(), z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_1$schema$value ??= z.union([z.undefined(), z.object({
   'limit': z.number().readonly().optional(),
   'filter': z.object({
   'ownerDshSessionId': z.string().readonly().optional(),
@@ -210,8 +210,8 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_1$schema = () =
 }).readonly().optional(),
   'liveOnly': z.boolean().readonly().optional(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_result$schema$value ??= z.union([z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activityFollow_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityFollow_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityFollow_result$schema$value ??= z.union([z.object({
   'type': z.literal("opened").readonly(),
   'cursor': z.number().readonly(),
   'activities': z.array(z.object({
@@ -247,7 +247,7 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_result$schema = () => (_z
   'revisionSeq': z.number().readonly(),
   'time': z.number().readonly(),
   'kind': z.union([z.literal("tool"), z.literal("plan"), z.literal("terminal"), z.literal("diff"), z.literal("resource"), z.literal("delegated"), z.literal("review-decline"), z.literal("review-decision"), z.literal("other")]).readonly(),
-  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished")]).readonly(),
+  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished"), z.literal("rejected"), z.literal("unknown")]).readonly(),
   'presentation': z.string().readonly(),
   'rawDetail': z.string().readonly().optional(),
   'rawDetailRef': z.string().readonly().optional(),
@@ -288,16 +288,16 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_result$schema = () => (_z
   'revisionSeq': z.number().readonly(),
   'time': z.number().readonly(),
   'kind': z.union([z.literal("tool"), z.literal("plan"), z.literal("terminal"), z.literal("diff"), z.literal("resource"), z.literal("delegated"), z.literal("review-decline"), z.literal("review-decision"), z.literal("other")]).readonly(),
-  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished")]).readonly(),
+  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished"), z.literal("rejected"), z.literal("unknown")]).readonly(),
   'presentation': z.string().readonly(),
   'rawDetail': z.string().readonly().optional(),
   'rawDetailRef': z.string().readonly().optional(),
 }).readonly(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_1$schema$value ??= z.union([z.undefined(), z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_1$schema$value ??= z.union([z.undefined(), z.object({
   'afterRevision': z.number().readonly().optional(),
   'recent': z.boolean().readonly().optional(),
   'limit': z.number().readonly().optional(),
@@ -308,8 +308,8 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_1$schema = () => 
   'snapshotHead': z.number().readonly().optional(),
   'captureSnapshot': z.boolean().readonly().optional(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityPage_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activityPage_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityPage_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityPage_result$schema$value ??= z.object({
   'unreadableRecords': z.number().readonly().optional().describe('Physically scanned but unreadable revisions in a support snapshot.'),
   'omittedEarlier': z.boolean().readonly().optional().describe('Present on the opening page of an explicitly requested recent export.'),
   'sessionId': z.string().readonly(),
@@ -346,7 +346,7 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_result$schema = () => (_zai
   'revisionSeq': z.number().readonly(),
   'time': z.number().readonly(),
   'kind': z.union([z.literal("tool"), z.literal("plan"), z.literal("terminal"), z.literal("diff"), z.literal("resource"), z.literal("delegated"), z.literal("review-decline"), z.literal("review-decision"), z.literal("other")]).readonly(),
-  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished")]).readonly(),
+  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished"), z.literal("rejected"), z.literal("unknown")]).readonly(),
   'presentation': z.string().readonly(),
   'rawDetail': z.string().readonly().optional(),
   'rawDetailRef': z.string().readonly().optional(),
@@ -355,18 +355,18 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_result$schema = () => (_zai
   'nextCursor': z.union([z.literal(null), z.number()]).readonly(),
   'hasMore': z.boolean().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_1$schema$value ??= z.union([z.undefined(), z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_1$schema$value ??= z.union([z.undefined(), z.object({
   'limit': z.number().readonly().optional(),
   'filter': z.object({
   'ownerDshSessionId': z.string().readonly().optional(),
   'promptAnchorMessageId': z.string().readonly().optional(),
 }).readonly().optional(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_result$schema$value ??= z.object({
   'sessionId': z.string().readonly(),
   'activities': z.array(z.object({
   'detailDeferred': z.boolean().readonly().optional().describe('Large detail is fetched on expansion, at this exact revision.'),
@@ -401,23 +401,24 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_result$schema = () => (
   'revisionSeq': z.number().readonly(),
   'time': z.number().readonly(),
   'kind': z.union([z.literal("tool"), z.literal("plan"), z.literal("terminal"), z.literal("diff"), z.literal("resource"), z.literal("delegated"), z.literal("review-decline"), z.literal("review-decision"), z.literal("other")]).readonly(),
-  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished")]).readonly(),
+  'status': z.union([z.literal("completed"), z.literal("cancelled"), z.literal("failed"), z.literal("running"), z.literal("unfinished"), z.literal("rejected"), z.literal("unknown")]).readonly(),
   'presentation': z.string().readonly(),
   'rawDetail': z.string().readonly().optional(),
   'rawDetailRef': z.string().readonly().optional(),
 })).readonly(),
   'head': z.number().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_parameter_0$schema$value ??= z.union([z.string(), z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_parameter_0$schema$value ??= z.union([z.string(), z.object({
   'sessionId': z.string().readonly(),
   'provider': z.string().readonly(),
   'preselectionRevision': z.number().readonly().optional().describe('First-turn writes must name the revision displayed in this composer.'),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_result$schema$value ??= z.union([z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_result$schema$value ??= z.union([z.object({
   'type': z.literal("opened").readonly(),
   'snapshot': z.union([z.literal(null), z.object({
+  'canScheduleWorkflow': z.literal(true).readonly().optional(),
   'nativeCommands': z.object({
   'connectionId': z.string().readonly(),
   'commands': z.array(z.object({
@@ -520,6 +521,7 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_result$schema = () =>
 }), z.object({
   'type': z.literal("changed").readonly(),
   'snapshot': z.union([z.literal(null), z.object({
+  'canScheduleWorkflow': z.literal(true).readonly().optional(),
   'nativeCommands': z.object({
   'connectionId': z.string().readonly(),
   'commands': z.array(z.object({
@@ -620,10 +622,11 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_result$schema = () =>
   'note': z.union([z.literal(null), z.string()]).readonly(),
 })]).readonly(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_result$schema$value ??= z.object({
+  'canScheduleWorkflow': z.literal(true).readonly().optional(),
   'nativeCommands': z.object({
   'connectionId': z.string().readonly(),
   'commands': z.array(z.object({
@@ -723,10 +726,10 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_result$schema = () 
 })]).readonly(),
   'note': z.union([z.literal(null), z.string()]).readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_result$schema$value ??= z.array(z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_result$schema$value ??= z.array(z.object({
   'sessionId': z.string().readonly(),
   'parentSessionId': z.string().readonly(),
   'name': z.string().readonly(),
@@ -740,10 +743,10 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_result$schema = () => (
   'name': z.string().readonly(),
 })).readonly().describe('Direct-child to descendant path; never includes unrelated or inherited history.'),
 })))
-let _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_1$schema$value ??= z.union([z.undefined(), z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_1$schema$value ??= z.union([z.undefined(), z.object({
   'afterSeq': z.number().readonly().optional(),
   'limit': z.number().readonly().optional(),
   'view': z.union([z.literal("issues"), z.literal("operations"), z.literal("technical")]).readonly().optional(),
@@ -753,8 +756,8 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_1$schema = () =>
   'captureSnapshot': z.boolean().readonly().optional(),
   'snapshotHead': z.number().readonly().optional(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_result$schema$value ??= z.object({
   'omittedEarlier': z.boolean().readonly().optional().describe('Present on the opening page of an explicitly requested recent export.'),
   'sessionId': z.string().readonly(),
   'entries': z.array(z.object({
@@ -775,10 +778,10 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_result$schema = () => (_za
   'nextCursor': z.union([z.literal(null), z.number()]).readonly(),
   'hasMore': z.boolean().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_backendOf_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_backendOf_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_backendOf_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_backendOf_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_backendOf_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_backendOf_result$schema$value ??= z.union([z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_backendOf_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_backendOf_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_backendOf_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_backendOf_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_backendOf_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_backendOf_result$schema$value ??= z.union([z.object({
   'state': z.literal("blank").readonly(),
 }), z.object({
   'state': z.literal("draft").readonly(),
@@ -790,40 +793,40 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_backendOf_result$schema = () => (_zaimok
   'acpBinding': z.literal(true).readonly().optional(),
   'replacedAgent': z.literal(true).readonly().optional(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_boundSessions_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_boundSessions_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_boundSessions_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_boundSessions_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_boundSessions_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_boundSessions_result$schema$value ??= z.object({
   'agentId': z.string().readonly(),
   'count': z.number().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_parameter_0$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_parameter_0$schema$value ??= z.object({
   'sessionId': z.string().readonly(),
   'provider': z.string().readonly(),
   'preselectionRevision': z.number().readonly().optional().describe('First-turn writes must name the revision displayed in this composer.'),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_result$schema$value ??= z.void())
-let _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_1$schema$value ??= z.number())
-let _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_result$schema$value ??= z.void())
-let _zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_result$schema$value ??= z.array(z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_result$schema$value ??= z.void())
+let dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_1$schema$value ??= z.number())
+let dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_result$schema$value ??= z.void())
+let dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_result$schema$value ??= z.array(z.object({
   'sessionId': z.string().readonly(),
   'agent': z.string().readonly(),
   'model': z.string().readonly(),
   'profileMatches': z.boolean().readonly().optional().describe('Display metadata only. Omitted when the original profile cannot be confirmed.'),
 })))
-let _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_1$schema$value ??= z.union([z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_1$schema$value ??= z.union([z.object({
   'kind': z.literal("begin").readonly(),
   'automatic': z.literal(true).readonly().optional().describe('Accepted by the decoder only so the Host can reject older clients before generating a summary.'),
   'id': z.string().readonly(),
@@ -848,8 +851,8 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_1$schema = () => (_zai
   'allowHistory': z.boolean().readonly(),
   'instruction': z.string().readonly(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_handoff_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_handoff_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_handoff_result$schema$value ??= z.union([z.literal(null), z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_handoff_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_handoff_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_handoff_result$schema$value ??= z.union([z.literal(null), z.object({
   'revision': z.number().readonly(),
   'id': z.string().readonly(),
   'sourceSessionId': z.string().readonly(),
@@ -865,14 +868,14 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_handoff_result$schema = () => (_zaimokuz
   'allowHistory': z.boolean().readonly(),
   'historyToolDisabled': z.literal(true).readonly().optional(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_health_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_health_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_health_parameter_0$schema$value ??= z.union([z.undefined(), z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_health_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_health_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_health_parameter_0$schema$value ??= z.union([z.undefined(), z.object({
   'recheck': z.boolean().readonly().optional(),
   'agentId': z.string().readonly().optional(),
   'afterSave': z.literal(true).readonly().optional().describe('Saving a launch config may already have triggered catalog discovery for the new configuration.'),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_health_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_health_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_health_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_health_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_health_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_health_result$schema$value ??= z.object({
   'nativeReviewCatalogs': z.array(z.object({
   'profileId': z.string().readonly(),
   'name': z.string().readonly(),
@@ -951,7 +954,7 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_health_result$schema = () => (_zaimokuza
 })]).readonly(),
   'capabilityHash': z.union([z.literal(null), z.string()]).readonly(),
   'protocolVersion': z.union([z.literal(null), z.number()]).readonly().describe('readiness：initialize 协商的 ACP 协议版本（probe 缓存条目早于 本特性/握手未给出时归 null，不编造）。'),
-  'versionCompatibility': z.union([z.literal(null), z.literal("current"), z.literal("different"), z.literal("unknown")]).readonly().describe('兼容状态（agent-config.ts `acpVersionCompatibility` 直通，比对握手 agentInfo.version 与 registry 快照的上游版本）：无版本参考或握手无 版本 → null；快照无该 agent 版本 → \'unknown\'；握手版本等于参考 → \'current\'；不等 → \'different\'（不阻断，仅如实展示）。'),
+  'versionCompatibility': z.union([z.literal(null), z.literal("unknown"), z.literal("current"), z.literal("different")]).readonly().describe('兼容状态（agent-config.ts `acpVersionCompatibility` 直通，比对握手 agentInfo.version 与 registry 快照的上游版本）：无版本参考或握手无 版本 → null；快照无该 agent 版本 → \'unknown\'；握手版本等于参考 → \'current\'；不等 → \'different\'（不阻断，仅如实展示）。'),
   'matrix': z.array(z.object({
   'id': z.string().readonly(),
   'advertised': z.union([z.literal(null), z.literal(false), z.literal(true)]).readonly(),
@@ -982,34 +985,34 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_health_result$schema = () => (_zaimokuza
 }).readonly().optional().describe('Present only when this Host runs a DSH version other than the one the adapter is built for.'),
   'localReviewUnavailable': z.literal(true).readonly().optional().describe('This Host cannot run an isolated review process on its execution backend.'),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_result$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_1$schema$value ??= z.number())
-let _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_2$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_2$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_2$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_result$schema$value ??= z.union([z.literal(false), z.literal(true), z.literal("historical-position")]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_ownedProviderRoutes_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_ownedProviderRoutes_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_ownedProviderRoutes_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_result$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_1$schema$value ??= z.number())
+let dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_2$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_2$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_2$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_result$schema$value ??= z.union([z.literal(false), z.literal(true), z.literal("historical-position")]))
+let dsh_agent_bridge_protocol_bridgeAcp_ownedProviderRoutes_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_ownedProviderRoutes_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_ownedProviderRoutes_result$schema$value ??= z.object({
   'providers': z.array(z.string()).readonly().describe('Live routes registered by this plugin on the Host.'),
   'switchableProviders': z.array(z.string()).readonly().optional().describe('Live providers verified to support switching named models on the same main ACP session.'),
   'generations': z.record(z.string(), z.string()).readonly().readonly().optional().describe('Opaque registration lifetimes. An existing user choice cannot authorize a replacement Agent.'),
   'reinstalledProviders': z.array(z.string()).readonly().optional().describe('Live names reused after deletion. Check the session binding before continuing a prior conversation.'),
   'historicalProviders': z.array(z.string()).readonly().describe('Routes referenced by stored bindings. Only a session-specific record proves historical ownership.'),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_projectedSubagentIds_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_projectedSubagentIds_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_projectedSubagentIds_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_projectedSubagentIds_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_projectedSubagentIds_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_projectedSubagentIds_result$schema$value ??= z.object({
   'sessionIds': z.array(z.string()).readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_result$schema$value ??= z.object({
   'dshSessionId': z.string().readonly(),
   'kind': z.union([z.literal("healthy"), z.literal("reconnect-required"), z.literal("outcome-unknown"), z.literal("reconciliation-required"), z.literal("session-lost"), z.literal("local-history-damaged"), z.literal("resumed-unverified")]).readonly(),
   'waitStage': z.union([z.literal("permission"), z.literal("agent"), z.literal("tool"), z.literal("reconnect")]).readonly().optional().describe('Live operation observed when diagnostics were read. A pending policy check can have several answerers.'),
@@ -1025,17 +1028,17 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_result$schema = () =
   'lastUserAction': z.union([z.literal(null), z.string()]).readonly(),
   'updatedAt': z.number().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_1$schema$value ??= z.union([z.undefined(), z.number()]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_1$schema$value ??= z.union([z.undefined(), z.number()]))
+let dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_result$schema$value ??= z.object({
   'sessionId': z.string().readonly(),
   'reviews': z.array(z.object({
   'seq': z.number().readonly(),
   'time': z.number().readonly(),
-  'reviewer': z.union([z.literal("devin"), z.literal("codex"), z.literal("claude"), z.literal("codebuddy"), z.literal("opencode"), z.literal("dsh")]).readonly().optional(),
+  'reviewer': z.union([z.literal("claude"), z.literal("codex"), z.literal("devin"), z.literal("codebuddy"), z.literal("opencode"), z.literal("dsh")]).readonly().optional(),
   'model': z.string().readonly().optional(),
   'operation': z.union([z.literal("read"), z.literal("edit"), z.literal("other"), z.literal("delete"), z.literal("move"), z.literal("search"), z.literal("execute"), z.literal("think"), z.literal("fetch"), z.literal("switch_mode")]).readonly().optional(),
   'reviewSeq': z.number().readonly().optional().describe('First independent review in the request. Stable across a later decision or withdrawal.'),
@@ -1057,10 +1060,10 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_result$schema = ()
 })).readonly(),
   'nextBeforeSeq': z.number().readonly().optional().describe('Exclusive anchor for the next page, only present when older requests exist.'),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_result$schema$value ??= z.union([z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_result$schema$value ??= z.union([z.object({
   'type': z.literal("opened").readonly(),
   'snapshot': z.object({
   'dshSessionId': z.string().readonly(),
@@ -1097,12 +1100,12 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_result$schema = () => (_z
   'updatedAt': z.number().readonly(),
 }).readonly(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_1$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_1$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
+let dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_result$schema$value ??= z.object({
   'dshSessionId': z.string().readonly(),
   'kind': z.union([z.literal("healthy"), z.literal("reconnect-required"), z.literal("outcome-unknown"), z.literal("reconciliation-required"), z.literal("session-lost"), z.literal("local-history-damaged"), z.literal("resumed-unverified")]).readonly(),
   'waitStage': z.union([z.literal("permission"), z.literal("agent"), z.literal("tool"), z.literal("reconnect")]).readonly().optional().describe('Live operation observed when diagnostics were read. A pending policy check can have several answerers.'),
@@ -1118,28 +1121,30 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_result$schema = () => (
   'lastUserAction': z.union([z.literal(null), z.string()]).readonly(),
   'updatedAt': z.number().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_1$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_2$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_2$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_2$schema$value ??= z.number())
-let _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_result$schema$value ??= z.void())
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_1$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_2$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_2$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_2$schema$value ??= z.number())
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_3$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_3$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_3$schema$value ??= z.object({
-  'name': z.string().describe('Display name; the selector group label is `<name> · ACP`.'),
+let dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_1$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_2$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_2$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_2$schema$value ??= z.number())
+let dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_result$schema$value ??= z.void())
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_1$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_2$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_2$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_2$schema$value ??= z.number())
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_3$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_3$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_3$schema$value ??= z.object({
+  'nativeKernel': z.union([z.literal("claude"), z.literal("codex")]).optional().describe('Runtime-only. Assigned after resolving a managed profile, never parsed from settings.'),
+  'acpKernel': z.union([z.literal("claude"), z.literal("codex")]).optional().describe('Managed ACP product for protocol features only. Never a launch override.'),
+  'name': z.string().describe('Display name without the connection protocol.'),
   'command': z.string().describe('Executable probed per catalog refresh.'),
   'args': z.array(z.string()),
   'env': z.record(z.string(), z.string()).describe('Agent environment from settings; native sessions preserve these values.'),
   'loginHint': z.string().optional().describe('Login guidance shown when a probe fails with auth_required.'),
-  'runtime': z.union([z.literal("devin"), z.literal("codex"), z.literal("claude"), z.literal("codebuddy"), z.literal("antigravity"), z.literal("kimi")]).optional().describe('Explicit specialized runtime; the original supported built-in profile IDs remain a fallback. Catalog metadata never grants runtime behavior. Unknown profiles use generic ACP.'),
+  'runtime': z.union([z.literal("claude"), z.literal("codex"), z.literal("devin"), z.literal("codebuddy"), z.literal("antigravity"), z.literal("kimi")]).optional().describe('Only an explicit runtime grants specialized launch behavior.'),
   'autoRefreshAccount': z.boolean().optional().describe('Explicit opt-in for a custom launcher that always uses one local login.'),
   'catalogId': z.string().optional().describe('Registry identity for display metadata only; never grants runtime behavior.'),
   'defaultReasoningEffort': z.string().optional().describe('Picker defaults use raw ACP effort and model IDs, subject to the model\'s advertised options.'),
@@ -1153,40 +1158,40 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_3$schema = () => (
   'nativeFileTools': z.array(z.union([z.literal("read"), z.literal("glob"), z.literal("grep"), z.literal("write"), z.literal("edit"), z.literal("apply_patch")])).optional(),
   'nativeFileWorkspaces': z.array(z.string()).optional().describe('Exact local workspace directories whose native file operations the user enabled.'),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_4$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_4$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_4$schema$value ??= z.array(z.string()))
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_result$schema$value ??= z.void())
-let _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_1$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_4$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_4$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_4$schema$value ??= z.array(z.string()))
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_result$schema$value ??= z.void())
+let dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_1$schema$value ??= z.object({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_2$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_2$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_2$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_2$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_2$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_2$schema$value ??= z.object({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_result$schema$value ??= z.void())
-let _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_1$schema$value ??= z.union([z.number(), z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_result$schema$value ??= z.void())
+let dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_1$schema$value ??= z.union([z.number(), z.object({
   'failureSeq': z.number(),
   'provider': z.string(),
   'model': z.string(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_result$schema$value ??= z.void())
-let _zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_result$schema$value ??= z.void())
+let dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_result$schema$value ??= z.object({
   'dshSessionId': z.string().readonly(),
   'kind': z.union([z.literal("healthy"), z.literal("reconnect-required"), z.literal("outcome-unknown"), z.literal("reconciliation-required"), z.literal("session-lost"), z.literal("local-history-damaged"), z.literal("resumed-unverified")]).readonly(),
   'waitStage': z.union([z.literal("permission"), z.literal("agent"), z.literal("tool"), z.literal("reconnect")]).readonly().optional().describe('Live operation observed when diagnostics were read. A pending policy check can have several answerers.'),
@@ -1202,32 +1207,32 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_result$schema = () => (_za
   'lastUserAction': z.union([z.literal(null), z.string()]).readonly(),
   'updatedAt': z.number().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_parameter_0$schema$value ??= z.boolean())
-let _zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_parameter_0$schema$value ??= z.boolean())
+let dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_result$schema$value ??= z.object({
   'bytes': z.number().readonly(),
   'state': z.union([z.literal("completed"), z.literal("idle"), z.literal("scheduled"), z.literal("busy"), z.literal("insufficient-space"), z.literal("reclaim-pending"), z.literal("damaged"), z.literal("failed")]).readonly(),
   'reclaimedBytes': z.number().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_1$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_1$schema$value ??= z.object({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_result$schema$value ??= z.void())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_0$schema$value ??= z.union([z.string(), z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_result$schema$value ??= z.void())
+let dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_0$schema$value ??= z.union([z.string(), z.object({
   'sessionId': z.string().readonly(),
   'provider': z.string().readonly(),
   'preselectionRevision': z.number().readonly().optional().describe('First-turn writes must name the revision displayed in this composer.'),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_1$schema$value ??= z.union([z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_1$schema$value ??= z.union([z.object({
   'kind': z.literal("config").readonly(),
   'id': z.string().readonly(),
   'value': z.union([z.string(), z.literal(false), z.literal(true)]).readonly(),
@@ -1235,8 +1240,9 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_1$schema
   'kind': z.literal("mode").readonly(),
   'id': z.string().readonly(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_result$schema$value ??= z.object({
+  'canScheduleWorkflow': z.literal(true).readonly().optional(),
   'nativeCommands': z.object({
   'connectionId': z.string().readonly(),
   'commands': z.array(z.object({
@@ -1336,24 +1342,25 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_result$schema = ()
 })]).readonly(),
   'note': z.union([z.literal(null), z.string()]).readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_1$schema$value ??= z.union([z.literal(null), z.literal("members"), z.literal("interactive"), z.literal("team")]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_1$schema$value ??= z.union([z.literal(null), z.literal("members"), z.literal("interactive"), z.literal("team")]))
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_result$schema$value ??= z.object({
   'interaction': z.union([z.literal(null), z.literal("members"), z.literal("interactive"), z.literal("team")]).readonly(),
   'defaultInteraction': z.union([z.literal("members"), z.literal("interactive"), z.literal("team")]).readonly(),
   'availableBeforeMembers': z.boolean().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_1$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_2$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_2$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_2$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_1$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_2$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_2$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_2$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_result$schema$value ??= z.object({
+  'canScheduleWorkflow': z.literal(true).readonly().optional(),
   'nativeCommands': z.object({
   'connectionId': z.string().readonly(),
   'commands': z.array(z.object({
@@ -1453,14 +1460,14 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_result$schema = () => 
 })]).readonly(),
   'note': z.union([z.literal(null), z.string()]).readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_1$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_2$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_2$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_2$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_1$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_2$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_2$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_2$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_result$schema$value ??= z.object({
   'currentModel': z.union([z.literal(null), z.string()]).readonly(),
   'pendingModel': z.union([z.literal(null), z.string()]).readonly(),
   'models': z.array(z.object({
@@ -1470,26 +1477,26 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_result$schema = () =>
   'writable': z.boolean().readonly(),
   'unavailableReason': z.literal("model-switch").readonly().optional().describe('Only restoring currentModel is supported after this member has started.'),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_storageUsage_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_storageUsage_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_storageUsage_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_storageUsage_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_storageUsage_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_storageUsage_result$schema$value ??= z.object({
   'bytes': z.number().readonly(),
   'state': z.union([z.literal("completed"), z.literal("idle"), z.literal("scheduled"), z.literal("busy"), z.literal("insufficient-space"), z.literal("reclaim-pending"), z.literal("damaged"), z.literal("failed")]).readonly(),
   'reclaimedBytes': z.number().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_result$schema$value ??= z.union([z.literal(null), z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_result$schema$value ??= z.union([z.literal(null), z.object({
   'interaction': z.union([z.literal(null), z.literal("members"), z.literal("interactive"), z.literal("team")]).readonly(),
   'defaultInteraction': z.union([z.literal("members"), z.literal("interactive"), z.literal("team")]).readonly(),
   'availableBeforeMembers': z.boolean().readonly(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_1$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_1$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_1$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_result$schema$value ??= z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_1$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_1$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_1$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_result$schema$value ??= z.object({
   'currentModel': z.union([z.literal(null), z.string()]).readonly(),
   'pendingModel': z.union([z.literal(null), z.string()]).readonly(),
   'models': z.array(z.object({
@@ -1499,10 +1506,10 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_result$schema = () => (
   'writable': z.boolean().readonly(),
   'unavailableReason': z.literal("model-switch").readonly().optional().describe('Only restoring currentModel is supported after this member has started.'),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_parameter_0$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_parameter_0$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_parameter_0$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_result$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_result$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_result$schema$value ??= z.array(z.object({
+let dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_teamMembers_result$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamMembers_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamMembers_result$schema$value ??= z.array(z.object({
   'profileId': z.union([z.literal(null), z.string()]).readonly(),
   'sessionId': z.string().readonly(),
   'name': z.string().readonly(),
@@ -1513,20 +1520,20 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_result$schema = () => (_zaim
   'modelUnavailableReason': z.union([z.literal(null), z.literal("model-switch")]).readonly().optional(),
   'description': z.union([z.literal(null), z.string()]).readonly(),
 })))
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_2_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_2_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_2_strict$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_3_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_3_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_3_strict$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_4_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_4_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_4_strict$schema$value ??= z.union([z.undefined(), z.number()]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_1_strict$schema$value ??= z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_2_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_2_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_2_strict$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_3_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_3_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_3_strict$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
+let dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_4_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_4_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_4_strict$schema$value ??= z.union([z.undefined(), z.number()]))
+let dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_1_strict$schema$value ??= z.strictObject({
   'ownerDshSessionId': z.string().readonly(),
   'promptAnchorMessageId': z.string().readonly(),
   'afterActivitySeq': z.number().readonly().optional(),
@@ -1534,25 +1541,25 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_1_strict$s
   'limit': z.number().readonly().optional(),
   'snapshotHead': z.number().readonly().optional(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_1_strict$schema$value ??= z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_1_strict$schema$value ??= z.strictObject({
   'ownerDshSessionId': z.string().readonly(),
   'promptAnchorMessageIds': z.array(z.string()).readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_1_strict$schema$value ??= z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_1_strict$schema$value ??= z.strictObject({
   'activityId': z.string().readonly(),
   'revisionSeq': z.number().readonly(),
   'ownerDshSessionId': z.string().readonly(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.strictObject({
   'limit': z.number().readonly().optional(),
   'filter': z.strictObject({
   'ownerDshSessionId': z.string().readonly().optional(),
@@ -1560,10 +1567,10 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_1_strict$schema
 }).readonly().optional(),
   'liveOnly': z.boolean().readonly().optional(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.strictObject({
   'afterRevision': z.number().readonly().optional(),
   'recent': z.boolean().readonly().optional(),
   'limit': z.number().readonly().optional(),
@@ -1574,30 +1581,30 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_1_strict$schema =
   'snapshotHead': z.number().readonly().optional(),
   'captureSnapshot': z.boolean().readonly().optional(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.strictObject({
   'limit': z.number().readonly().optional(),
   'filter': z.strictObject({
   'ownerDshSessionId': z.string().readonly().optional(),
   'promptAnchorMessageId': z.string().readonly().optional(),
 }).readonly().optional(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_parameter_0_strict$schema$value ??= z.union([z.string(), z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_parameter_0_strict$schema$value ??= z.union([z.string(), z.strictObject({
   'sessionId': z.string().readonly(),
   'provider': z.string().readonly(),
   'preselectionRevision': z.number().readonly().optional().describe('First-turn writes must name the revision displayed in this composer.'),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.strictObject({
   'afterSeq': z.number().readonly().optional(),
   'limit': z.number().readonly().optional(),
   'view': z.union([z.literal("issues"), z.literal("operations"), z.literal("technical")]).readonly().optional(),
@@ -1607,26 +1614,26 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_1_strict$schema 
   'captureSnapshot': z.boolean().readonly().optional(),
   'snapshotHead': z.number().readonly().optional(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_backendOf_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_backendOf_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_backendOf_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_parameter_0_strict$schema$value ??= z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_backendOf_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_backendOf_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_backendOf_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_boundSessions_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_boundSessions_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_boundSessions_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_parameter_0_strict$schema$value ??= z.strictObject({
   'sessionId': z.string().readonly(),
   'provider': z.string().readonly(),
   'preselectionRevision': z.number().readonly().optional().describe('First-turn writes must name the revision displayed in this composer.'),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_1_strict$schema$value ??= z.number())
-let _zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_1_strict$schema$value ??= z.union([z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_1_strict$schema$value ??= z.number())
+let dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_1_strict$schema$value ??= z.union([z.strictObject({
   'kind': z.literal("begin").readonly(),
   'automatic': z.literal(true).readonly().optional().describe('Accepted by the decoder only so the Host can reject older clients before generating a summary.'),
   'id': z.string().readonly(),
@@ -1651,52 +1658,54 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_1_strict$schema = () =
   'allowHistory': z.boolean().readonly(),
   'instruction': z.string().readonly(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_health_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_health_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_health_parameter_0_strict$schema$value ??= z.union([z.undefined(), z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_health_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_health_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_health_parameter_0_strict$schema$value ??= z.union([z.undefined(), z.strictObject({
   'recheck': z.boolean().readonly().optional(),
   'agentId': z.string().readonly().optional(),
   'afterSave': z.literal(true).readonly().optional().describe('Saving a launch config may already have triggered catalog discovery for the new configuration.'),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_1_strict$schema$value ??= z.number())
-let _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_2_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_2_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_2_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.number()]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_1_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_2_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_2_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_2_strict$schema$value ??= z.number())
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_1_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_2_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_2_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_2_strict$schema$value ??= z.number())
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_3_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_3_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_3_strict$schema$value ??= z.strictObject({
-  'name': z.string().describe('Display name; the selector group label is `<name> · ACP`.'),
+let dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_1_strict$schema$value ??= z.number())
+let dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_2_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_2_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_2_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.number()]))
+let dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_1_strict$schema$value ??= z.union([z.undefined(), z.literal(false), z.literal(true)]))
+let dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_1_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_2_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_2_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_2_strict$schema$value ??= z.number())
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_1_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_2_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_2_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_2_strict$schema$value ??= z.number())
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_3_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_3_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_3_strict$schema$value ??= z.strictObject({
+  'nativeKernel': z.union([z.literal("claude"), z.literal("codex")]).optional().describe('Runtime-only. Assigned after resolving a managed profile, never parsed from settings.'),
+  'acpKernel': z.union([z.literal("claude"), z.literal("codex")]).optional().describe('Managed ACP product for protocol features only. Never a launch override.'),
+  'name': z.string().describe('Display name without the connection protocol.'),
   'command': z.string().describe('Executable probed per catalog refresh.'),
   'args': z.array(z.string()),
   'env': z.record(z.string(), z.string()).describe('Agent environment from settings; native sessions preserve these values.'),
   'loginHint': z.string().optional().describe('Login guidance shown when a probe fails with auth_required.'),
-  'runtime': z.union([z.literal("devin"), z.literal("codex"), z.literal("claude"), z.literal("codebuddy"), z.literal("antigravity"), z.literal("kimi")]).optional().describe('Explicit specialized runtime; the original supported built-in profile IDs remain a fallback. Catalog metadata never grants runtime behavior. Unknown profiles use generic ACP.'),
+  'runtime': z.union([z.literal("claude"), z.literal("codex"), z.literal("devin"), z.literal("codebuddy"), z.literal("antigravity"), z.literal("kimi")]).optional().describe('Only an explicit runtime grants specialized launch behavior.'),
   'autoRefreshAccount': z.boolean().optional().describe('Explicit opt-in for a custom launcher that always uses one local login.'),
   'catalogId': z.string().optional().describe('Registry identity for display metadata only; never grants runtime behavior.'),
   'defaultReasoningEffort': z.string().optional().describe('Picker defaults use raw ACP effort and model IDs, subject to the model\'s advertised options.'),
@@ -1710,50 +1719,50 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_3_strict$schema = 
   'nativeFileTools': z.array(z.union([z.literal("read"), z.literal("glob"), z.literal("grep"), z.literal("write"), z.literal("edit"), z.literal("apply_patch")])).optional(),
   'nativeFileWorkspaces': z.array(z.string()).optional().describe('Exact local workspace directories whose native file operations the user enabled.'),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_4_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_4_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_4_strict$schema$value ??= z.array(z.string()))
-let _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_1_strict$schema$value ??= z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_4_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_4_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_4_strict$schema$value ??= z.array(z.string()))
+let dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_1_strict$schema$value ??= z.strictObject({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_2_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_2_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_2_strict$schema$value ??= z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_2_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_2_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_2_strict$schema$value ??= z.strictObject({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_1_strict$schema$value ??= z.union([z.number(), z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_1_strict$schema$value ??= z.union([z.number(), z.strictObject({
   'failureSeq': z.number(),
   'provider': z.string(),
   'model': z.string(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_parameter_0_strict$schema$value ??= z.boolean())
-let _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_1_strict$schema$value ??= z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_parameter_0_strict$schema$value ??= z.boolean())
+let dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_1_strict$schema$value ??= z.strictObject({
   'provider': z.string().readonly(),
   'model': z.string().readonly(),
   'reasoningEffort': z.string().readonly().optional(),
 }))
-let _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_0_strict$schema$value ??= z.union([z.string(), z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_0_strict$schema$value ??= z.union([z.string(), z.strictObject({
   'sessionId': z.string().readonly(),
   'provider': z.string().readonly(),
   'preselectionRevision': z.number().readonly().optional().describe('First-turn writes must name the revision displayed in this composer.'),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_1_strict$schema$value ??= z.union([z.strictObject({
+let dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_1_strict$schema$value ??= z.union([z.strictObject({
   'kind': z.literal("config").readonly(),
   'id': z.string().readonly(),
   'value': z.union([z.string(), z.literal(false), z.literal(true)]).readonly(),
@@ -1761,36 +1770,36 @@ const _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_1_strict
   'kind': z.literal("mode").readonly(),
   'id': z.string().readonly(),
 })]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_1_strict$schema$value ??= z.union([z.literal(null), z.literal("members"), z.literal("interactive"), z.literal("team")]))
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_1_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_2_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_2_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_2_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_1_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_2_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_2_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_2_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_0_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_1_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_1_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_1_strict$schema$value ??= z.string())
-let _zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_parameter_0_strict$schema$value
-const _zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_parameter_0_strict$schema = () => (_zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_1_strict$schema$value ??= z.union([z.literal(null), z.literal("members"), z.literal("interactive"), z.literal("team")]))
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_1_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_2_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_2_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_2_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_1_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_2_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_2_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_2_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_0_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_1_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_1_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_1_strict$schema$value ??= z.string())
+let dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0_strict$schema$value
+const dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0_strict$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0_strict$schema$value ??= z.string())
 
 const $remote = createTypertRemoteInfo({
-  package: '@zaimokuza/dsh-acp-adapter',
+  package: 'dsh-agent-bridge.protocol',
   methods: {
-    'dshAcp/accountUsage': {
-      service: 'dshAcp',
+    'bridgeAcp/accountUsage': {
+      service: 'bridgeAcp',
       description: 'Global account metadata is visible only to a caller who can manage Host settings.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -1799,14 +1808,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/accountUsage:agentId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/accountUsage:agentId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/accountUsage:agentId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/accountUsage:agentId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -1816,14 +1825,14 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/accountUsage:refresh',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/accountUsage:refresh',
+            create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_1$schema,
             jsonSchema: {"type":"boolean","enum":[false,true]},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/accountUsage:refresh',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/accountUsage:refresh',
+            create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_1_strict$schema,
             jsonSchema: {"type":"boolean","enum":[false,true]},
           },
         },
@@ -1833,14 +1842,14 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/accountUsage:peek',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_2$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/accountUsage:peek',
+            create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_2$schema,
             jsonSchema: {"type":"boolean","enum":[false,true]},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/accountUsage:peek',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_2_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/accountUsage:peek',
+            create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_2_strict$schema,
             jsonSchema: {"type":"boolean","enum":[false,true]},
           },
         },
@@ -1850,14 +1859,14 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/accountUsage:automatic',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_3$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/accountUsage:automatic',
+            create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_3$schema,
             jsonSchema: {"type":"boolean","enum":[false,true]},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/accountUsage:automatic',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_3_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/accountUsage:automatic',
+            create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_3_strict$schema,
             jsonSchema: {"type":"boolean","enum":[false,true]},
           },
         },
@@ -1867,28 +1876,28 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/accountUsage:expected',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_4$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/accountUsage:expected',
+            create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_4$schema,
             jsonSchema: {"type":"number"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/accountUsage:expected',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_parameter_4_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/accountUsage:expected',
+            create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_parameter_4_strict$schema,
             jsonSchema: {"type":"number"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAccountUsageView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_accountUsage_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAccountUsageView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_accountUsage_result$schema,
         jsonSchemaError: 'typert tool schema: unsupported never value',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":219,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":220,"column":9},
     },
-    'dshAcp/activityCurrentPage': {
-      service: 'dshAcp',
+    'bridgeAcp/activityCurrentPage': {
+      service: 'bridgeAcp',
       description: 'Fetch only the current rows belonging to a conversation window already loaded by DSH.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -1897,14 +1906,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityCurrentPage:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityCurrentPage:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityCurrentPage:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityCurrentPage:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -1913,14 +1922,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpActivityWindowRequest',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpActivityWindowRequest',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_1$schema,
             jsonSchema: {"type":"object","properties":{"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"afterActivitySeq":{"type":"number"},"afterActivityId":{"type":"string","description":"Last returned activity ID disambiguates equal first-seen sequences in legacy data."},"limit":{"type":"number"},"snapshotHead":{"type":"number"}},"required":["ownerDshSessionId","promptAnchorMessageId"],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpActivityWindowRequest',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpActivityWindowRequest',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_parameter_1_strict$schema,
             jsonSchema: {"type":"object","properties":{"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"afterActivitySeq":{"type":"number"},"afterActivityId":{"type":"string","description":"Last returned activity ID disambiguates equal first-seen sequences in legacy data."},"limit":{"type":"number"},"snapshotHead":{"type":"number"}},"required":["ownerDshSessionId","promptAnchorMessageId"],"additionalProperties":false},
           },
         },
@@ -1928,14 +1937,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpActivityWindowPageView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentPage_result$schema,
-        jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"activities":{"type":"array","items":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"head":{"type":"number"},"nextActivitySeq":{"oneOf":[{"type":"null","const":null},{"type":"number"}]}},"required":["sessionId","activities","head","nextActivitySeq"],"additionalProperties":true},
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpActivityWindowPageView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_activityCurrentPage_result$schema,
+        jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"activities":{"type":"array","items":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished","rejected","unknown"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"head":{"type":"number"},"nextActivitySeq":{"oneOf":[{"type":"null","const":null},{"type":"number"}]}},"required":["sessionId","activities","head","nextActivitySeq"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":395,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":396,"column":9},
     },
-    'dshAcp/activityCurrentWindows': {
-      service: 'dshAcp',
+    'bridgeAcp/activityCurrentWindows': {
+      service: 'bridgeAcp',
       description: 'Share one opening watermark and one gateway request across visible turns of the same owner.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -1944,14 +1953,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityCurrentWindows:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityCurrentWindows:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityCurrentWindows:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityCurrentWindows:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -1960,14 +1969,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpActivityWindowsRequest',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpActivityWindowsRequest',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_1$schema,
             jsonSchema: {"type":"object","properties":{"ownerDshSessionId":{"type":"string"},"promptAnchorMessageIds":{"type":"array","items":{"type":"string"}}},"required":["ownerDshSessionId","promptAnchorMessageIds"],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpActivityWindowsRequest',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpActivityWindowsRequest',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_parameter_1_strict$schema,
             jsonSchema: {"type":"object","properties":{"ownerDshSessionId":{"type":"string"},"promptAnchorMessageIds":{"type":"array","items":{"type":"string"}}},"required":["ownerDshSessionId","promptAnchorMessageIds"],"additionalProperties":false},
           },
         },
@@ -1975,14 +1984,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpActivityWindowsView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_activityCurrentWindows_result$schema,
-        jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"head":{"type":"number"},"windows":{"type":"array","items":{"type":"object","properties":{"promptAnchorMessageId":{"type":"string"},"activities":{"type":"array","items":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"nextActivitySeq":{"oneOf":[{"type":"null","const":null},{"type":"number"}]}},"required":["promptAnchorMessageId","activities","nextActivitySeq"],"additionalProperties":true}}},"required":["sessionId","head","windows"],"additionalProperties":true},
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpActivityWindowsView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_activityCurrentWindows_result$schema,
+        jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"head":{"type":"number"},"windows":{"type":"array","items":{"type":"object","properties":{"promptAnchorMessageId":{"type":"string"},"activities":{"type":"array","items":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished","rejected","unknown"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"nextActivitySeq":{"oneOf":[{"type":"null","const":null},{"type":"number"}]}},"required":["promptAnchorMessageId","activities","nextActivitySeq"],"additionalProperties":true}}},"required":["sessionId","head","windows"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":405,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":406,"column":9},
     },
-    'dshAcp/activityDetail': {
-      service: 'dshAcp',
+    'bridgeAcp/activityDetail': {
+      service: 'bridgeAcp',
       description: 'Exact immutable revision; use the same ownership gate as journal reads.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -1991,14 +2000,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityDetail:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityDetail:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityDetail:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityDetail:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2007,14 +2016,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityDetail:request',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityDetail:request',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_1$schema,
             jsonSchema: {"type":"object","properties":{"activityId":{"type":"string"},"revisionSeq":{"type":"number"},"ownerDshSessionId":{"type":"string"}},"required":["activityId","revisionSeq","ownerDshSessionId"],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityDetail:request',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityDetail:request',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityDetail_parameter_1_strict$schema,
             jsonSchema: {"type":"object","properties":{"activityId":{"type":"string"},"revisionSeq":{"type":"number"},"ownerDshSessionId":{"type":"string"}},"required":["activityId","revisionSeq","ownerDshSessionId"],"additionalProperties":false},
           },
         },
@@ -2022,14 +2031,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpActivityView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_activityDetail_result$schema,
-        jsonSchema: {"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true},
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpActivityView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_activityDetail_result$schema,
+        jsonSchema: {"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished","rejected","unknown"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":415,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":416,"column":9},
     },
-    'dshAcp/activityFollow': {
-      service: 'dshAcp',
+    'bridgeAcp/activityFollow': {
+      service: 'bridgeAcp',
       description: 'Snapshot-first live journal. The subscription is attached before the opening read, so a revision committed during the opening window is either present in the opening snapshot or remains queued for delivery. The opening cursor is the unfiltered session head; clients filter activities locally while retaining a contiguous reconnect cursor.',
       mode: 'stream',
       invocation: { kind: 'direct' },
@@ -2039,14 +2048,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityFollow:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityFollow:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityFollow:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityFollow:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2056,14 +2065,14 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityFollow:request',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityFollow:request',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_1$schema,
             jsonSchema: {"type":"object","properties":{"limit":{"type":"number"},"filter":{"type":"object","properties":{"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"}},"required":[],"additionalProperties":true},"liveOnly":{"type":"boolean"}},"required":[],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityFollow:request',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityFollow:request',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityFollow_parameter_1_strict$schema,
             jsonSchema: {"type":"object","properties":{"limit":{"type":"number"},"filter":{"type":"object","properties":{"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"}},"required":[],"additionalProperties":false},"liveOnly":{"type":"boolean"}},"required":[],"additionalProperties":false},
           },
         },
@@ -2071,14 +2080,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpActivityJournalFrame',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_activityFollow_result$schema,
-        jsonSchema: {"oneOf":[{"type":"object","properties":{"type":{"type":"string","const":"opened"},"cursor":{"type":"number"},"activities":{"type":"array","items":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"head":{"type":"number"}},"required":["type","cursor","activities","head"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"entry"},"activity":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"required":["type","activity"],"additionalProperties":true}]},
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpActivityJournalFrame',
+        create: dsh_agent_bridge_protocol_bridgeAcp_activityFollow_result$schema,
+        jsonSchema: {"oneOf":[{"type":"object","properties":{"type":{"type":"string","const":"opened"},"cursor":{"type":"number"},"activities":{"type":"array","items":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished","rejected","unknown"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"head":{"type":"number"}},"required":["type","cursor","activities","head"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"entry"},"activity":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished","rejected","unknown"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"required":["type","activity"],"additionalProperties":true}]},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":449,"column":10},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":450,"column":10},
     },
-    'dshAcp/activityPage': {
-      service: 'dshAcp',
+    'bridgeAcp/activityPage': {
+      service: 'bridgeAcp',
       description: 'Revision-cursor page used for reconnect/gap repair. The page contains every committed revision, while the snapshot contains only current rows.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2087,14 +2096,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityPage:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityPage:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityPage:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityPage:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2104,14 +2113,14 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityPage:request',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityPage:request',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_1$schema,
             jsonSchema: {"type":"object","properties":{"afterRevision":{"type":"number"},"recent":{"type":"boolean"},"limit":{"type":"number"},"filter":{"type":"object","properties":{"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"}},"required":[],"additionalProperties":true},"snapshotHead":{"type":"number"},"captureSnapshot":{"type":"boolean"}},"required":[],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activityPage:request',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activityPage:request',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activityPage_parameter_1_strict$schema,
             jsonSchema: {"type":"object","properties":{"afterRevision":{"type":"number"},"recent":{"type":"boolean"},"limit":{"type":"number"},"filter":{"type":"object","properties":{"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"}},"required":[],"additionalProperties":false},"snapshotHead":{"type":"number"},"captureSnapshot":{"type":"boolean"}},"required":[],"additionalProperties":false},
           },
         },
@@ -2119,14 +2128,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpActivityPageView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_activityPage_result$schema,
-        jsonSchema: {"type":"object","properties":{"unreadableRecords":{"type":"number","description":"Physically scanned but unreadable revisions in a support snapshot."},"omittedEarlier":{"type":"boolean","description":"Present on the opening page of an explicitly requested recent export."},"sessionId":{"type":"string"},"activities":{"type":"array","items":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"head":{"type":"number"},"nextCursor":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"hasMore":{"type":"boolean"}},"required":["sessionId","activities","head","nextCursor","hasMore"],"additionalProperties":true},
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpActivityPageView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_activityPage_result$schema,
+        jsonSchema: {"type":"object","properties":{"unreadableRecords":{"type":"number","description":"Physically scanned but unreadable revisions in a support snapshot."},"omittedEarlier":{"type":"boolean","description":"Present on the opening page of an explicitly requested recent export."},"sessionId":{"type":"string"},"activities":{"type":"array","items":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished","rejected","unknown"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"head":{"type":"number"},"nextCursor":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"hasMore":{"type":"boolean"}},"required":["sessionId","activities","head","nextCursor","hasMore"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":426,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":427,"column":9},
     },
-    'dshAcp/activitySnapshot': {
-      service: 'dshAcp',
+    'bridgeAcp/activitySnapshot': {
+      service: 'bridgeAcp',
       description: 'Opening snapshot for the activity panel. Authorization is deliberately separate from the sidecar query: a caller cannot turn an arbitrary string into access to another DSH session\'s Agent trace.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2135,14 +2144,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activitySnapshot:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activitySnapshot:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activitySnapshot:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activitySnapshot:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2152,28 +2161,28 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activitySnapshot:request',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activitySnapshot:request',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_1$schema,
             jsonSchema: {"type":"object","properties":{"limit":{"type":"number"},"filter":{"type":"object","properties":{"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"}},"required":[],"additionalProperties":true}},"required":[],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/activitySnapshot:request',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/activitySnapshot:request',
+            create: dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_parameter_1_strict$schema,
             jsonSchema: {"type":"object","properties":{"limit":{"type":"number"},"filter":{"type":"object","properties":{"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"}},"required":[],"additionalProperties":false}},"required":[],"additionalProperties":false},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpActivitySnapshotView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_activitySnapshot_result$schema,
-        jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"activities":{"type":"array","items":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"head":{"type":"number"}},"required":["sessionId","activities","head"],"additionalProperties":true},
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpActivitySnapshotView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_activitySnapshot_result$schema,
+        jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"activities":{"type":"array","items":{"type":"object","properties":{"detailDeferred":{"type":"boolean","description":"Large detail is fetched on expansion, at this exact revision."},"detailPaths":{"type":"array","items":{"type":"string"},"description":"Small file metadata for a stable collapsed tool summary. No file contents."},"detailOperation":{"type":"string","enum":["write","edit"]},"display":{"type":"object","properties":{"codexReviewLimit":{"type":"object","properties":{"group":{"type":"number"},"retryAt":{"type":"string"}},"required":["group"],"additionalProperties":true,"description":"Prompt-local ordinal. Never a provider thread id or an approval decision."},"hostFileTool":{"type":"string","enum":["write","edit"]},"diffs":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"oldText":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":true}},"plan":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"status":{"type":"string","enum":["completed","pending","in_progress"]},"priority":{"type":"string","enum":["low","medium","high"]}},"required":["content","status"],"additionalProperties":true}},"planPath":{"type":"string"},"planMarkdown":{"type":"string"},"unavailable":{"type":"string","enum":["too-large","invalid"]}},"required":[],"additionalProperties":true,"description":"Complete, normalized display fields. Independent from bounded raw diagnostics."},"contentIndex":{"type":"number"},"dshSessionId":{"type":"string"},"ownerDshSessionId":{"type":"string"},"promptAnchorMessageId":{"type":"string"},"activityId":{"type":"string"},"activitySeq":{"type":"number"},"revisionSeq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string","enum":["tool","plan","terminal","diff","resource","delegated","review-decline","review-decision","other"]},"status":{"type":"string","enum":["completed","cancelled","failed","running","unfinished","rejected","unknown"]},"presentation":{"type":"string"},"rawDetail":{"type":"string"},"rawDetailRef":{"type":"string"}},"required":["dshSessionId","ownerDshSessionId","promptAnchorMessageId","activityId","activitySeq","revisionSeq","time","kind","status","presentation"],"additionalProperties":true}},"head":{"type":"number"}},"required":["sessionId","activities","head"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":386,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":387,"column":9},
     },
-    'dshAcp/agentSessionFollow': {
-      service: 'dshAcp',
+    'bridgeAcp/agentSessionFollow': {
+      service: 'bridgeAcp',
       description: 'Subscribe before reading: creation or a config notification cannot fall into the opening gap.',
       mode: 'stream',
       invocation: { kind: 'direct' },
@@ -2183,14 +2192,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/agentSessionFollow:target',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/agentSessionFollow:target',
+            create: dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_parameter_0$schema,
             jsonSchema: {"oneOf":[{"type":"string"},{"type":"object","properties":{"sessionId":{"type":"string"},"provider":{"type":"string"},"preselectionRevision":{"type":"number","description":"First-turn writes must name the revision displayed in this composer."}},"required":["sessionId","provider"],"additionalProperties":true}]},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/agentSessionFollow:target',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/agentSessionFollow:target',
+            create: dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_parameter_0_strict$schema,
             jsonSchema: {"oneOf":[{"type":"string"},{"type":"object","properties":{"sessionId":{"type":"string"},"provider":{"type":"string"},"preselectionRevision":{"type":"number","description":"First-turn writes must name the revision displayed in this composer."}},"required":["sessionId","provider"],"additionalProperties":false}]},
           },
         },
@@ -2198,14 +2207,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAgentSessionFrame',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionFollow_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAgentSessionFrame',
+        create: dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_result$schema,
         jsonSchemaError: 'typert tool schema: selected union branches overlap or have no required discriminator',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":546,"column":10},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":547,"column":10},
     },
-    'dshAcp/agentSessionSnapshot': {
-      service: 'dshAcp',
+    'bridgeAcp/agentSessionSnapshot': {
+      service: 'bridgeAcp',
       description: 'Additive Agent-owned controls/context surface. It intentionally does not reuse the legacy live Agent/options service, model picker, or DSH usage.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2214,28 +2223,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/agentSessionSnapshot:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/agentSessionSnapshot:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/agentSessionSnapshot:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/agentSessionSnapshot:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAgentSessionSnapshotView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_agentSessionSnapshot_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAgentSessionSnapshotView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_result$schema,
         jsonSchemaError: 'typert tool schema: selected union branches overlap or have no required discriminator',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":532,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":533,"column":9},
     },
-    'dshAcp/approvalChildren': {
-      service: 'dshAcp',
+    'bridgeAcp/approvalChildren': {
+      service: 'bridgeAcp',
       description: 'Authoritative eligible descendants; no approval is recreated or answered here.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2244,28 +2253,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/approvalChildren:parent',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/approvalChildren:parent',
+            create: dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/approvalChildren:parent',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/approvalChildren:parent',
+            create: dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/approvalChildren:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_approvalChildren_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/approvalChildren:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_approvalChildren_result$schema,
         jsonSchema: {"type":"array","items":{"type":"object","properties":{"sessionId":{"type":"string"},"parentSessionId":{"type":"string"},"name":{"type":"string"},"mode":{"type":"string","enum":["continuable","one-shot"]},"pendingApproval":{"type":"object","properties":{"requestId":{"type":"string"},"toolCallId":{"type":"string"}},"required":["requestId","toolCallId"],"additionalProperties":true,"description":"Optional display identity for the one live binary ACP approval. Never authorizes an answer."},"path":{"type":"array","items":{"type":"object","properties":{"sessionId":{"type":"string"},"name":{"type":"string"}},"required":["sessionId","name"],"additionalProperties":true},"description":"Direct-child to descendant path; never includes unrelated or inherited history."}},"required":["sessionId","parentSessionId","name","mode","path"],"additionalProperties":true}},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":475,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":476,"column":9},
     },
-    'dshAcp/auditTimeline': {
-      service: 'dshAcp',
+    'bridgeAcp/auditTimeline': {
+      service: 'bridgeAcp',
       description: 'Read a bounded sidecar page. Raw payloads never cross the Remote boundary.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2274,14 +2283,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/auditTimeline:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/auditTimeline:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/auditTimeline:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/auditTimeline:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2291,28 +2300,28 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAuditTimelineRequest',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAuditTimelineRequest',
+            create: dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_1$schema,
             jsonSchema: {"type":"object","properties":{"afterSeq":{"type":"number"},"limit":{"type":"number"},"view":{"type":"string","enum":["issues","operations","technical"]},"newestFirst":{"type":"boolean","description":"Filtered views may scan from the newest durable record. Export and live readers default to ascending."},"beforeSeq":{"type":"number","description":"Exclusive upper cursor for newest-first reads."},"recent":{"type":"boolean","description":"Start a bounded export at the latest records instead of the first stored record."},"captureSnapshot":{"type":"boolean"},"snapshotHead":{"type":"number"}},"required":[],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAuditTimelineRequest',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAuditTimelineRequest',
+            create: dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_parameter_1_strict$schema,
             jsonSchema: {"type":"object","properties":{"afterSeq":{"type":"number"},"limit":{"type":"number"},"view":{"type":"string","enum":["issues","operations","technical"]},"newestFirst":{"type":"boolean","description":"Filtered views may scan from the newest durable record. Export and live readers default to ascending."},"beforeSeq":{"type":"number","description":"Exclusive upper cursor for newest-first reads."},"recent":{"type":"boolean","description":"Start a bounded export at the latest records instead of the first stored record."},"captureSnapshot":{"type":"boolean"},"snapshotHead":{"type":"number"}},"required":[],"additionalProperties":false},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAuditTimelinePage',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_auditTimeline_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAuditTimelinePage',
+        create: dsh_agent_bridge_protocol_bridgeAcp_auditTimeline_result$schema,
         jsonSchema: {"type":"object","properties":{"omittedEarlier":{"type":"boolean","description":"Present on the opening page of an explicitly requested recent export."},"sessionId":{"type":"string"},"entries":{"type":"array","items":{"type":"object","properties":{"seq":{"type":"number"},"time":{"type":"number"},"kind":{"type":"string"},"severity":{"type":"string","enum":["info","warning","error"]},"category":{"type":"string","enum":["recovery","permission","agent","files"]},"summaryCode":{"type":"string","enum":["binding.established","permission.asked","permission.ai-review-started","permission.ai-review-result","permission.pre-tool-denied","permission.codebuddy-review","permission.bridge","permission.decided","permission.ai-decided","permission.decision-withdrawn","permission.opencode-ai-decided","permission.review-decided","permission.card-decided","reconciliation.required","replay.matched","replay.different","replay.overflow","replay.not-compared","restore.reused","restore.resumed","restore.loaded","restore.history","replay.unavailable","degradation.recorded","filesystem.operation","filesystem.read","filesystem.write","terminal.operation","session-fork.completed","agent.event"]},"subject":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"status":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"detail":{"oneOf":[{"type":"null","const":null},{"type":"string"}]}},"required":["seq","time","kind","severity","category","summaryCode","subject","status","detail"],"additionalProperties":true}},"snapshotHead":{"oneOf":[{"type":"null","const":null},{"type":"number"}],"description":"Fixed durable high-water mark used by every page in one export."},"scannedThrough":{"type":"number","description":"Last physical sidecar sequence inspected. May advance over malformed rows."},"scannedRecords":{"oneOf":[{"type":"null","const":null},{"type":"number"}],"description":"Physical rows examined by a snapshot scan; unavailable on ordinary live pages."},"unreadableRecords":{"type":"number","description":"Malformed stored rows skipped while advancing this page."},"nextCursor":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"hasMore":{"type":"boolean"}},"required":["sessionId","entries","snapshotHead","scannedThrough","scannedRecords","unreadableRecords","nextCursor","hasMore"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":378,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":379,"column":9},
     },
-    'dshAcp/backendOf': {
-      service: 'dshAcp',
+    'bridgeAcp/backendOf': {
+      service: 'bridgeAcp',
       description: 'Read the current backend from its durable binding, then request header. A known live session without either fact is blank; an absent or unreadable session without live existence evidence is rejected rather than guessed.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2321,28 +2330,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/backendOf:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_backendOf_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/backendOf:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_backendOf_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/backendOf:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_backendOf_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/backendOf:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_backendOf_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpBackendState',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_backendOf_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpBackendState',
+        create: dsh_agent_bridge_protocol_bridgeAcp_backendOf_result$schema,
         jsonSchema: {"oneOf":[{"type":"object","properties":{"state":{"type":"string","const":"blank"}},"required":["state"],"additionalProperties":true},{"type":"object","properties":{"state":{"type":"string","const":"draft"},"provider":{"type":"string"},"model":{"type":"string"}},"required":["state","provider"],"additionalProperties":true},{"type":"object","properties":{"state":{"type":"string","const":"established"},"provider":{"type":"string"},"acpBinding":{"type":"boolean","const":true},"replacedAgent":{"type":"boolean","const":true}},"required":["state","provider"],"additionalProperties":true}]},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":816,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":817,"column":9},
     },
-    'dshAcp/boundSessions': {
-      service: 'dshAcp',
+    'bridgeAcp/boundSessions': {
+      service: 'bridgeAcp',
       description: 'boundSessions（删除确认提示）：该 profile（按 agent id）当前被多少个 既有 DSH 会话的 sidecar binding 引用——删除 profile 后这些会话显示 backend-unavailable，面板在确认文案中如实预告。纯读零副作用；agent id 非法或未接线一律 throw（不冒充 0）。',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2351,28 +2360,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/boundSessions:agentId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/boundSessions:agentId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_boundSessions_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/boundSessions:agentId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/boundSessions:agentId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_boundSessions_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpBoundSessionsView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_boundSessions_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpBoundSessionsView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_boundSessions_result$schema,
         jsonSchema: {"type":"object","properties":{"agentId":{"type":"string"},"count":{"type":"number"}},"required":["agentId","count"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":877,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":878,"column":9},
     },
-    'dshAcp/clearAgentPreselection': {
-      service: 'dshAcp',
+    'bridgeAcp/clearAgentPreselection': {
+      service: 'bridgeAcp',
       invocation: { kind: 'direct' },
       parameters: [
         {
@@ -2380,14 +2389,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpSessionControlsTarget',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpSessionControlsTarget',
+            create: dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_parameter_0$schema,
             jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"provider":{"type":"string"},"preselectionRevision":{"type":"number","description":"First-turn writes must name the revision displayed in this composer."}},"required":["sessionId","provider"],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpSessionControlsTarget',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpSessionControlsTarget',
+            create: dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_parameter_0_strict$schema,
             jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"provider":{"type":"string"},"preselectionRevision":{"type":"number","description":"First-turn writes must name the revision displayed in this composer."}},"required":["sessionId","provider"],"additionalProperties":false},
           },
         },
@@ -2395,14 +2404,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/clearAgentPreselection:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_clearAgentPreselection_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/clearAgentPreselection:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_clearAgentPreselection_result$schema,
         jsonSchemaError: 'typert tool schema: unsupported void value',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":653,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":654,"column":9},
     },
-    'dshAcp/confirmUnsentModel': {
-      service: 'dshAcp',
+    'bridgeAcp/confirmUnsentModel': {
+      service: 'bridgeAcp',
       description: 'Recheck the original Agent and its named model without enqueueing the input.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2411,14 +2420,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/confirmUnsentModel:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/confirmUnsentModel:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/confirmUnsentModel:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/confirmUnsentModel:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2427,14 +2436,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/confirmUnsentModel:failureSeq',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/confirmUnsentModel:failureSeq',
+            create: dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_1$schema,
             jsonSchema: {"type":"number"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/confirmUnsentModel:failureSeq',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/confirmUnsentModel:failureSeq',
+            create: dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_parameter_1_strict$schema,
             jsonSchema: {"type":"number"},
           },
         },
@@ -2442,14 +2451,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/confirmUnsentModel:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_confirmUnsentModel_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/confirmUnsentModel:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_confirmUnsentModel_result$schema,
         jsonSchemaError: 'typert tool schema: unsupported void value',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":263,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":264,"column":9},
     },
-    'dshAcp/createdAgentSessions': {
-      service: 'dshAcp',
+    'bridgeAcp/createdAgentSessions': {
+      service: 'bridgeAcp',
       description: 'Only show independent destinations the caller can read from this source.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2458,28 +2467,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/createdAgentSessions:source',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/createdAgentSessions:source',
+            create: dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/createdAgentSessions:source',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/createdAgentSessions:source',
+            create: dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/createdAgentSessions:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_createdAgentSessions_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/createdAgentSessions:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_createdAgentSessions_result$schema,
         jsonSchema: {"type":"array","items":{"type":"object","properties":{"sessionId":{"type":"string"},"agent":{"type":"string"},"model":{"type":"string"},"profileMatches":{"type":"boolean","description":"Display metadata only. Omitted when the original profile cannot be confirmed."}},"required":["sessionId","agent","model"],"additionalProperties":true}},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":864,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":865,"column":9},
     },
-    'dshAcp/handoff': {
-      service: 'dshAcp',
+    'bridgeAcp/handoff': {
+      service: 'bridgeAcp',
       description: 'Create or reconcile an owner-initiated transfer without exposing unrestricted history.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2488,14 +2497,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/handoff:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/handoff:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/handoff:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/handoff:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2504,28 +2513,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHandoffCommand',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHandoffCommand',
+            create: dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_1$schema,
             jsonSchema: {"oneOf":[{"type":"object","properties":{"kind":{"type":"string","const":"begin"},"automatic":{"type":"boolean","const":true,"description":"Accepted by the decoder only so the Host can reject older clients before generating a summary."},"id":{"type":"string"},"target":{"type":"object","properties":{"provider":{"type":"string"},"model":{"type":"string"},"reasoningEffort":{"type":"string"}},"required":["provider","model"],"additionalProperties":true},"locale":{"type":"string","enum":["zh","en"]}},"required":["kind","id","target","locale"],"additionalProperties":true},{"type":"object","properties":{"kind":{"type":"string","const":"status"},"id":{"type":"string"}},"required":["kind"],"additionalProperties":true},{"type":"object","properties":{"kind":{"type":"string","const":"cancel"},"id":{"type":"string"},"revision":{"type":"number"}},"required":["kind","id"],"additionalProperties":true},{"type":"object","properties":{"kind":{"type":"string","enum":["save","send"]},"id":{"type":"string"},"revision":{"type":"number"},"document":{"type":"string"},"allowHistory":{"type":"boolean"},"instruction":{"type":"string"}},"required":["kind","id","revision","document","allowHistory","instruction"],"additionalProperties":true}]},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHandoffCommand',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_handoff_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHandoffCommand',
+            create: dsh_agent_bridge_protocol_bridgeAcp_handoff_parameter_1_strict$schema,
             jsonSchema: {"oneOf":[{"type":"object","properties":{"kind":{"type":"string","const":"begin"},"automatic":{"type":"boolean","const":true,"description":"Accepted by the decoder only so the Host can reject older clients before generating a summary."},"id":{"type":"string"},"target":{"type":"object","properties":{"provider":{"type":"string"},"model":{"type":"string"},"reasoningEffort":{"type":"string"}},"required":["provider","model"],"additionalProperties":false},"locale":{"type":"string","enum":["zh","en"]}},"required":["kind","id","target","locale"],"additionalProperties":false},{"type":"object","properties":{"kind":{"type":"string","const":"status"},"id":{"type":"string"}},"required":["kind"],"additionalProperties":false},{"type":"object","properties":{"kind":{"type":"string","const":"cancel"},"id":{"type":"string"},"revision":{"type":"number"}},"required":["kind","id"],"additionalProperties":false},{"type":"object","properties":{"kind":{"type":"string","enum":["save","send"]},"id":{"type":"string"},"revision":{"type":"number"},"document":{"type":"string"},"allowHistory":{"type":"boolean"},"instruction":{"type":"string"}},"required":["kind","id","revision","document","allowHistory","instruction"],"additionalProperties":false}]},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/handoff:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_handoff_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/handoff:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_handoff_result$schema,
         jsonSchema: {"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"revision":{"type":"number"},"id":{"type":"string"},"sourceSessionId":{"type":"string"},"target":{"type":"object","properties":{"provider":{"type":"string"},"model":{"type":"string"},"reasoningEffort":{"type":"string"}},"required":["provider","model"],"additionalProperties":true},"destinationSessionId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"phase":{"type":"string","enum":["summarizing","draft","queued","completed","cancelled","interrupted"]},"document":{"type":"string"},"instruction":{"type":"string"},"allowHistory":{"type":"boolean"},"historyToolDisabled":{"type":"boolean","const":true}},"required":["revision","id","sourceSessionId","target","destinationSessionId","phase","document","instruction","allowHistory"],"additionalProperties":true}]},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":113,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":114,"column":9},
     },
-    'dshAcp/health': {
-      service: 'dshAcp',
+    'bridgeAcp/health': {
+      service: 'bridgeAcp',
       description: '全部 provider 的健康行（executable/version/probe 快照收窄透传 + 五态 `state`）+ 沙箱/指标/活体会话连续性事实。`request.recheck === true` 时重探： `agentId` 在场只检查并返回该 provider，缺席检查并返回全部。这样卡片操作 不会为无关 Agent 运行 executable/version/protocol probe；缺省只读缓存视图 （面板打开不 spawn probe）。',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2535,28 +2544,28 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHealthRequest',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_health_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHealthRequest',
+            create: dsh_agent_bridge_protocol_bridgeAcp_health_parameter_0$schema,
             jsonSchema: {"type":"object","properties":{"recheck":{"type":"boolean"},"agentId":{"type":"string"},"afterSave":{"type":"boolean","const":true,"description":"Saving a launch config may already have triggered catalog discovery for the new configuration."}},"required":[],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHealthRequest',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_health_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHealthRequest',
+            create: dsh_agent_bridge_protocol_bridgeAcp_health_parameter_0_strict$schema,
             jsonSchema: {"type":"object","properties":{"recheck":{"type":"boolean"},"agentId":{"type":"string"},"afterSave":{"type":"boolean","const":true,"description":"Saving a launch config may already have triggered catalog discovery for the new configuration."}},"required":[],"additionalProperties":false},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHealthView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_health_result$schema,
-        jsonSchema: {"type":"object","properties":{"nativeReviewCatalogs":{"type":"array","items":{"type":"object","properties":{"profileId":{"type":"string"},"name":{"type":"string"},"identity":{"type":"string"},"models":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}}},"required":["profileId","name","identity","models"],"additionalProperties":true}},"providers":{"type":"array","items":{"type":"object","properties":{"reasoningGroups":{"type":"array","items":{"type":"object","properties":{"models":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}},"efforts":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}}},"required":["models","efforts"],"additionalProperties":true},"description":"Choices from this launch's last successful probe. Settings managers only."},"reviewVersionUnsupported":{"type":"boolean","const":true},"reviewIdentity":{"type":"string","description":"Verified launch configuration for an explicit review selection. Settings managers only."},"reviewModels":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}},"openCodeReviewModels":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true},"description":"Available review models from a verified local peer."},"devinReviewModels":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}},"id":{"type":"string"},"name":{"type":"string"},"command":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"loginHint":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"Panel login guidance；provider 配置未带时为 null。"},"executable":{"type":"boolean","description":"`command -v` 等价物：PATH（或路径直给）上存在可执行文件。"},"version":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"`<command> --version` 首行（尽力而为）；超时/失败/跳过时为 null。"},"state":{"type":"string","enum":["ready","unavailable","saved-unverified","auth-required","incompatible"],"description":"五态状态（派生规则见 src/domain/session/agent-state.ts）。"},"checking":{"type":"boolean","const":true,"description":"Same configuration is being probed. State and diagnostics describe the last completed check."},"unavailableReason":{"type":"string","const":"agent-retired","description":"Configuration refusal is not a protocol probe or process failure."},"probe":{"oneOf":[{"type":"object","properties":{"status":{"type":"string","const":"never"},"at":{"type":"null","const":null}},"required":["status","at"],"additionalProperties":true},{"type":"object","properties":{"status":{"type":"string","const":"ok"},"at":{"type":"number"},"modelCount":{"type":"number"},"authMethods":{"oneOf":[{"type":"null","const":null},{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"description":{"oneOf":[{"type":"null","const":null},{"type":"string"}]}},"required":["id","name"],"additionalProperties":true}}]},"agentInfo":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"name":{"type":"string"},"version":{"type":"string"}},"required":["name","version"],"additionalProperties":true}]},"capabilities":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"loadSession":{"type":"boolean","description":"`session/load`（可按已绑定的 ID 加载会话，恢复也可使用 `session/resume`）。"},"sessionList":{"type":"boolean","description":"`session/list`（仅记录 Agent 声明，恢复流程不列举会话）。"},"sessionClose":{"type":"boolean","description":"`session/close`（probe/会话清理的「释放资源」步）。"},"sessionDelete":{"type":"boolean","description":"`session/delete`（probe/会话清理的「移出 session/list」步）。"},"promptImage":{"type":"boolean","description":"prompt 可携带图片。"},"promptAudio":{"type":"boolean","description":"prompt 可携带音频。"},"promptEmbeddedContext":{"type":"boolean","description":"prompt 可携带嵌入上下文（Resource 块）。"},"mcpHttp":{"type":"boolean","description":"MCP over HTTP。"},"mcpSse":{"type":"boolean","description":"MCP over SSE。"}},"required":["loadSession","sessionList","sessionClose","sessionDelete","promptImage","promptAudio","promptEmbeddedContext","mcpHttp","mcpSse"],"additionalProperties":true}]},"cleanup":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"close":{"type":"string","enum":["failed","done","not-advertised"]},"delete":{"type":"string","enum":["failed","done","not-advertised"]},"message":{"oneOf":[{"type":"null","const":null},{"type":"string"}]}},"required":["close","delete","message"],"additionalProperties":true}]},"capabilityHash":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"protocolVersion":{"oneOf":[{"type":"null","const":null},{"type":"number"}],"description":"readiness：initialize 协商的 ACP 协议版本（probe 缓存条目早于 本特性/握手未给出时归 null，不编造）。"},"versionCompatibility":{"oneOf":[{"type":"null","const":null},{"type":"string","enum":["current","different","unknown"]}],"description":"兼容状态（agent-config.ts `acpVersionCompatibility` 直通，比对握手 agentInfo.version 与 registry 快照的上游版本）：无版本参考或握手无 版本 → null；快照无该 agent 版本 → 'unknown'；握手版本等于参考 → 'current'；不等 → 'different'（不阻断，仅如实展示）。"},"matrix":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"advertised":{"oneOf":[{"type":"null","const":null},{"type":"boolean","enum":[false,true]}]},"adapterPath":{"type":"string"},"hostSeam":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"status":{"type":"string","enum":["unsupported","supported","degraded"]},"note":{"type":"string"}},"required":["id","advertised","adapterPath","hostSeam","status"],"additionalProperties":true},"description":"端到端能力矩阵：host 侧由 capabilities（广告事实） × adapter path 计算（src/domain/policy/ capability-matrix.ts）；capabilities 为 null 时矩阵照常下发（广告列 全 null）。UI 只许展示本矩阵的交集结论，不再直译广告布尔。"}},"required":["status","at","modelCount","authMethods","agentInfo","capabilities","cleanup","capabilityHash","protocolVersion","versionCompatibility","matrix"],"additionalProperties":true},{"type":"object","properties":{"status":{"type":"string","const":"error"},"at":{"type":"number"},"failureKind":{"type":"string"},"message":{"type":"string"},"phase":{"oneOf":[{"type":"null","const":null},{"type":"string","enum":["initialize","session"]}]}},"required":["status","at","failureKind","message","phase"],"additionalProperties":true}],"description":"上次 probe 快照（llm-stub 缓存；首次目录构建前为 'never'）。成功分支携带 authMethods（收窄后）、agentInfo/capabilities（initialize 握手实际值）、 cleanup（清理事实）与 capabilityHash（握手能力的 sha256-16， 缺失归 null——条目早于本特性时如实为空，不编造）；失败分支携带 phase （probe 失败阶段；未标记归 null）。"}},"required":["id","name","command","args","loginHint","executable","version","state","probe"],"additionalProperties":true}},"liveSessions":{"oneOf":[{"type":"null","const":null},{"type":"array","items":{"type":"object","properties":{"sessionId":{"type":"string"},"continuity":{"type":"object","properties":{"status":{"type":"string","enum":["ok","blocked"]},"cause":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"detail":{"oneOf":[{"type":"null","const":null},{"type":"string"}]}},"required":["status","cause","detail"],"additionalProperties":true}},"required":["sessionId","continuity"],"additionalProperties":true}}],"description":"活体 ACP 会话的连续性清单（未接线/无活体会话归 null 或空数组，如实区分）。"},"hostVersion":{"type":"object","properties":{"required":{"type":"string"},"running":{"type":"string"}},"required":["required","running"],"additionalProperties":true,"description":"Present only when this Host runs a DSH version other than the one the adapter is built for."},"localReviewUnavailable":{"type":"boolean","const":true,"description":"This Host cannot run an isolated review process on its execution backend."}},"required":["providers","liveSessions"],"additionalProperties":true},
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHealthView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_health_result$schema,
+        jsonSchema: {"type":"object","properties":{"nativeReviewCatalogs":{"type":"array","items":{"type":"object","properties":{"profileId":{"type":"string"},"name":{"type":"string"},"identity":{"type":"string"},"models":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}}},"required":["profileId","name","identity","models"],"additionalProperties":true}},"providers":{"type":"array","items":{"type":"object","properties":{"reasoningGroups":{"type":"array","items":{"type":"object","properties":{"models":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}},"efforts":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}}},"required":["models","efforts"],"additionalProperties":true},"description":"Choices from this launch's last successful probe. Settings managers only."},"reviewVersionUnsupported":{"type":"boolean","const":true},"reviewIdentity":{"type":"string","description":"Verified launch configuration for an explicit review selection. Settings managers only."},"reviewModels":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}},"openCodeReviewModels":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true},"description":"Available review models from a verified local peer."},"devinReviewModels":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}},"id":{"type":"string"},"name":{"type":"string"},"command":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"loginHint":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"Panel login guidance；provider 配置未带时为 null。"},"executable":{"type":"boolean","description":"`command -v` 等价物：PATH（或路径直给）上存在可执行文件。"},"version":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"`<command> --version` 首行（尽力而为）；超时/失败/跳过时为 null。"},"state":{"type":"string","enum":["ready","unavailable","saved-unverified","auth-required","incompatible"],"description":"五态状态（派生规则见 src/domain/session/agent-state.ts）。"},"checking":{"type":"boolean","const":true,"description":"Same configuration is being probed. State and diagnostics describe the last completed check."},"unavailableReason":{"type":"string","const":"agent-retired","description":"Configuration refusal is not a protocol probe or process failure."},"probe":{"oneOf":[{"type":"object","properties":{"status":{"type":"string","const":"never"},"at":{"type":"null","const":null}},"required":["status","at"],"additionalProperties":true},{"type":"object","properties":{"status":{"type":"string","const":"ok"},"at":{"type":"number"},"modelCount":{"type":"number"},"authMethods":{"oneOf":[{"type":"null","const":null},{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"description":{"oneOf":[{"type":"null","const":null},{"type":"string"}]}},"required":["id","name"],"additionalProperties":true}}]},"agentInfo":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"name":{"type":"string"},"version":{"type":"string"}},"required":["name","version"],"additionalProperties":true}]},"capabilities":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"loadSession":{"type":"boolean","description":"`session/load`（可按已绑定的 ID 加载会话，恢复也可使用 `session/resume`）。"},"sessionList":{"type":"boolean","description":"`session/list`（仅记录 Agent 声明，恢复流程不列举会话）。"},"sessionClose":{"type":"boolean","description":"`session/close`（probe/会话清理的「释放资源」步）。"},"sessionDelete":{"type":"boolean","description":"`session/delete`（probe/会话清理的「移出 session/list」步）。"},"promptImage":{"type":"boolean","description":"prompt 可携带图片。"},"promptAudio":{"type":"boolean","description":"prompt 可携带音频。"},"promptEmbeddedContext":{"type":"boolean","description":"prompt 可携带嵌入上下文（Resource 块）。"},"mcpHttp":{"type":"boolean","description":"MCP over HTTP。"},"mcpSse":{"type":"boolean","description":"MCP over SSE。"}},"required":["loadSession","sessionList","sessionClose","sessionDelete","promptImage","promptAudio","promptEmbeddedContext","mcpHttp","mcpSse"],"additionalProperties":true}]},"cleanup":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"close":{"type":"string","enum":["failed","done","not-advertised"]},"delete":{"type":"string","enum":["failed","done","not-advertised"]},"message":{"oneOf":[{"type":"null","const":null},{"type":"string"}]}},"required":["close","delete","message"],"additionalProperties":true}]},"capabilityHash":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"protocolVersion":{"oneOf":[{"type":"null","const":null},{"type":"number"}],"description":"readiness：initialize 协商的 ACP 协议版本（probe 缓存条目早于 本特性/握手未给出时归 null，不编造）。"},"versionCompatibility":{"oneOf":[{"type":"null","const":null},{"type":"string","enum":["unknown","current","different"]}],"description":"兼容状态（agent-config.ts `acpVersionCompatibility` 直通，比对握手 agentInfo.version 与 registry 快照的上游版本）：无版本参考或握手无 版本 → null；快照无该 agent 版本 → 'unknown'；握手版本等于参考 → 'current'；不等 → 'different'（不阻断，仅如实展示）。"},"matrix":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"advertised":{"oneOf":[{"type":"null","const":null},{"type":"boolean","enum":[false,true]}]},"adapterPath":{"type":"string"},"hostSeam":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"status":{"type":"string","enum":["unsupported","supported","degraded"]},"note":{"type":"string"}},"required":["id","advertised","adapterPath","hostSeam","status"],"additionalProperties":true},"description":"端到端能力矩阵：host 侧由 capabilities（广告事实） × adapter path 计算（src/domain/policy/ capability-matrix.ts）；capabilities 为 null 时矩阵照常下发（广告列 全 null）。UI 只许展示本矩阵的交集结论，不再直译广告布尔。"}},"required":["status","at","modelCount","authMethods","agentInfo","capabilities","cleanup","capabilityHash","protocolVersion","versionCompatibility","matrix"],"additionalProperties":true},{"type":"object","properties":{"status":{"type":"string","const":"error"},"at":{"type":"number"},"failureKind":{"type":"string"},"message":{"type":"string"},"phase":{"oneOf":[{"type":"null","const":null},{"type":"string","enum":["initialize","session"]}]}},"required":["status","at","failureKind","message","phase"],"additionalProperties":true}],"description":"上次 probe 快照（llm-stub 缓存；首次目录构建前为 'never'）。成功分支携带 authMethods（收窄后）、agentInfo/capabilities（initialize 握手实际值）、 cleanup（清理事实）与 capabilityHash（握手能力的 sha256-16， 缺失归 null——条目早于本特性时如实为空，不编造）；失败分支携带 phase （probe 失败阶段；未标记归 null）。"}},"required":["id","name","command","args","loginHint","executable","version","state","probe"],"additionalProperties":true}},"liveSessions":{"oneOf":[{"type":"null","const":null},{"type":"array","items":{"type":"object","properties":{"sessionId":{"type":"string"},"continuity":{"type":"object","properties":{"status":{"type":"string","enum":["ok","blocked"]},"cause":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"detail":{"oneOf":[{"type":"null","const":null},{"type":"string"}]}},"required":["status","cause","detail"],"additionalProperties":true}},"required":["sessionId","continuity"],"additionalProperties":true}}],"description":"活体 ACP 会话的连续性清单（未接线/无活体会话归 null 或空数组，如实区分）。"},"hostVersion":{"type":"object","properties":{"required":{"type":"string"},"running":{"type":"string"}},"required":["required","running"],"additionalProperties":true,"description":"Present only when this Host runs a DSH version other than the one the adapter is built for."},"localReviewUnavailable":{"type":"boolean","const":true,"description":"This Host cannot run an isolated review process on its execution backend."}},"required":["providers","liveSessions"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":525,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":526,"column":9},
     },
-    'dshAcp/nativeForkScope': {
-      service: 'dshAcp',
+    'bridgeAcp/nativeForkScope': {
+      service: 'bridgeAcp',
       description: 'Identify this Host\'s fork journal owner without exposing paths or granting access.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2565,28 +2574,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/nativeForkScope:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/nativeForkScope:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/nativeForkScope:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/nativeForkScope:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/nativeForkScope:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkScope_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/nativeForkScope:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_nativeForkScope_result$schema,
         jsonSchema: {"type":"string"},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":314,"column":3},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":315,"column":3},
     },
-    'dshAcp/nativeForkUnsupported': {
-      service: 'dshAcp',
+    'bridgeAcp/nativeForkUnsupported': {
+      service: 'bridgeAcp',
       description: 'A proven refusal for a new reply-footer fork, scoped to this journal and caller.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2595,14 +2604,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/nativeForkUnsupported:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/nativeForkUnsupported:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/nativeForkUnsupported:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/nativeForkUnsupported:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2611,14 +2620,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/nativeForkUnsupported:atSeq',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/nativeForkUnsupported:atSeq',
+            create: dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_1$schema,
             jsonSchema: {"type":"number"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/nativeForkUnsupported:atSeq',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/nativeForkUnsupported:atSeq',
+            create: dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_1_strict$schema,
             jsonSchema: {"type":"number"},
           },
         },
@@ -2627,55 +2636,55 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/nativeForkUnsupported:scope',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_2$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/nativeForkUnsupported:scope',
+            create: dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_2$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/nativeForkUnsupported:scope',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_parameter_2_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/nativeForkUnsupported:scope',
+            create: dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_parameter_2_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/nativeForkUnsupported:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_nativeForkUnsupported_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/nativeForkUnsupported:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_nativeForkUnsupported_result$schema,
         jsonSchema: {"oneOf":[{"type":"boolean","enum":[false,true]},{"type":"string","const":"historical-position"}]},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":332,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":333,"column":9},
     },
-    'dshAcp/ownedProviderRoutes': {
-      service: 'dshAcp',
+    'bridgeAcp/ownedProviderRoutes': {
+      service: 'bridgeAcp',
       description: 'Live registrations for route admission and stored binding routes for historical session lookup.',
       invocation: { kind: 'direct' },
       parameters: [
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpOwnedRoutesView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_ownedProviderRoutes_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpOwnedRoutesView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_ownedProviderRoutes_result$schema,
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":496,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":497,"column":9},
     },
-    'dshAcp/projectedSubagentIds': {
-      service: 'dshAcp',
+    'bridgeAcp/projectedSubagentIds': {
+      service: 'bridgeAcp',
       invocation: { kind: 'direct' },
       parameters: [
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpProjectedSubagentsView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_projectedSubagentIds_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpProjectedSubagentsView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_projectedSubagentIds_result$schema,
         jsonSchema: {"type":"object","properties":{"sessionIds":{"type":"array","items":{"type":"string"}}},"required":["sessionIds"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":512,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":513,"column":9},
     },
-    'dshAcp/rebindRecoveryBlank': {
-      service: 'dshAcp',
+    'bridgeAcp/rebindRecoveryBlank': {
+      service: 'bridgeAcp',
       description: 'Rebind a blank ACP context and return recovery state without requiring an option snapshot.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2684,28 +2693,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/rebindRecoveryBlank:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/rebindRecoveryBlank:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/rebindRecoveryBlank:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/rebindRecoveryBlank:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpRecoveryView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_rebindRecoveryBlank_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpRecoveryView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_rebindRecoveryBlank_result$schema,
         jsonSchema: {"type":"object","properties":{"dshSessionId":{"type":"string"},"kind":{"type":"string","enum":["healthy","reconnect-required","outcome-unknown","reconciliation-required","session-lost","local-history-damaged","resumed-unverified"]},"waitStage":{"type":"string","enum":["permission","agent","tool","reconnect"],"description":"Live operation observed when diagnostics were read. A pending policy check can have several answerers."},"localStatus":{"type":"string","enum":["finishing-tools","saving-results","storage-error"],"description":"Volatile local settlement progress; omitted for stable recovery states."},"cause":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"detail":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"provider":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"acpSessionId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"generation":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"interruptedTurnId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"interruptedMessageId":{"type":"string","description":"Proven DSH message owning the current uncertain dispatch, if retained."},"lastAttemptAt":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"lastUserAction":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"updatedAt":{"type":"number"}},"required":["dshSessionId","kind","cause","detail","provider","acpSessionId","generation","interruptedTurnId","lastAttemptAt","lastUserAction","updatedAt"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":806,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":807,"column":9},
     },
-    'dshAcp/recentApprovalReviews': {
-      service: 'dshAcp',
+    'bridgeAcp/recentApprovalReviews': {
+      service: 'bridgeAcp',
       description: 'Recent independent review facts from this session\'s ledger, projected before crossing the Remote boundary.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2714,14 +2723,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/recentApprovalReviews:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/recentApprovalReviews:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/recentApprovalReviews:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/recentApprovalReviews:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2731,28 +2740,28 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/recentApprovalReviews:beforeSeq',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/recentApprovalReviews:beforeSeq',
+            create: dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_1$schema,
             jsonSchema: {"type":"number"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/recentApprovalReviews:beforeSeq',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/recentApprovalReviews:beforeSeq',
+            create: dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_parameter_1_strict$schema,
             jsonSchema: {"type":"number"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpReviewHistoryResponse',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_recentApprovalReviews_result$schema,
-        jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"reviews":{"type":"array","items":{"type":"object","properties":{"seq":{"type":"number"},"time":{"type":"number"},"reviewer":{"type":"string","enum":["devin","codex","claude","codebuddy","opencode","dsh"]},"model":{"type":"string"},"operation":{"type":"string","enum":["read","edit","other","delete","move","search","execute","think","fetch","switch_mode"]},"reviewSeq":{"type":"number","description":"First independent review in the request. Stable across a later decision or withdrawal."},"reviewTime":{"type":"number","description":"Time of the first review fact. time above is the latest effective transition."},"detail":{"type":"object","properties":{"command":{"type":"string"},"argv":{"type":"array","items":{"type":"string"}},"paths":{"type":"array","items":{"type":"string"}}},"required":[],"additionalProperties":true},"failureCode":{"type":"string","enum":["model-unavailable","incomplete-evidence","invalid-response","unverified-reviewer","unverified-review-account","review-usage-limit","review-unavailable"]},"reason":{"type":"string"},"alternative":{"type":"string"},"durationMs":{"type":"number","description":"Measured worker review time, in milliseconds. Missing for old or pending attempts."},"judgment":{"type":"string","enum":["cancelled","error","high","unknown","unrecorded","not_high","timeout"]},"scope":{"type":"string","enum":["within_scope","conflicts","unclear"]},"reply":{"type":"string","enum":["cancelled","unrecorded","allow_once","allow_always","reject_once","reject_always","selected","withdrawn"]},"withdrawnReply":{"type":"string","enum":["allow_once","allow_always","reject_once","reject_always","selected"],"description":"The selection that lost effect. An old ledger may record withdrawal without a selection."},"source":{"type":"string","enum":["ai","approval","policy","delegation"],"description":"Source of the ACP decision, including the original selection when it was withdrawn."}},"required":["seq","time","judgment","reply"],"additionalProperties":true}},"nextBeforeSeq":{"type":"number","description":"Exclusive anchor for the next page, only present when older requests exist."}},"required":["sessionId","reviews"],"additionalProperties":true},
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpReviewHistoryResponse',
+        create: dsh_agent_bridge_protocol_bridgeAcp_recentApprovalReviews_result$schema,
+        jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"reviews":{"type":"array","items":{"type":"object","properties":{"seq":{"type":"number"},"time":{"type":"number"},"reviewer":{"type":"string","enum":["claude","codex","devin","codebuddy","opencode","dsh"]},"model":{"type":"string"},"operation":{"type":"string","enum":["read","edit","other","delete","move","search","execute","think","fetch","switch_mode"]},"reviewSeq":{"type":"number","description":"First independent review in the request. Stable across a later decision or withdrawal."},"reviewTime":{"type":"number","description":"Time of the first review fact. time above is the latest effective transition."},"detail":{"type":"object","properties":{"command":{"type":"string"},"argv":{"type":"array","items":{"type":"string"}},"paths":{"type":"array","items":{"type":"string"}}},"required":[],"additionalProperties":true},"failureCode":{"type":"string","enum":["model-unavailable","incomplete-evidence","invalid-response","unverified-reviewer","unverified-review-account","review-usage-limit","review-unavailable"]},"reason":{"type":"string"},"alternative":{"type":"string"},"durationMs":{"type":"number","description":"Measured worker review time, in milliseconds. Missing for old or pending attempts."},"judgment":{"type":"string","enum":["cancelled","error","high","unknown","unrecorded","not_high","timeout"]},"scope":{"type":"string","enum":["within_scope","conflicts","unclear"]},"reply":{"type":"string","enum":["cancelled","unrecorded","allow_once","allow_always","reject_once","reject_always","selected","withdrawn"]},"withdrawnReply":{"type":"string","enum":["allow_once","allow_always","reject_once","reject_always","selected"],"description":"The selection that lost effect. An old ledger may record withdrawal without a selection."},"source":{"type":"string","enum":["ai","approval","policy","delegation"],"description":"Source of the ACP decision, including the original selection when it was withdrawn."}},"required":["seq","time","judgment","reply"],"additionalProperties":true}},"nextBeforeSeq":{"type":"number","description":"Exclusive anchor for the next page, only present when older requests exist."}},"required":["sessionId","reviews"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":902,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":903,"column":9},
     },
-    'dshAcp/recoveryFollow': {
-      service: 'dshAcp',
+    'bridgeAcp/recoveryFollow': {
+      service: 'bridgeAcp',
       description: 'Subscribe before reading volatile and durable recovery facts; reads stay side-effect-free.',
       mode: 'stream',
       invocation: { kind: 'direct' },
@@ -2762,14 +2771,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/recoveryFollow:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/recoveryFollow:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/recoveryFollow:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/recoveryFollow:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2777,14 +2786,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpRecoveryFrame',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_recoveryFollow_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpRecoveryFrame',
+        create: dsh_agent_bridge_protocol_bridgeAcp_recoveryFollow_result$schema,
         jsonSchema: {"oneOf":[{"type":"object","properties":{"type":{"type":"string","const":"opened"},"snapshot":{"type":"object","properties":{"dshSessionId":{"type":"string"},"kind":{"type":"string","enum":["healthy","reconnect-required","outcome-unknown","reconciliation-required","session-lost","local-history-damaged","resumed-unverified"]},"waitStage":{"type":"string","enum":["permission","agent","tool","reconnect"],"description":"Live operation observed when diagnostics were read. A pending policy check can have several answerers."},"localStatus":{"type":"string","enum":["finishing-tools","saving-results","storage-error"],"description":"Volatile local settlement progress; omitted for stable recovery states."},"cause":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"detail":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"provider":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"acpSessionId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"generation":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"interruptedTurnId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"interruptedMessageId":{"type":"string","description":"Proven DSH message owning the current uncertain dispatch, if retained."},"lastAttemptAt":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"lastUserAction":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"updatedAt":{"type":"number"}},"required":["dshSessionId","kind","cause","detail","provider","acpSessionId","generation","interruptedTurnId","lastAttemptAt","lastUserAction","updatedAt"],"additionalProperties":true}},"required":["type","snapshot"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"changed"},"snapshot":{"type":"object","properties":{"dshSessionId":{"type":"string"},"kind":{"type":"string","enum":["healthy","reconnect-required","outcome-unknown","reconciliation-required","session-lost","local-history-damaged","resumed-unverified"]},"waitStage":{"type":"string","enum":["permission","agent","tool","reconnect"],"description":"Live operation observed when diagnostics were read. A pending policy check can have several answerers."},"localStatus":{"type":"string","enum":["finishing-tools","saving-results","storage-error"],"description":"Volatile local settlement progress; omitted for stable recovery states."},"cause":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"detail":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"provider":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"acpSessionId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"generation":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"interruptedTurnId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"interruptedMessageId":{"type":"string","description":"Proven DSH message owning the current uncertain dispatch, if retained."},"lastAttemptAt":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"lastUserAction":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"updatedAt":{"type":"number"}},"required":["dshSessionId","kind","cause","detail","provider","acpSessionId","generation","interruptedTurnId","lastAttemptAt","lastUserAction","updatedAt"],"additionalProperties":true}},"required":["type","snapshot"],"additionalProperties":true}]},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":722,"column":10},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":723,"column":10},
     },
-    'dshAcp/recoverySnapshot': {
-      service: 'dshAcp',
+    'bridgeAcp/recoverySnapshot': {
+      service: 'bridgeAcp',
       description: 'Read Host-owned recovery facts, including its durable store and in-memory fallback.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2793,14 +2802,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/recoverySnapshot:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/recoverySnapshot:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/recoverySnapshot:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/recoverySnapshot:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2810,28 +2819,28 @@ const $remote = createTypertRemoteInfo({
           acceptsUndefined: true,
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/recoverySnapshot:includeWaitStage',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/recoverySnapshot:includeWaitStage',
+            create: dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_1$schema,
             jsonSchema: {"type":"boolean","enum":[false,true]},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/recoverySnapshot:includeWaitStage',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/recoverySnapshot:includeWaitStage',
+            create: dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_parameter_1_strict$schema,
             jsonSchema: {"type":"boolean","enum":[false,true]},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpRecoveryView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_recoverySnapshot_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpRecoveryView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_recoverySnapshot_result$schema,
         jsonSchema: {"type":"object","properties":{"dshSessionId":{"type":"string"},"kind":{"type":"string","enum":["healthy","reconnect-required","outcome-unknown","reconciliation-required","session-lost","local-history-damaged","resumed-unverified"]},"waitStage":{"type":"string","enum":["permission","agent","tool","reconnect"],"description":"Live operation observed when diagnostics were read. A pending policy check can have several answerers."},"localStatus":{"type":"string","enum":["finishing-tools","saving-results","storage-error"],"description":"Volatile local settlement progress; omitted for stable recovery states."},"cause":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"detail":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"provider":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"acpSessionId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"generation":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"interruptedTurnId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"interruptedMessageId":{"type":"string","description":"Proven DSH message owning the current uncertain dispatch, if retained."},"lastAttemptAt":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"lastUserAction":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"updatedAt":{"type":"number"}},"required":["dshSessionId","kind","cause","detail","provider","acpSessionId","generation","interruptedTurnId","lastAttemptAt","lastUserAction","updatedAt"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":707,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":708,"column":9},
     },
-    'dshAcp/registerNativeFork': {
-      service: 'dshAcp',
+    'bridgeAcp/registerNativeFork': {
+      service: 'bridgeAcp',
       description: 'Preserve native ordinary-fork provenance without introducing a parent relationship.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2840,14 +2849,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/registerNativeFork:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/registerNativeFork:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/registerNativeFork:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/registerNativeFork:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2856,14 +2865,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/registerNativeFork:sourceSessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/registerNativeFork:sourceSessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_1$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/registerNativeFork:sourceSessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/registerNativeFork:sourceSessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_1_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2872,28 +2881,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/registerNativeFork:atSeq',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_2$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/registerNativeFork:atSeq',
+            create: dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_2$schema,
             jsonSchema: {"type":"number"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/registerNativeFork:atSeq',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_parameter_2_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/registerNativeFork:atSeq',
+            create: dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_parameter_2_strict$schema,
             jsonSchema: {"type":"number"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/registerNativeFork:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_registerNativeFork_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/registerNativeFork:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_registerNativeFork_result$schema,
         jsonSchemaError: 'typert tool schema: unsupported void value',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":355,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":356,"column":9},
     },
-    'dshAcp/renameAgent': {
-      service: 'dshAcp',
+    'bridgeAcp/renameAgent': {
+      service: 'bridgeAcp',
       description: 'Move one profile and its saved environment without returning its values.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2902,14 +2911,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/renameAgent:sourceId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/renameAgent:sourceId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/renameAgent:sourceId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/renameAgent:sourceId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2918,14 +2927,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/renameAgent:targetId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/renameAgent:targetId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_1$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/renameAgent:targetId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/renameAgent:targetId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_1_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -2934,14 +2943,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/renameAgent:expectedRevision',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_2$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/renameAgent:expectedRevision',
+            create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_2$schema,
             jsonSchema: {"type":"number"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/renameAgent:expectedRevision',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_2_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/renameAgent:expectedRevision',
+            create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_2_strict$schema,
             jsonSchema: {"type":"number"},
           },
         },
@@ -2950,14 +2959,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAgentConfig',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_3$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAgentConfig',
+            create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_3$schema,
             jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAgentConfig',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_3_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAgentConfig',
+            create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_3_strict$schema,
             jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
           },
         },
@@ -2966,28 +2975,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/renameAgent:remove',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_4$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/renameAgent:remove',
+            create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_4$schema,
             jsonSchema: {"type":"array","items":{"type":"string"}},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/renameAgent:remove',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_parameter_4_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/renameAgent:remove',
+            create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_parameter_4_strict$schema,
             jsonSchema: {"type":"array","items":{"type":"string"}},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/renameAgent:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_renameAgent_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/renameAgent:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_renameAgent_result$schema,
         jsonSchemaError: 'typert tool schema: unsupported void value',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":175,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":176,"column":9},
     },
-    'dshAcp/restoreHandoffSource': {
-      service: 'dshAcp',
+    'bridgeAcp/restoreHandoffSource': {
+      service: 'bridgeAcp',
       description: 'Restore a provisional choice after a rejected model switch or a handoff.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -2996,14 +3005,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/restoreHandoffSource:id',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/restoreHandoffSource:id',
+            create: dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/restoreHandoffSource:id',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/restoreHandoffSource:id',
+            create: dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -3012,14 +3021,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHandoffTarget',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHandoffTarget',
+            create: dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_1$schema,
             jsonSchema: {"type":"object","properties":{"provider":{"type":"string"},"model":{"type":"string"},"reasoningEffort":{"type":"string"}},"required":["provider","model"],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHandoffTarget',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHandoffTarget',
+            create: dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_1_strict$schema,
             jsonSchema: {"type":"object","properties":{"provider":{"type":"string"},"model":{"type":"string"},"reasoningEffort":{"type":"string"}},"required":["provider","model"],"additionalProperties":false},
           },
         },
@@ -3028,28 +3037,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHandoffTarget',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_2$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHandoffTarget',
+            create: dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_2$schema,
             jsonSchema: {"type":"object","properties":{"provider":{"type":"string"},"model":{"type":"string"},"reasoningEffort":{"type":"string"}},"required":["provider","model"],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHandoffTarget',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_parameter_2_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHandoffTarget',
+            create: dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_parameter_2_strict$schema,
             jsonSchema: {"type":"object","properties":{"provider":{"type":"string"},"model":{"type":"string"},"reasoningEffort":{"type":"string"}},"required":["provider","model"],"additionalProperties":false},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/restoreHandoffSource:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_restoreHandoffSource_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/restoreHandoffSource:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_restoreHandoffSource_result$schema,
         jsonSchemaError: 'typert tool schema: unsupported void value',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":155,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":156,"column":9},
     },
-    'dshAcp/retryModelSwitchInput': {
-      service: 'dshAcp',
+    'bridgeAcp/retryModelSwitchInput': {
+      service: 'bridgeAcp',
       description: 'Resend one previously admitted message to its original ACP session.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -3058,14 +3067,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/retryModelSwitchInput:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/retryModelSwitchInput:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/retryModelSwitchInput:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/retryModelSwitchInput:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -3074,14 +3083,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/retryModelSwitchInput:failureSeq',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/retryModelSwitchInput:failureSeq',
+            create: dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_1$schema,
             jsonSchema: {"oneOf":[{"type":"number"},{"type":"object","properties":{"failureSeq":{"type":"number"},"provider":{"type":"string"},"model":{"type":"string"}},"required":["failureSeq","provider","model"],"additionalProperties":true}]},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/retryModelSwitchInput:failureSeq',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/retryModelSwitchInput:failureSeq',
+            create: dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_parameter_1_strict$schema,
             jsonSchema: {"oneOf":[{"type":"number"},{"type":"object","properties":{"failureSeq":{"type":"number"},"provider":{"type":"string"},"model":{"type":"string"}},"required":["failureSeq","provider","model"],"additionalProperties":false}]},
           },
         },
@@ -3089,14 +3098,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/retryModelSwitchInput:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_retryModelSwitchInput_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/retryModelSwitchInput:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_retryModelSwitchInput_result$schema,
         jsonSchemaError: 'typert tool schema: unsupported void value',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":269,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":270,"column":9},
     },
-    'dshAcp/retryOriginal': {
-      service: 'dshAcp',
+    'bridgeAcp/retryOriginal': {
+      service: 'bridgeAcp',
       description: 'Retry the original durable Agent binding; never resends the interrupted prompt.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -3105,28 +3114,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/retryOriginal:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/retryOriginal:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/retryOriginal:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/retryOriginal:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpRecoveryView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_retryOriginal_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpRecoveryView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_retryOriginal_result$schema,
         jsonSchema: {"type":"object","properties":{"dshSessionId":{"type":"string"},"kind":{"type":"string","enum":["healthy","reconnect-required","outcome-unknown","reconciliation-required","session-lost","local-history-damaged","resumed-unverified"]},"waitStage":{"type":"string","enum":["permission","agent","tool","reconnect"],"description":"Live operation observed when diagnostics were read. A pending policy check can have several answerers."},"localStatus":{"type":"string","enum":["finishing-tools","saving-results","storage-error"],"description":"Volatile local settlement progress; omitted for stable recovery states."},"cause":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"detail":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"provider":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"acpSessionId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"generation":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"interruptedTurnId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"interruptedMessageId":{"type":"string","description":"Proven DSH message owning the current uncertain dispatch, if retained."},"lastAttemptAt":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"lastUserAction":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"updatedAt":{"type":"number"}},"required":["dshSessionId","kind","cause","detail","provider","acpSessionId","generation","interruptedTurnId","lastAttemptAt","lastUserAction","updatedAt"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":800,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":801,"column":9},
     },
-    'dshAcp/scheduleStorageCompaction': {
-      service: 'dshAcp',
+    'bridgeAcp/scheduleStorageCompaction': {
+      service: 'bridgeAcp',
       description: 'Schedule or cancel a single offline compaction; the caller cannot select paths or tables.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -3135,28 +3144,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/scheduleStorageCompaction:enabled',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/scheduleStorageCompaction:enabled',
+            create: dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_parameter_0$schema,
             jsonSchema: {"type":"boolean"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/scheduleStorageCompaction:enabled',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/scheduleStorageCompaction:enabled',
+            create: dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_parameter_0_strict$schema,
             jsonSchema: {"type":"boolean"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpStorageView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_scheduleStorageCompaction_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpStorageView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_scheduleStorageCompaction_result$schema,
         jsonSchema: {"type":"object","properties":{"bytes":{"type":"number"},"state":{"type":"string","enum":["completed","idle","scheduled","busy","insufficient-space","reclaim-pending","damaged","failed"]},"reclaimedBytes":{"type":"number"}},"required":["bytes","state","reclaimedBytes"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":206,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":207,"column":9},
     },
-    'dshAcp/selectBlankSessionModel': {
-      service: 'dshAcp',
+    'bridgeAcp/selectBlankSessionModel': {
+      service: 'bridgeAcp',
       description: 'Apply a model only to the independent blank session selected by the user.',
       invocation: { kind: 'direct' },
       parameters: [
@@ -3165,14 +3174,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/selectBlankSessionModel:id',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/selectBlankSessionModel:id',
+            create: dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/selectBlankSessionModel:id',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/selectBlankSessionModel:id',
+            create: dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -3181,28 +3190,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHandoffTarget',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHandoffTarget',
+            create: dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_1$schema,
             jsonSchema: {"type":"object","properties":{"provider":{"type":"string"},"model":{"type":"string"},"reasoningEffort":{"type":"string"}},"required":["provider","model"],"additionalProperties":true},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpHandoffTarget',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpHandoffTarget',
+            create: dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_parameter_1_strict$schema,
             jsonSchema: {"type":"object","properties":{"provider":{"type":"string"},"model":{"type":"string"},"reasoningEffort":{"type":"string"}},"required":["provider","model"],"additionalProperties":false},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/selectBlankSessionModel:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_selectBlankSessionModel_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/selectBlankSessionModel:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_selectBlankSessionModel_result$schema,
         jsonSchemaError: 'typert tool schema: unsupported void value',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":140,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":141,"column":9},
     },
-    'dshAcp/setAgentSessionOption': {
-      service: 'dshAcp',
+    'bridgeAcp/setAgentSessionOption': {
+      service: 'bridgeAcp',
       invocation: { kind: 'direct' },
       parameters: [
         {
@@ -3210,14 +3219,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setAgentSessionOption:target',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setAgentSessionOption:target',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_0$schema,
             jsonSchema: {"oneOf":[{"type":"string"},{"type":"object","properties":{"sessionId":{"type":"string"},"provider":{"type":"string"},"preselectionRevision":{"type":"number","description":"First-turn writes must name the revision displayed in this composer."}},"required":["sessionId","provider"],"additionalProperties":true}]},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setAgentSessionOption:target',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setAgentSessionOption:target',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_0_strict$schema,
             jsonSchema: {"oneOf":[{"type":"string"},{"type":"object","properties":{"sessionId":{"type":"string"},"provider":{"type":"string"},"preselectionRevision":{"type":"number","description":"First-turn writes must name the revision displayed in this composer."}},"required":["sessionId","provider"],"additionalProperties":false}]},
           },
         },
@@ -3226,14 +3235,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAgentSessionOptionWrite',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAgentSessionOptionWrite',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_1$schema,
             jsonSchema: {"oneOf":[{"type":"object","properties":{"kind":{"type":"string","const":"config"},"id":{"type":"string"},"value":{"oneOf":[{"type":"string"},{"type":"boolean","enum":[false,true]}]}},"required":["kind","id","value"],"additionalProperties":true},{"type":"object","properties":{"kind":{"type":"string","const":"mode"},"id":{"type":"string"}},"required":["kind","id"],"additionalProperties":true}]},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAgentSessionOptionWrite',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAgentSessionOptionWrite',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_parameter_1_strict$schema,
             jsonSchema: {"oneOf":[{"type":"object","properties":{"kind":{"type":"string","const":"config"},"id":{"type":"string"},"value":{"oneOf":[{"type":"string"},{"type":"boolean","enum":[false,true]}]}},"required":["kind","id","value"],"additionalProperties":false},{"type":"object","properties":{"kind":{"type":"string","const":"mode"},"id":{"type":"string"}},"required":["kind","id"],"additionalProperties":false}]},
           },
         },
@@ -3241,14 +3250,14 @@ const $remote = createTypertRemoteInfo({
       cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAgentSessionSnapshotView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_setAgentSessionOption_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAgentSessionSnapshotView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_result$schema,
         jsonSchemaError: 'typert tool schema: selected union branches overlap or have no required discriminator',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":627,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":628,"column":9},
     },
-    'dshAcp/setTeamInteraction': {
-      service: 'dshAcp',
+    'bridgeAcp/setTeamInteraction': {
+      service: 'bridgeAcp',
       invocation: { kind: 'direct' },
       parameters: [
         {
@@ -3256,14 +3265,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamInteraction:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamInteraction:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamInteraction:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamInteraction:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -3272,28 +3281,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamInteraction:interaction',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamInteraction:interaction',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_1$schema,
             jsonSchema: {"oneOf":[{"type":"null","const":null},{"type":"string","enum":["members","interactive","team"]}]},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamInteraction:interaction',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamInteraction:interaction',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_parameter_1_strict$schema,
             jsonSchema: {"oneOf":[{"type":"null","const":null},{"type":"string","enum":["members","interactive","team"]}]},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpTeamInteractionView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamInteraction_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpTeamInteractionView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_setTeamInteraction_result$schema,
         jsonSchema: {"type":"object","properties":{"interaction":{"oneOf":[{"type":"null","const":null},{"type":"string","enum":["members","interactive","team"]}]},"defaultInteraction":{"type":"string","enum":["members","interactive","team"]},"availableBeforeMembers":{"type":"boolean"}},"required":["interaction","defaultInteraction","availableBeforeMembers"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":469,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":470,"column":9},
     },
-    'dshAcp/setTeamMemberMode': {
-      service: 'dshAcp',
+    'bridgeAcp/setTeamMemberMode': {
+      service: 'bridgeAcp',
       invocation: { kind: 'direct' },
       parameters: [
         {
@@ -3301,14 +3310,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberMode:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberMode:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberMode:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberMode:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -3317,14 +3326,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberMode:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberMode:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_1$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberMode:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberMode:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_1_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -3333,28 +3342,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberMode:modeId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_2$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberMode:modeId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_2$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberMode:modeId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_parameter_2_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberMode:modeId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_parameter_2_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpAgentSessionSnapshotView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberMode_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpAgentSessionSnapshotView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_result$schema,
         jsonSchemaError: 'typert tool schema: selected union branches overlap or have no required discriminator',
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":490,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":491,"column":9},
     },
-    'dshAcp/setTeamMemberModel': {
-      service: 'dshAcp',
+    'bridgeAcp/setTeamMemberModel': {
+      service: 'bridgeAcp',
       invocation: { kind: 'direct' },
       parameters: [
         {
@@ -3362,14 +3371,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberModel:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberModel:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberModel:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberModel:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -3378,14 +3387,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberModel:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberModel:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_1$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberModel:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberModel:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_1_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -3394,42 +3403,42 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberModel:model',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_2$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberModel:model',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_2$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/setTeamMemberModel:model',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_parameter_2_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/setTeamMemberModel:model',
+            create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_parameter_2_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpTeamMemberModelsView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_setTeamMemberModel_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpTeamMemberModelsView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberModel_result$schema,
         jsonSchema: {"type":"object","properties":{"currentModel":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"pendingModel":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"models":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}},"writable":{"type":"boolean"},"unavailableReason":{"type":"string","const":"model-switch","description":"Only restoring currentModel is supported after this member has started."}},"required":["currentModel","pendingModel","models","writable"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":485,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":486,"column":9},
     },
-    'dshAcp/storageUsage': {
-      service: 'dshAcp',
+    'bridgeAcp/storageUsage': {
+      service: 'bridgeAcp',
       description: 'Report local storage totals only to a Host settings manager.',
       invocation: { kind: 'direct' },
       parameters: [
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpStorageView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_storageUsage_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpStorageView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_storageUsage_result$schema,
         jsonSchema: {"type":"object","properties":{"bytes":{"type":"number"},"state":{"type":"string","enum":["completed","idle","scheduled","busy","insufficient-space","reclaim-pending","damaged","failed"]},"reclaimedBytes":{"type":"number"}},"required":["bytes","state","reclaimedBytes"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":200,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":201,"column":9},
     },
-    'dshAcp/teamInteraction': {
-      service: 'dshAcp',
+    'bridgeAcp/teamInteraction': {
+      service: 'bridgeAcp',
       invocation: { kind: 'direct' },
       parameters: [
         {
@@ -3437,28 +3446,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/teamInteraction:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamInteraction:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/teamInteraction:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamInteraction:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/teamInteraction:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_teamInteraction_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamInteraction:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_teamInteraction_result$schema,
         jsonSchema: {"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"interaction":{"oneOf":[{"type":"null","const":null},{"type":"string","enum":["members","interactive","team"]}]},"defaultInteraction":{"type":"string","enum":["members","interactive","team"]},"availableBeforeMembers":{"type":"boolean"}},"required":["interaction","defaultInteraction","availableBeforeMembers"],"additionalProperties":true}]},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":464,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":465,"column":9},
     },
-    'dshAcp/teamMemberModels': {
-      service: 'dshAcp',
+    'bridgeAcp/teamMemberModels': {
+      service: 'bridgeAcp',
       invocation: { kind: 'direct' },
       parameters: [
         {
@@ -3466,14 +3475,14 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/teamMemberModels:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamMemberModels:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/teamMemberModels:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamMemberModels:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
@@ -3482,28 +3491,28 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/teamMemberModels:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_1$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamMemberModels:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_1$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/teamMemberModels:sessionId',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_parameter_1_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamMemberModels:sessionId',
+            create: dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_parameter_1_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter/client#AcpTeamMemberModelsView',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_teamMemberModels_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol/client#AcpTeamMemberModelsView',
+        create: dsh_agent_bridge_protocol_bridgeAcp_teamMemberModels_result$schema,
         jsonSchema: {"type":"object","properties":{"currentModel":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"pendingModel":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"models":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"],"additionalProperties":true}},"writable":{"type":"boolean"},"unavailableReason":{"type":"string","const":"model-switch","description":"Only restoring currentModel is supported after this member has started."}},"required":["currentModel","pendingModel","models","writable"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":480,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":481,"column":9},
     },
-    'dshAcp/teamMembers': {
-      service: 'dshAcp',
+    'bridgeAcp/teamMembers': {
+      service: 'bridgeAcp',
       invocation: { kind: 'direct' },
       parameters: [
         {
@@ -3511,31 +3520,31 @@ const $remote = createTypertRemoteInfo({
           source: 'json',
           codec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/teamMembers:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_parameter_0$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamMembers:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0$schema,
             jsonSchema: {"type":"string"},
           },
           strictCodec: {
             mode: 'strict',
-            typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/teamMembers:lead',
-            create: _zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_parameter_0_strict$schema,
+            typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamMembers:lead',
+            create: dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0_strict$schema,
             jsonSchema: {"type":"string"},
           },
         },
       ],
       result: {
         mode: 'strict',
-        typeSymbol: '@zaimokuza/dsh-acp-adapter#dshAcp/teamMembers:result',
-        create: _zaimokuza_dsh_acp_adapter_dshAcp_teamMembers_result$schema,
+        typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamMembers:result',
+        create: dsh_agent_bridge_protocol_bridgeAcp_teamMembers_result$schema,
         jsonSchema: {"type":"array","items":{"type":"object","properties":{"profileId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"sessionId":{"type":"string"},"name":{"type":"string"},"status":{"type":"string","enum":["running","inactive"]},"model":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"pendingModel":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"modelWritable":{"type":"boolean"},"modelUnavailableReason":{"oneOf":[{"type":"null","const":null},{"type":"string","const":"model-switch"}]},"description":{"oneOf":[{"type":"null","const":null},{"type":"string"}]}},"required":["profileId","sessionId","name","status","model","description"],"additionalProperties":true}},
       },
-      sourceLocation: {"file":"packages/dsh-acp-adapter/src/remote/service.ts","line":459,"column":9},
+      sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":460,"column":9},
     },
   },
 }, z)
 
 export const TYPERT = {
-  package: '@zaimokuza/dsh-acp-adapter',
+  package: 'dsh-agent-bridge.protocol',
   face: 'host',
   schemas: [
   ],

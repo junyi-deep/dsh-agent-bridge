@@ -1,5 +1,5 @@
 /** Inert previews shared by ACP assistant fallbacks and native tool text. */
-import { redactSecretText } from "./redaction.js";
+import { redactSecretText } from './redaction.js';
 export function resourceText(value) {
     // A peer can also repeat a signed address as a title or inside an embedded document.
     const clean = value
@@ -35,4 +35,3 @@ export function resourceUri(value, allowMemory = false) {
         return undefined;
     }
 }
-//# sourceMappingURL=resource-metadata.js.map

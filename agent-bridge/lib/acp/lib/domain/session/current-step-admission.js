@@ -1,4 +1,4 @@
-import { isAutoResumeMessage } from "../../contract/message-source.js";
+import { isAutoResumeMessage } from '../../contract/message-source.js';
 export class AcpAdmissionError extends Error {
     code;
     constructor(code) {
@@ -55,4 +55,3 @@ export function admitCurrentStep(options, session, onProof) {
     onProof?.(proof);
     return admitted;
 }
-//# sourceMappingURL=current-step-admission.js.map

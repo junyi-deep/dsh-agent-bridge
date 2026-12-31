@@ -1,12 +1,12 @@
 import { SessionId } from '@deepseek-ai/dsh-session/types';
-import { createAcpNativePermissionHandler, NO_EXTERNAL_POLICY, } from "../../domain/policy/permissions.js";
-import { createPermissionCheckAudit } from "../../domain/policy/events.js";
-import { permissionCopy } from "../../domain/policy/permission-copy.js";
+import { createAcpNativePermissionHandler, NO_EXTERNAL_POLICY, } from '../../domain/policy/permissions.js';
+import { createPermissionCheckAudit } from '../../domain/policy/events.js';
+import { permissionCopy } from '../../domain/policy/permission-copy.js';
 import { randomUUID } from 'node:crypto';
-import { codexElicitationPolicyAvailable, codexQuestionNotes } from "../../agents/codex.js";
-import { readExternalPolicyDecision } from "../../contract/permission-policy.js";
-import { createAcpNativeElicitationHandler, } from "../../domain/policy/elicitation.js";
-import { isClaudeQuestion, isOpenCodeQuestion } from "../../agents/compatibility.js";
+import { codexElicitationPolicyAvailable, codexQuestionNotes } from '../../agents/codex.js';
+import { readExternalPolicyDecision } from '../../contract/permission-policy.js';
+import { createAcpNativeElicitationHandler, } from '../../domain/policy/elicitation.js';
+import { isClaudeQuestion, isOpenCodeQuestion } from '../../agents/compatibility.js';
 /** Bind permissions and native questions to the current owner at request time. */
 export function profilePermissionHandlers(sessionId, profile, runtime, host) {
     const handlePermission = async (params, signal, policy, context) => {
@@ -170,4 +170,3 @@ export function profilePermissionHandlers(sessionId, profile, runtime, host) {
         },
     };
 }
-//# sourceMappingURL=profile-permissions.js.map

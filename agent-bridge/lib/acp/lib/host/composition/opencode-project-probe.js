@@ -4,9 +4,9 @@ import { lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from '
 import { tmpdir, userInfo } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { stopSubprocess } from "../../runtime/process/cleanup.js";
-import { openCodeIdentityModule } from "../../runtime/process/opencode-project-identity.js";
-import { localReviewApi, readServerEndpoint } from "../approval-review/opencode/review-api.js";
+import { stopSubprocess } from '../../runtime/process/cleanup.js';
+import { openCodeIdentityModule } from '../../runtime/process/opencode-project-identity.js';
+import { localReviewApi, readServerEndpoint } from '../approval-review/opencode/review-api.js';
 // Only loaded in the disposable server. Synthetic actions do not correspond to executable tools.
 const probePlugin = `
 import { writeFile } from 'node:fs/promises'
@@ -222,4 +222,3 @@ export async function probeOpenCodeProjectPermissions(subprocess, executable, li
             await rm(root, { recursive: true, force: true });
     }
 }
-//# sourceMappingURL=opencode-project-probe.js.map

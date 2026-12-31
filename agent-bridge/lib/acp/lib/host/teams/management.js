@@ -1,5 +1,5 @@
-import { createMemberModels } from "./member-models.js";
-import { captureSubagentTree, observeDormantSubagentRoot, subagentPaths } from "../subagent/tree.js";
+import { createMemberModels } from './member-models.js';
+import { captureSubagentTree, observeDormantSubagentRoot, subagentPaths } from '../subagent/tree.js';
 import { LlmError } from '@deepseek-ai/dsh-llm';
 /** ACP controls supplement the native tree without owning a separate Team roster. */
 export function createTeamManagement(ctx, owns, readBindingProvider = async () => undefined, modelDependencies) {
@@ -173,4 +173,3 @@ export function createTeamManagement(ctx, owns, readBindingProvider = async () =
         },
     };
 }
-//# sourceMappingURL=management.js.map

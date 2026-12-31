@@ -14,4 +14,3 @@ const reviewOperations = [
 export function reviewOperation(value) {
     return reviewOperations.find((kind) => kind === value);
 }
-//# sourceMappingURL=review-history.js.map

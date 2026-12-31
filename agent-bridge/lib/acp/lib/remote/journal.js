@@ -51,12 +51,12 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
 /** Owned session audit and activity reads, including resumable streams. */
-import { ACP_ACTIVITY_WINDOW_BATCH_LIMIT } from "../contract/remote.js";
+import { ACP_ACTIVITY_WINDOW_BATCH_LIMIT } from '../contract/remote.js';
 import { setImmediate } from 'node:timers/promises';
-import { activitySummary } from "../domain/policy/activity-summary.js";
-import { validateSessionId } from "./access.js";
-import { acpRemoteFailure, badRequest } from "./errors.js";
-import { matchesDiagnosticView } from "../contract/diagnostics.js";
+import { activitySummary } from '../domain/policy/activity-summary.js';
+import { validateSessionId } from './access.js';
+import { acpRemoteFailure, badRequest } from './errors.js';
+import { matchesDiagnosticView } from '../contract/diagnostics.js';
 export class SessionJournal {
     resolved;
     access;
@@ -503,4 +503,3 @@ function validateActivityReadRequest(limit, filter) {
             throw badRequest('ACP activity filter value is invalid');
     }
 }
-//# sourceMappingURL=journal.js.map

@@ -1,9 +1,9 @@
 import { agentEvents } from '@deepseek-ai/dsh-agent';
 import { LlmError } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
-import { isShareViewerMessage } from "../../contract/message-source.js";
-import { hostLocale } from "./host-locale.js";
-import { sessionAudience } from "./session-audience.js";
+import { isShareViewerMessage } from '../../contract/message-source.js';
+import { hostLocale } from './host-locale.js';
+import { sessionAudience } from './session-audience.js';
 function denied(ctx) {
     return LlmError.fromFailure({
         code: 'ACP_SESSION_REFERENCE_DENIED',
@@ -213,4 +213,3 @@ export function installSessionReferenceGuard(ctx, ownsProvider) {
         scope.on('agent/pre-step', gate(true), { prepend: true });
     });
 }
-//# sourceMappingURL=session-reference-guard.js.map

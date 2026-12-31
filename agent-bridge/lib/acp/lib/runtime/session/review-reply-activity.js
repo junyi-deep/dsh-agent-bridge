@@ -1,5 +1,5 @@
-import { readReviewOperationDetail, safeReviewExplanation } from "../../contract/review-operation-detail.js";
-import { isReviewDecision } from "../../domain/policy/events.js";
+import { readReviewOperationDetail, safeReviewExplanation } from '../../contract/review-operation-detail.js';
+import { isReviewDecision } from '../../domain/policy/events.js';
 /** Correlate the audit commit with the response that passed this exact request's final runtime guards. */
 export function observeReviewReply(publish) {
     let review;
@@ -60,4 +60,3 @@ export function observeReviewReply(publish) {
         },
     };
 }
-//# sourceMappingURL=review-reply-activity.js.map

@@ -52,7 +52,7 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
 });
 /** Bounded cleanup of the host provider's managed range, independent of command outcome. */
 import { deadline } from '@deepseek-ai/dsh-timeout';
-import { waitWithin } from "./timeout.js";
+import { waitWithin } from './timeout.js';
 export async function observeSubprocessExit(handle, ms, signal) {
     const env_1 = { stack: [], error: void 0, hasError: false };
     try {
@@ -102,4 +102,3 @@ export async function stopSubprocess(handle, options) {
     warn('dsh-acp: managed-range exit was not confirmed within the cleanup budget; host cleanup remains responsible');
     return false;
 }
-//# sourceMappingURL=cleanup.js.map

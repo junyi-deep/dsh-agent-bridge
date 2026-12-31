@@ -15,12 +15,12 @@
  * 绝不把一次选择升格为 always 类 optionId。`asked` 里的 optionId 保持精确，
  * 其余外部字段按持久化边界有界化。
  *
- * @module @zaimokuza/dsh-acp-adapter/domain/policy/events
+ * @module dsh-agent-bridge/domain/policy/events
  */
-import { readReviewOperationDetail, safeReviewExplanation, } from "../../contract/review-operation-detail.js";
-import { reviewSources } from "../../contract/review-source.js";
+import { readReviewOperationDetail, safeReviewExplanation, } from '../../contract/review-operation-detail.js';
+import { reviewSources } from '../../contract/review-source.js';
 import { createHash } from 'node:crypto';
-import { createSensitiveFieldMatcher, isPublicTokenArgument, redactSecretText as redactCommonSecretText, } from "../observability/redaction.js";
+import { createSensitiveFieldMatcher, isPublicTokenArgument, redactSecretText as redactCommonSecretText, } from '../observability/redaction.js';
 /** 审批审计 entry 在 sidecar 里的 `kind`（src/persistence/sidecar.ts entry 联合的判别值之一）。 */
 export const ACP_PERMISSION_AUDIT_KIND = 'permission';
 export const reviewDecisionVias = reviewSources.map((source) => `${source}-ai`);
@@ -331,4 +331,3 @@ export function createPermissionDecidedAudit(init) {
         ...(init.note === undefined ? {} : { note: init.note }),
     };
 }
-//# sourceMappingURL=events.js.map

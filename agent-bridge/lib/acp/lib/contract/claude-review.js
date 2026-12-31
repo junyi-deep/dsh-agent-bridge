@@ -1,5 +1,5 @@
-import { validExecutableCommand } from "./agent-config.js";
-import { ACP_CONFIG_IDENTIFIER_MAX } from "./config-options.js";
+import { validExecutableCommand } from './agent-config.js';
+import { ACP_CONFIG_IDENTIFIER_MAX } from './config-options.js';
 /** --cli is a feature of the local Claude Agent executable, not an ACP command. */
 export function isLocalClaudeReviewProfile({ command, args, env, }) {
     return (validExecutableCommand(command) &&
@@ -15,4 +15,3 @@ export function isClaudeReviewModel(value) {
         value.length <= ACP_CONFIG_IDENTIFIER_MAX &&
         /^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]*(?:\[1m\])?$/i.test(value));
 }
-//# sourceMappingURL=claude-review.js.map

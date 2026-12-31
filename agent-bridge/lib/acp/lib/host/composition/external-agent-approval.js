@@ -1,7 +1,7 @@
 import { agentEvents } from '@deepseek-ai/dsh-agent';
 import { randomUUID } from 'node:crypto';
-import { createTeamToolContext } from "../teams/tool-context.js";
-import { NO_EXTERNAL_POLICY, } from "../../domain/policy/permissions.js";
+import { createTeamToolContext } from '../teams/tool-context.js';
+import { NO_EXTERNAL_POLICY, } from '../../domain/policy/permissions.js';
 /**
  * ACP owns these requests and their durable audit. Reuse the public native
  * answerer chain and pending card, without changing the Session policy that
@@ -101,4 +101,3 @@ export function externalAgentApproval(ctx, getAgent, pending) {
         },
     };
 }
-//# sourceMappingURL=external-agent-approval.js.map

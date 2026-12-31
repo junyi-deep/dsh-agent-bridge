@@ -1,4 +1,4 @@
-import { isReviewModelId } from "./review-source.js";
+import { isReviewModelId } from './review-source.js';
 export const DEFAULT_DEVIN_REVIEW_MODEL = 'swe-2-high';
 export const isDevinReviewModel = isReviewModelId;
 // These are CLI startup spellings. The ACP session advertises its own mode IDs.
@@ -43,4 +43,3 @@ export function isDevinAcpArgs(args) {
 export function devinChangesPermissionMode(optionId) {
     return optionId === 'plan_bypass' || optionId === 'bypass' || optionId === 'plan_accept_edits';
 }
-//# sourceMappingURL=devin-review.js.map

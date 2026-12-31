@@ -18,4 +18,3 @@ export function activityHostToolControlOutcome(detail, row) {
         return undefined;
     return value;
 }
-//# sourceMappingURL=tool-control-outcome.js.map

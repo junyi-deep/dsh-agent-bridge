@@ -1,8 +1,8 @@
 import { closeSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, rmdirSync, statfsSync, statSync, writeFileSync, } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { dirname, join } from 'node:path';
-import { activityDetailPackingEnabled, decodeActivityDetails, encodeActivityDetails, registerActivityCodec, setActivityPacking, } from "./activity-detail-codec.js";
-import { migrateSidecarSchema } from "./sidecar-schema.js";
+import { activityDetailPackingEnabled, decodeActivityDetails, encodeActivityDetails, registerActivityCodec, setActivityPacking, } from './activity-detail-codec.js';
+import { migrateSidecarSchema } from './sidecar-schema.js';
 function fileBytes(path) {
     return statSync(path, { throwIfNoEntry: false })?.size ?? 0;
 }
@@ -238,4 +238,3 @@ export function inspectSidecar(path) {
         db.close();
     }
 }
-//# sourceMappingURL=sidecar-maintenance-operation.js.map

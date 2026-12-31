@@ -1,14 +1,15 @@
-import { identifiedPlanActivity } from "./identified-plans.js";
-import { codexGuardianDenial } from "../../agents/codex.js";
-import { codeBuddyBashFailed, isCodeBuddyConnection } from "../../agents/codebuddy.js";
-import { EXTERNAL_DELEGATION_PENDING_LIMIT, ExternalDelegationNormalizer, } from "../../domain/subagent/external-delegation.js";
-import { ACP_ACTIVITY_RAW_MAX } from "../../persistence/sidecar.js";
-import { hostProgramCalls } from "../tools/program-call-receipts.js";
-import { hostFileDiff } from "../tools/file-diff-receipts.js";
-import { activityHostToolControlOutcome } from "../../contract/tool-control-outcome.js";
-import { acpModelConfigOption } from "../../contract/model-selection.js";
-import { AcpToolCallReducer } from "./tool-call-reducer.js";
-import { activitiesForNotification, activityStatus, withExternalDelegations, isTerminalActivityStatus, } from "./notification-activities.js";
+import { identifiedPlanActivity } from './identified-plans.js';
+import { codexGuardianDenial } from '../../agents/codex.js';
+import { codeBuddyBashFailed, isCodeBuddyConnection } from '../../agents/codebuddy.js';
+import { EXTERNAL_DELEGATION_PENDING_LIMIT, ExternalDelegationNormalizer, } from '../../domain/subagent/external-delegation.js';
+import { ACP_ACTIVITY_RAW_MAX } from '../../persistence/sidecar.js';
+import { observedMcp } from '../tools/tool-receipts.js';
+import { hostProgramCalls } from '../tools/program-call-receipts.js';
+import { hostFileDiff } from '../tools/file-diff-receipts.js';
+import { activityHostToolControlOutcome } from '../../contract/tool-control-outcome.js';
+import { acpModelConfigOption } from '../../contract/model-selection.js';
+import { AcpToolCallReducer } from './tool-call-reducer.js';
+import { activitiesForNotification, activityStatus, withExternalDelegations, isTerminalActivityStatus, } from './notification-activities.js';
 /** Reduce sparse ACP notifications into DSH rows in the same order as the streamed answer. */
 export function turnActivities(host) {
     const { sessionId, profile, profileKind, runtime, storage, terminalOutcomes, managedTurn, session, reply, scheduleContent, emitAgentContent, } = host;
@@ -136,7 +137,7 @@ export function turnActivities(host) {
         // leave missing results explicit instead of inferring execution exit.
         for (const activity of currentActivities.values()) {
             if (activity.kind !== 'plan' && !isTerminalActivityStatus(activity.status))
-                scheduleActivity({ ...activity, status: 'unfinished' });
+                scheduleActivity({ ...activity, status: activity.kind === 'tool' ? 'unknown' : 'unfinished' });
         }
     };
     const toolStartObservations = new Map();
@@ -154,8 +155,10 @@ export function turnActivities(host) {
     const toolContentBoundaries = new Map();
     const onUpdate = (notification) => {
         const update = notification.update;
-        if (runtime.options?.bridgeChildren && (notification.sessionId !== runtime.acpSessionId ||
-            ['subagent_update','session_message','session_message_chunk'].includes(update.sessionUpdate))) return;
+        if (runtime.bridgeChildren &&
+            (notification.sessionId !== runtime.acpSessionId ||
+                ['subagent_update', 'session_message', 'session_message_chunk'].includes(update.sessionUpdate)))
+            return;
         if (runtime.acpSessionId !== undefined && notification.sessionId !== runtime.acpSessionId) {
             // Child output belongs to a previously announced native child. Its
             // session-scoped tool ids, usage and settings never update the parent.
@@ -166,7 +169,9 @@ export function turnActivities(host) {
         if (update.sessionUpdate === 'usage_update' || update.sessionUpdate === 'config_option_update')
             managedTurn?.observe(notification, acpModelConfigOption(runtime.configOptions)?.currentValue);
         const observedAt = Date.now();
-        const delegation = runtime.options?.bridgeChildren ? undefined : delegationNormalizer.acceptNotification(notification, observedAt);
+        const delegation = runtime.bridgeChildren
+            ? undefined
+            : delegationNormalizer.acceptNotification(notification, observedAt);
         if (delegation !== undefined)
             externalDelegations.push(delegation);
         const completedFact = delegation === undefined ? undefined : factFromObservation(delegation, observedAt);
@@ -215,17 +220,24 @@ export function turnActivities(host) {
         if (isToolUpdate) {
             const program = update[hostProgramCalls];
             const file = update[hostFileDiff];
+            // Normalize once, before sparse patches reach either the observer or
+            // the durable activity journal. Later patches cannot overwrite a terminal.
+            const outcome = update._meta?.['dsh/outcome'];
+            const status = update.status === 'failed' &&
+                (outcome === 'rejected' || outcome === 'cancelled' || outcome === 'unknown')
+                ? outcome
+                : update.status;
             const patch = {
                 callId: toolId,
                 ...(update.title === undefined ? {} : { title: update.title }),
                 ...(update.name === undefined ? {} : { name: update.name }),
                 ...(update.kind === undefined ? {} : { kind: update.kind }),
-                ...(update.status === undefined
+                ...(status === undefined
                     ? {}
                     : {
                         status: isCodeBuddyConnection(profile, runtime.agentInfo?.name) && codeBuddyBashFailed(update)
                             ? 'failed'
-                            : update.status,
+                            : status,
                     }),
                 ...(update.rawInput === undefined ? {} : { rawInput: update.rawInput }),
                 ...(update.rawOutput === undefined ? {} : { rawOutput: update.rawOutput }),
@@ -235,6 +247,13 @@ export function turnActivities(host) {
                 ...(update.content === undefined ? {} : { content: update.content }),
             };
             toolCall = toolCallReducer.apply(patch, { externalSignalAborted: host.signal?.aborted === true });
+            const mcp = update[observedMcp];
+            host.toolPrompt?.observe({
+                ...toolCall,
+                sessionUpdate: 'tool_call',
+                toolCallId: toolId,
+                status: toolCall.status === 'running' ? 'in_progress' : toolCall.status,
+            }, mcp ?? (update._meta?.is_mcp_tool_call || update.name?.startsWith('mcp__') ? {} : undefined));
             const terminal = isTerminalActivityStatus(activityStatus(toolCall.status));
             const previousTerminal = toolContentBoundaries.get(toolId);
             if (previousTerminal === undefined || (previousTerminal && !terminal)) {
@@ -345,8 +364,8 @@ export function turnActivities(host) {
         }
     };
     const finishExternalDelegations = () => {
-        if (runtime.options?.bridgeChildren && !externalDelegations.length)
-            externalDelegations.push(...runtime.options.bridgeChildren.projections(true));
+        if (runtime.bridgeChildren && !externalDelegations.length)
+            externalDelegations.push(...runtime.bridgeChildren.projections(true));
         for (const fact of delegationNormalizer.finishPrompt(Date.now())) {
             rememberExternalFact(fact);
             const toolCallId = fact.sourceToolCallId;
@@ -436,4 +455,3 @@ export function turnActivities(host) {
         written: () => activityWriteTail,
     };
 }
-//# sourceMappingURL=turn-activities.js.map

@@ -1,4 +1,4 @@
-import { acpCanonicalHash16, isPlainObject, stableStringify } from "./sidecar-values.js";
+import { acpCanonicalHash16, isPlainObject, stableStringify } from './sidecar-values.js';
 /** Reference the last settled reply without duplicating its content in the sidecar. */
 export function continuationSourceKey(owner, binding) {
     if (!binding.committedPromptOrdinal)
@@ -238,4 +238,3 @@ export function toBindingRecord(time, raw) {
         dshCommittedSeq,
     };
 }
-//# sourceMappingURL=binding-records.js.map

@@ -1,7 +1,7 @@
-import { codexRetryClock } from "../../agents/codex.js";
-import { classifyCodeBuddyError, codeBuddyFailureHint, codeBuddyRefusalError, hasQuotaScope, } from "./codebuddy-error.js";
-import { ACP_ERROR_CODES, publicAcpErrorMessage } from "./errors.js";
-import { classifyOpenCodeError, openCodeFailureHint } from "./opencode-error.js";
+import { codexRetryClock } from '../../agents/codex.js';
+import { classifyCodeBuddyError, codeBuddyFailureHint, codeBuddyRefusalError, hasQuotaScope, } from './codebuddy-error.js';
+import { ACP_ERROR_CODES, publicAcpErrorMessage } from './errors.js';
+import { classifyOpenCodeError, openCodeFailureHint } from './opencode-error.js';
 const codexPeer = '@agentclientprotocol/codex-acp';
 const claudePeer = '@agentclientprotocol/claude-agent-acp';
 export function isDevinResourceError(value) {
@@ -544,4 +544,3 @@ export function requestFailureMessage(error, code, zh, options = {}) {
         return publicAcpErrorMessage(message);
     return zh ? 'Agent 无法完成本次请求。' : 'The Agent could not complete this request.';
 }
-//# sourceMappingURL=request-error.js.map

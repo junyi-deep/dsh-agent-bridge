@@ -1,9 +1,9 @@
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { AcpRestoreUnsupportedError } from "../../runtime/session/session-runtime.js";
-import { isAcpModelOrReasoningOption } from "../../contract/config-options.js";
-import { acpReplayPayloadOf } from "../../domain/session/acp-replay-payload.js";
-import { redactSecretText } from "../../domain/observability/redaction.js";
-import { acpCanonicalHash16, continuationSourceKey } from "../../persistence/sidecar.js";
+import { AcpRestoreUnsupportedError } from '../../runtime/session/session-runtime.js';
+import { isAcpModelOrReasoningOption } from '../../contract/config-options.js';
+import { acpReplayPayloadOf } from '../../domain/session/acp-replay-payload.js';
+import { redactSecretText } from '../../domain/observability/redaction.js';
+import { acpCanonicalHash16, continuationSourceKey } from '../../persistence/sidecar.js';
 export function directTextDigest(message) {
     if (message?.source.kind !== 'user' ||
         !message.content.length ||
@@ -168,4 +168,3 @@ export async function startHistoryContinuation({ runtime, source, sidecar, sessi
     runtime.commitLaunchRestore();
     return replacement;
 }
-//# sourceMappingURL=history-continuation.js.map

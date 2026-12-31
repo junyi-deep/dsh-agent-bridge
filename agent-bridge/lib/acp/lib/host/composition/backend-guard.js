@@ -1,17 +1,17 @@
 import { LlmError } from '@deepseek-ai/dsh-llm';
 import { appendPluginRecord } from '@deepseek-ai/dsh-session-store';
-import { installMemberRouteGuard } from "../teams/member-route-guard.js";
-import { readSessionFacts } from "./session-facts.js";
-import { acpCanonicalHash16, modeIntentBindingKey } from "../../persistence/sidecar.js";
-import { unsentModelSwitchRecord } from "../../domain/session/unsent-model-switch.js";
-import { acpAgentIdFromRoute } from "../../domain/session/agent-config.js";
-import { isAcpSessionModelSwitch, requiresAcpModelSwitchExit } from "../../contract/model-transition.js";
-import { isAutoResumeMessage } from "../../contract/message-source.js";
-import { isAcpAgentManagedModel } from "../../contract/model-selection.js";
-import { managedModelResendSource, readCommittedModelRetry } from "./managed-model-resend.js";
-import { permitsManagedModelScope, managedModelUnavailable } from "./managed-model.js";
-import { installNamedModelCompaction } from "./named-model-compaction.js";
-import { hostLocale } from "./host-locale.js";
+import { installMemberRouteGuard } from '../teams/member-route-guard.js';
+import { readSessionFacts } from './session-facts.js';
+import { acpCanonicalHash16, modeIntentBindingKey } from '../../persistence/sidecar.js';
+import { unsentModelSwitchRecord } from '../../domain/session/unsent-model-switch.js';
+import { acpAgentIdFromRoute } from '../../domain/session/agent-config.js';
+import { isAcpSessionModelSwitch, requiresAcpModelSwitchExit } from '../../contract/model-transition.js';
+import { isAutoResumeMessage } from '../../contract/message-source.js';
+import { isAcpAgentManagedModel } from '../../contract/model-selection.js';
+import { managedModelResendSource, readCommittedModelRetry } from './managed-model-resend.js';
+import { permitsManagedModelScope, managedModelUnavailable } from './managed-model.js';
+import { installNamedModelCompaction } from './named-model-compaction.js';
+import { hostLocale } from './host-locale.js';
 function transitionError(code, message, cause) {
     return LlmError.fromFailure({ message, code }, cause instanceof Error ? { cause } : undefined);
 }
@@ -101,10 +101,13 @@ export function installAcpBackendGuard(ctx, options) {
                 return { kind: 'enter', messages: [] };
             const previous = session.requestHeader()?.config.provider;
             const slot = projectionCtx.get('agentBridgeKernelSwitch', false)?.gate(agent, modelSelection);
-            if (slot === 'blocked') throw backendChangeRequiresNewSession(projectionCtx);
+            if (slot === 'blocked')
+                throw backendChangeRequiresNewSession(projectionCtx);
             // Compaction prices (and can prune) history for the step's fixed route.
             // An inherited header alone does not establish this session's backend.
-            if (slot !== 'new' && slot !== 'resume' && session.header.origin === undefined &&
+            if (slot !== 'new' &&
+                slot !== 'resume' &&
+                session.header.origin === undefined &&
                 previous !== undefined &&
                 previous !== modelSelection.provider &&
                 (options.ownsProvider(previous) || options.ownsProvider(modelSelection.provider)) &&
@@ -155,8 +158,9 @@ export function installAcpBackendGuard(ctx, options) {
             // A committed request identifies the backend that owns the transcript.
             // agent.model.current() is the future choice and must not stand in for it.
             const slot = projectionCtx.get('agentBridgeKernelSwitch', false)?.gate(payload.agent, resolved);
-            if (slot === 'blocked') throw backendChangeRequiresNewSession(projectionCtx);
-            const previous = slot === 'new' ? null : slot === 'resume' ? resolved : session.requestHeader()?.config ?? null;
+            if (slot === 'blocked')
+                throw backendChangeRequiresNewSession(projectionCtx);
+            const previous = slot === 'new' ? null : slot === 'resume' ? resolved : (session.requestHeader()?.config ?? null);
             const managed = targetProfile !== undefined && isAcpAgentManagedModel(resolved.model);
             if (managed && !permitsManagedModelScope(projectionCtx, payload.agent, resolved.model))
                 throw managedModelUnavailable();
@@ -296,4 +300,3 @@ export function installAcpBackendGuard(ctx, options) {
         });
     });
 }
-//# sourceMappingURL=backend-guard.js.map

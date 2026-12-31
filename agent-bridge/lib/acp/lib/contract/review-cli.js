@@ -1,11 +1,11 @@
-import { effectiveRuntimeOf } from "./agent-config.js";
-import { matchesAgentPeer } from "./agent-peer.js";
-import { approvalReviewAgent } from "./approval-review.js";
-import { isClaudeReviewModel, isLocalClaudeReviewProfile } from "./claude-review.js";
-import { supportsCodeBuddyReview, isCodeBuddyReviewModel, isLocalCodeBuddyReviewProfile } from "./codebuddy-review.js";
-import { isCodexReviewModel, isLocalCodexReviewProfile, supportsIsolatedCodexReview } from "./codex-review.js";
-import { isDevinReviewModel } from "./devin-review.js";
-import { isOpenCodeReviewModel } from "./opencode-review.js";
+import { effectiveRuntimeOf } from './agent-config.js';
+import { matchesAgentPeer } from './agent-peer.js';
+import { approvalReviewAgent } from './approval-review.js';
+import { isClaudeReviewModel, isLocalClaudeReviewProfile } from './claude-review.js';
+import { supportsCodeBuddyReview, isCodeBuddyReviewModel, isLocalCodeBuddyReviewProfile } from './codebuddy-review.js';
+import { isCodexReviewModel, isLocalCodexReviewProfile, supportsIsolatedCodexReview } from './codex-review.js';
+import { isDevinReviewModel } from './devin-review.js';
+import { isOpenCodeReviewModel } from './opencode-review.js';
 /** Reviewer eligibility never changes which business sessions may delegate an approval. */
 export function cliReviewer(id, profile) {
     const runtime = effectiveRuntimeOf(id, profile);
@@ -37,4 +37,3 @@ export const reviewModelValidators = {
     codex: isCodexReviewModel,
     codebuddy: isCodeBuddyReviewModel,
 };
-//# sourceMappingURL=review-cli.js.map

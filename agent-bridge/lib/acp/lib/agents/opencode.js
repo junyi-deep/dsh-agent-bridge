@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { ACP_CONFIG_IDENTIFIER_MAX } from "../contract/config-options.js";
+import { ACP_CONFIG_IDENTIFIER_MAX } from '../contract/config-options.js';
 export function isOpenCodePeer(agentName) {
     return agentName === 'OpenCode';
 }
@@ -95,4 +95,3 @@ export function isOpenCodeQuestion(agentName, request, tool) {
     }
     return isDeepStrictEqual(schema, { type: 'object', properties, required: [] });
 }
-//# sourceMappingURL=opencode.js.map

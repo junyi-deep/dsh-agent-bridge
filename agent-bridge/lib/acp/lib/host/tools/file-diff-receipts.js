@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { plainToolRecord } from "../../agents/mcp-tool.js";
-import { completeDiffText } from "../../contract/activity-diffs.js";
-import { isToolFileLabel } from "../../contract/tool-files.js";
+import { plainToolRecord } from '../../agents/mcp-tool.js';
+import { completeDiffText } from '../../contract/activity-diffs.js';
+import { isToolFileLabel } from '../../contract/tool-files.js';
 const totalLimit = 2 * 1024 * 1024;
 const perFileLimit = 64 * 1024;
 const receiptKey = 'zaimokuza.dsh/file-call';
@@ -144,4 +144,3 @@ export function matchesFileInput(file, input, locations) {
                     return label === file.args.file_path || label === file.diffs[0]?.path;
                 }))));
 }
-//# sourceMappingURL=file-diff-receipts.js.map

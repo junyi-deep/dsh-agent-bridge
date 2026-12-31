@@ -1,8 +1,8 @@
 import { Context } from '@deepseek-ai/cordis';
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { isAcpSessionModelSwitch, requiresAcpModelSwitchExit, supportsAcpSessionControls, } from "../../contract/model-transition.js";
-import { acpModelSelection } from "../../contract/model-selection.js";
-import { serviceIdentity } from "./service-identity.js";
+import { isAcpSessionModelSwitch, requiresAcpModelSwitchExit, supportsAcpSessionControls, } from '../../contract/model-transition.js';
+import { acpModelSelection } from '../../contract/model-selection.js';
+import { serviceIdentity } from './service-identity.js';
 function unavailable() {
     return LlmError.fromFailure({
         code: 'ACP_MODEL_SWITCH_UNAVAILABLE',
@@ -112,8 +112,7 @@ export function installNamedModelCompaction(inner, canSwitch, steps, ownsProvide
             };
         };
         const preSteps = new WeakMap();
-        const externalSwitch = (agent, target) =>
-            ownsProvider(target.provider) &&
+        const externalSwitch = (agent, target) => ownsProvider(target.provider) &&
             ['resume', 'new'].includes(ctx.get('agentBridgeKernelSwitch', false)?.gate(agent, target));
         const switchable = (agent, target) => {
             const preset = ctx.agentPresets.presetForSession(agent.session);
@@ -137,7 +136,8 @@ export function installNamedModelCompaction(inner, canSwitch, steps, ownsProvide
             if (name === 'agent/pre-step') {
                 const step = payload;
                 const terminal = args[1];
-                if (typeof terminal !== 'function' || !switchable(step.agent, step.modelSelection) && !externalSwitch(step.agent, step.modelSelection))
+                if (typeof terminal !== 'function' ||
+                    (!switchable(step.agent, step.modelSelection) && !externalSwitch(step.agent, step.modelSelection)))
                     return;
                 const hooks = hooksFor(carrier, name);
                 const owners = hooks?.map((hook) => hook.ctx);
@@ -179,7 +179,8 @@ export function installNamedModelCompaction(inner, canSwitch, steps, ownsProvide
                 const switching = switchable(agent, target);
                 // Discovery can finish in prepareCall. Capture the existing route now, but
                 // never authorize a switch until the dispatch connection verifies the Agent.
-                const continuation = (externalSwitch(agent, target) || (previous?.provider === target.provider && previous.model === target.model)) &&
+                const continuation = (externalSwitch(agent, target) ||
+                    (previous?.provider === target.provider && previous.model === target.model)) &&
                     acpModelSelection(target.model).kind === 'declared-model' &&
                     ownsProvider(target.provider) &&
                     preset === ctx.agentPresets.composedPreset(agent.ctx) &&
@@ -272,4 +273,3 @@ export function installNamedModelCompaction(inner, canSwitch, steps, ownsProvide
     });
     return admitted;
 }
-//# sourceMappingURL=named-model-compaction.js.map

@@ -1,7 +1,7 @@
 /** Preserve public Remote error codes and redact private subprocess diagnostics. */
 import { LlmError } from '@deepseek-ai/dsh-llm';
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol';
-import { AcpClientError, publicAcpErrorMessage } from "../protocol/v1/errors.js";
+import { AcpClientError, publicAcpErrorMessage } from '../protocol/v1/errors.js';
 export function acpRemoteError(error) {
     return new RemoteError(`dsh-acp/${error.category}`, error.message, {
         kind: error.kind,
@@ -24,7 +24,8 @@ export async function preserveAcpFailure(operation) {
     catch (error) {
         if (error instanceof AcpClientError)
             throw acpRemoteError(error);
-        if (error instanceof LlmError && (error.code === 'ACP_CODEX_SESSION_IN_USE' || error.code === 'ACP_CODEX_PROVIDER_CHANGED'))
+        if (error instanceof LlmError &&
+            (error.code === 'ACP_CODEX_SESSION_IN_USE' || error.code === 'ACP_CODEX_PROVIDER_CHANGED'))
             throw acpRemoteFailure('resume-conflict', error.message, error);
         if (error instanceof LlmError && error.code === 'ACP_SESSION_CWD_UNAVAILABLE')
             throw acpRemoteFailure('resume-conflict', error.message, error);
@@ -35,4 +36,3 @@ export async function preserveAcpFailure(operation) {
         throw new RemoteError('gateway/internal', 'The ACP operation failed.', {}, { cause: error });
     }
 }
-//# sourceMappingURL=errors.js.map

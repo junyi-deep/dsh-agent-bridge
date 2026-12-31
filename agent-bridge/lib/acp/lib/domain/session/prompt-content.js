@@ -1,8 +1,8 @@
 import { Buffer } from 'node:buffer';
-import { isAutoResumeMessage, isShareViewerMessage } from "../../contract/message-source.js";
-import { isSkillLoader } from "./host-system-prompt.js";
-import { currentModelContextSnapshots } from "./model-context-snapshots.js";
-import { generatedContextBlock, hostInstructionsLead, generatedContextSeparator, } from "../../runtime/text-block-boundary.js";
+import { isAutoResumeMessage, isShareViewerMessage } from '../../contract/message-source.js';
+import { isSkillLoader } from './host-system-prompt.js';
+import { currentModelContextSnapshots } from './model-context-snapshots.js';
+import { generatedContextBlock, hostInstructionsLead, generatedContextSeparator, } from '../../runtime/text-block-boundary.js';
 /** A prompt block that cannot be represented by the negotiated ACP bridge. */
 export class AcpPromptContentError extends Error {
     constructor(message) {
@@ -331,4 +331,3 @@ export async function prepareAcpPrompt(messages, options) {
     ]);
     return { content: blocks, projection: { key, prefixLength: blocks.length - admittedBlockCount } };
 }
-//# sourceMappingURL=prompt-content.js.map

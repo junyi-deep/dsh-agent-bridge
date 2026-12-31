@@ -1,11 +1,11 @@
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { acpLaunchEnvironment, profileLauncher } from "../../domain/session/launch-fingerprint.js";
-import { buildAcpSpawnPlan } from "../../domain/policy/sandbox.js";
-import { prepareAgyPreToolUseLaunch } from "../../runtime/process/agy-pre-tool-use.js";
-import { prepareOpenCodeProjectPermissions } from "../../runtime/process/opencode-project-permissions.js";
+import { acpLaunchEnvironment, profileLauncher } from '../../domain/session/launch-fingerprint.js';
+import { buildAcpSpawnPlan } from '../../domain/policy/sandbox.js';
+import { prepareAgyPreToolUseLaunch } from '../../runtime/process/agy-pre-tool-use.js';
+import { prepareOpenCodeProjectPermissions } from '../../runtime/process/opencode-project-permissions.js';
 import { isAbsolute } from 'node:path';
-import { windowsAgentCommand } from "../../runtime/process/windows-npm-launch.js";
-import { probeOpenCodeProjectPermissions } from "./opencode-project-probe.js";
+import { windowsAgentCommand } from '../../runtime/process/windows-npm-launch.js';
+import { probeOpenCodeProjectPermissions } from './opencode-project-probe.js';
 /** Python falls back to OS proxy settings only when no environment proxy wins. */
 function hasExplicitProxyEnvironment(env) {
     for (const name of ['http', 'https', 'all', 'no', 'ftp', 'ws', 'wss']) {
@@ -44,7 +44,7 @@ export async function prepareAgentLaunch(runtime, config, hook, host) {
     let env = await acpLaunchEnvironment({ config });
     // Discovery can initialize this process before MCP tools become available;
     // the same connection needs the bypass when its first DSH session is opened.
-    if (runtime === 'codex' || runtime === 'devin')
+    if (config.nativeKernel || runtime === 'codex' || runtime === 'devin')
         env = loopbackEnvironment(env, ['127.0.0.1']);
     // Official Antigravity connects to its own local harness at these two hosts.
     // Sending that WebSocket through a system SOCKS proxy requires an optional
@@ -99,4 +99,3 @@ export async function prepareAgentLaunch(runtime, config, hook, host) {
     }
     return { argv: plan.argv, env: plan.env, spawnPlan: plan };
 }
-//# sourceMappingURL=agent-launch.js.map

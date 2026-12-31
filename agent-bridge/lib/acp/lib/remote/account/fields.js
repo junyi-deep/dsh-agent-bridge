@@ -191,4 +191,3 @@ export function agyUsageFailure(diagnostic) {
 export function hasAccountFields(fields) {
     return fields.plan !== null || fields.credits !== null || fields.windows.length > 0;
 }
-//# sourceMappingURL=fields.js.map

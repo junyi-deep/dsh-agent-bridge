@@ -1,9 +1,9 @@
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { memberModeError } from "./delegated-member-mode.js";
-import { teamModeChoices } from "../../contract/session-modes.js";
-import { acpConfigOptionKind, isAcpModelOrReasoningOption } from "../../contract/config-options.js";
-import { modeIntentBindingKey } from "../../persistence/sidecar.js";
-import { confirmsAgentOption, preselectionUnavailable } from "./first-turn-options.js";
+import { memberModeError } from './delegated-member-mode.js';
+import { teamModeChoices } from '../../contract/session-modes.js';
+import { acpConfigOptionKind, isAcpModelOrReasoningOption } from '../../contract/config-options.js';
+import { modeIntentBindingKey } from '../../persistence/sidecar.js';
+import { confirmsAgentOption, preselectionUnavailable } from './first-turn-options.js';
 function sameOptionWrite(left, right) {
     return (left.kind === right.kind &&
         left.id === right.id &&
@@ -402,7 +402,8 @@ export class SessionControls {
             return;
         const selection = this.confirmedModes.get(sessionId);
         if (selection === undefined ||
-            selection.agentSessionId !== (settingsChanged ? runtime.acpSessionId : runtime.cancelledSessionRefreshBindingId) ||
+            selection.agentSessionId !==
+                (settingsChanged ? runtime.acpSessionId : runtime.cancelledSessionRefreshBindingId) ||
             selection.owner !== this.access.owner(runtime))
             return;
         // A vendor may change modes while handling the turn. Preserve only the
@@ -677,4 +678,3 @@ export function acpSelectValues(option) {
         return new Set();
     return new Set(option.options.flatMap((entry) => ('options' in entry ? entry.options : [entry])).map((entry) => entry.value));
 }
-//# sourceMappingURL=session-controls.js.map

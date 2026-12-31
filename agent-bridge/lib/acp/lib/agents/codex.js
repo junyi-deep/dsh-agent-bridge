@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { plainToolRecord } from "./mcp-tool.js";
+import { plainToolRecord } from './mcp-tool.js';
 /** Identifies the AIR wire format only. Each historical child still needs replay verification. */
 export function isCodexMessageForkPeer(agent) {
     return agent?.name === '@agentclientprotocol/codex-acp';
@@ -205,4 +205,3 @@ export function codexConflictsWithTool(call, serverName, tool) {
             (Object.hasOwn(input, 'tool') && input.tool !== tool))) ||
         (call._meta != null && Object.hasOwn(call._meta, 'is_mcp_tool_call') && call._meta.is_mcp_tool_call !== true));
 }
-//# sourceMappingURL=codex.js.map

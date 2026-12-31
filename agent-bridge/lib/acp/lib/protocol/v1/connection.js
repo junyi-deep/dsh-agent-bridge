@@ -1,6 +1,9 @@
-import { hasModelSpecificConfiguration } from "../../agents/compatibility.js";
-import { codexMessageForkMeta } from "../../agents/codex.js";
-import { isLargeDevinCatalog } from "../../agents/devin.js";
+import { NativeRequestError } from '../../runtime/session/native-driver.js';
+import { NativeConnection } from '../../runtime/session/native-connection.js';
+import { claudeSignedOut } from '../../contract/commands.mjs';
+import { hasModelSpecificConfiguration } from '../../agents/compatibility.js';
+import { codexMessageForkMeta } from '../../agents/codex.js';
+import { isLargeDevinCatalog } from '../../agents/devin.js';
 /**
  * ACP 协议连接（自 acp-client.ts 切出的协议半；进程半——spawn、stdio 泵、
  * stderr 环、拆除梯子、托管范围清理——见 src/runtime/process/agent-process.ts）：
@@ -18,8 +21,7 @@ import { isLargeDevinCatalog } from "../../agents/devin.js";
  *   （fail closed，不自制 child_process 回退）。
  * - 客户端能力固定最小化：只有 read/write 两个 FS handler 均已接线时才广告 fs；terminal
  *   只有完整 terminal host 接线时广告；MCP 与 form elicitation 在 host/client seam 完整接线时按协商事实广告（URL elicitation 未实现，永不广告）。
- *   `session/update` 在连接边界保留标准 v1 事件；仅宿主 runtime 明确开启
- *   Claude draft 扩展时，才额外接收/验证 native-subagent 草案事件。
+ *   仅当运行时支持子会话归属检查时，才在连接中协商标准 ACP 子会话。
  * - 全 RPC deadline：initialize/new/load/resume/list/set_config_option/
  * set_mode 各带预算常量（下方 `DEFAULT_*_TIMEOUT_MS`）， 增 close/delete
  *   清理类预算（`DEFAULT_SESSION_CLEANUP_TIMEOUT_MS` 10s），且全部接受
@@ -42,7 +44,7 @@ import { isLargeDevinCatalog } from "../../agents/devin.js";
  *
  * 本包 tsconfig 用 `types: []`（不含 node 全局类型）；本文件是 host 侧协议/子进程
  * 接缝模块，经下方 triple-slash reference 显式引入 @types/node，不改动共享 tsconfig。
- * @module @zaimokuza/dsh-acp-adapter/protocol/v1/connection
+ * @module dsh-agent-bridge/protocol/v1/connection
  */
 /// <reference types="node" />
 import fs from 'node:fs';
@@ -50,14 +52,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { clearTimeout, setTimeout } from 'node:timers';
-import * as acp from '@agentclientprotocol/sdk/unstable';
-import { AcpAgentProcess } from "../../runtime/process/agent-process.js";
-import { processWarningReporter } from "../../runtime/process/warnings.js";
-import { ACP_SUBPROCESS_UNAVAILABLE_MESSAGE } from "../../runtime/process/subprocess.js";
-import { acpConfigOptionsSnapshot, advertisesIndependentModelControls, isModelConfigOption } from "./config-options.js";
-import { AcpClientError, AcpDisconnectedError } from "./errors.js";
-import { PromptQuotaWindows } from "./quota-window.js";
-import { classifyRequestError, requestFailureMessage } from "./request-error.js";
+import { acpSdk, isRequestError } from './sdk.js';
+import { AcpAgentProcess } from '../../runtime/process/agent-process.js';
+import { processWarningReporter } from '../../runtime/process/warnings.js';
+import { ACP_SUBPROCESS_UNAVAILABLE_MESSAGE } from '../../runtime/process/subprocess.js';
+import { acpConfigOptionsSnapshot, advertisesIndependentModelControls, isModelConfigOption } from './config-options.js';
+import { AcpClientError, AcpDisconnectedError } from './errors.js';
+import { PromptQuotaWindows } from './quota-window.js';
+import { classifyRequestError, requestFailureMessage } from './request-error.js';
 export const DEFAULT_INITIALIZE_TIMEOUT_MS = 15_000;
 const DEFAULT_PROBE_TIMEOUT_MS = 30_000;
 /**
@@ -77,7 +79,6 @@ export class AcpSteeringRequestError extends Error {
         this.name = 'AcpSteeringRequestError';
     }
 }
-
 function record(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -93,13 +94,16 @@ export function supportsFork(capabilities) {
 /** SDK 连接关闭时拒绝挂起请求的文案（实测）。 */
 const CONNECTION_CLOSED_MESSAGE = 'ACP connection closed';
 function isConnectionClosedError(error) {
-    return error instanceof Error && !(error instanceof acp.RequestError) && error.message === CONNECTION_CLOSED_MESSAGE;
+    return error instanceof Error && !isRequestError(error) && error.message === CONNECTION_CLOSED_MESSAGE;
 }
 /** Devin explicitly identifies a lock held by another client with a retryable structured error. */
 export function isRetryableAcpSessionLock(error) {
-    if (error instanceof acp.RequestError && error.code === -32600 && error.data?.reason === 'thread_active_writer')
+    if ((error instanceof NativeRequestError || isRequestError(error)) &&
+        error.code === -32600 &&
+        record(error.data) &&
+        error.data.reason === 'thread_active_writer')
         return true;
-    if (!(error instanceof acp.RequestError) || error.code !== -32015)
+    if (!isRequestError(error) || error.code !== -32015)
         return false;
     const data = error.data;
     return (typeof data === 'object' &&
@@ -196,7 +200,7 @@ async function probeModelConfigurations(conn, session, initialOptions, options, 
     const isRejectedOption = (error) => conn.isTransportAvailable &&
         error instanceof AcpClientError &&
         error.kind === 'protocol-error' &&
-        error.cause instanceof acp.RequestError;
+        isRequestError(error.cause);
     const capture = async (sessionId, value) => {
         let snapshot;
         if (sessionId === session.sessionId && value === model.currentValue)
@@ -321,24 +325,11 @@ function internalFileRead(owner, params) {
  * 与 v1 initialize 协商、typed 会话方法及 probe；构造即 spawn（错误经
  * initialize 分类暴露）；用毕必须 {@link close}（幂等），否则子进程残留。
  */
-async function claudeSignedOut(connection, signal) {
-  if (
-    connection.agentInfo?.name !== '@agentclientprotocol/claude-agent-acp' ||
-    connection.agentCapabilities?.auth?.status == null
-  )
-    return false
-  const status = await connection.rpc(
-    'auth/status',
-    (agent) => agent.request('auth/status', {}),
-    { signal },
-    6500,
-  )
-  return status.state === 'unauthenticated'
-}
 export class AcpClientConnection {
-    async satClaudeSignedOut(signal) {
+    async bridgeClaudeSignedOut(signal) {
         return claudeSignedOut(this, signal);
     }
+    bridgeCheckedAuth = false;
     spec;
     command;
     process;
@@ -404,7 +395,7 @@ export class AcpClientConnection {
         }
         this.spec = spec;
         this.command = command;
-        this.clientInfo = options.clientInfo ?? { name: '@zaimokuza/dsh-acp-adapter', version: '0.0.0' };
+        this.clientInfo = options.clientInfo ?? { name: 'dsh-agent-bridge', version: '0.0.0' };
         this.initializeTimeoutMs = options.initializeTimeoutMs ?? DEFAULT_INITIALIZE_TIMEOUT_MS;
         this.onPermissionRequest = options.onPermissionRequest;
         this.onElicitationRequest = options.onElicitationRequest;
@@ -418,7 +409,7 @@ export class AcpClientConnection {
         if (options.onSessionUpdate !== undefined)
             this.updateListeners.add(options.onSessionUpdate);
         // Validate the pinned SDK dispatch seam before acquiring a child process.
-        const client = acp.client();
+        const client = acpSdk().client();
         this.bridgeChildren = options.bridgeChildren;
         const app = this.registerClientHandlers(client);
         // 结构化 spawn：argv 直达 seam，不经 shell（堵注入面； 经 spawnPlan/wrapArgv 包
@@ -432,7 +423,7 @@ export class AcpClientConnection {
         }, options);
         // Node 的 toWeb 与 SDK 期望的 lib.dom 流类型在 BYOB reader 签名上有结构性出入，
         // 仅在接缝处做一次显式收窄（运行时是同一套 Node web stream 实现；sdk-contract 先例）。
-        const stream = acp.ndJsonStream(Writable.toWeb(this.process.stdin), Readable.toWeb(this.process.stdout));
+        const stream = acpSdk().ndJsonStream(Writable.toWeb(this.process.stdin), Readable.toWeb(this.process.stdout));
         this.conn = app.connect(stream);
         this.connectionFailure = Promise.race([
             this.process.failureArm,
@@ -542,9 +533,14 @@ export class AcpClientConnection {
                 // Let the owner switch projection at the actual dispatch boundary.
                 // A failure before this callback is known local; after it, remote
                 // acceptance may be uncertain.
-                if (onDispatch?.() === false) return Promise.resolve({ outcome: 'promptRequired' });
+                if (onDispatch?.() === false)
+                    return Promise.resolve({ outcome: 'promptRequired' });
                 remoteRequestSent = true;
-                return agent.request('_session/steering', { sessionId, prompt, _meta: { steering: { idleBehavior: 'promptRequired' } } });
+                return agent.request('_session/steering', {
+                    sessionId,
+                    prompt,
+                    _meta: { steering: { idleBehavior: 'promptRequired' } },
+                });
             }, {}, DEFAULT_SESSION_WRITE_TIMEOUT_MS);
         }
         catch (error) {
@@ -861,7 +857,7 @@ export class AcpClientConnection {
             }
             callerOnUpdate?.(notification);
         };
-        const conn = new AcpClientConnection(spec, { initializeTimeoutMs: timeout, ...connectionOptions });
+        const conn = openKernelConnection(spec, { initializeTimeoutMs: timeout, ...connectionOptions });
         const createdSessions = [];
         let capabilities;
         const cleanupResults = [];
@@ -880,8 +876,8 @@ export class AcpClientConnection {
         try {
             let init;
             try {
-                conn.assertNotAborted('initialize', signal);
-                init = await conn.initialize();
+                signal?.throwIfAborted();
+                init = await conn.initialize(signal ? { signal } : {});
                 capabilities = init.agentCapabilities;
             }
             catch (error) {
@@ -889,14 +885,14 @@ export class AcpClientConnection {
             }
             let session;
             try {
-                conn.assertNotAborted('session/new', signal);
+                signal?.throwIfAborted();
                 // session/new 的预算并入连接层单笔 deadline（同一套 RPC 定时器，
                 // 不再自卷第二套 withTimeout）；超时错误经 markProbePhase 归 session 阶段
-                session = await conn.newSession({ cwd: probeCwd }, { timeoutMs: timeout });
+                session = await conn.newSession({ cwd: probeCwd }, { timeoutMs: timeout, ...(signal && { signal }) });
                 createdSessions.push(session.sessionId);
-                if (await conn.satClaudeSignedOut())
+                if (await conn.bridgeClaudeSignedOut())
                     throw new AcpClientError('auth_required', 'Claude Code needs authentication');
-                conn.assertNotAborted('model discovery', signal);
+                signal?.throwIfAborted();
             }
             catch (error) {
                 throw markProbePhase(error, 'session');
@@ -963,7 +959,7 @@ export class AcpClientConnection {
             // connection-closed rejection 进 catch 分类为 crash。
             const response = await this.raceBudget('initialize', Promise.race([
                 this.conn.agent.request('initialize', {
-                    protocolVersion: acp.PROTOCOL_VERSION,
+                    protocolVersion: acpSdk().PROTOCOL_VERSION,
                     clientCapabilities: {
                         ...(this.enablePlanUpdates ? { plan: {} } : {}),
                         // The provider composition implements only ACP form elicitation.
@@ -978,8 +974,8 @@ export class AcpClientConnection {
                 }),
                 this.process.failureArm,
             ]), options.signal, timeoutMs);
-            if (response.protocolVersion !== acp.PROTOCOL_VERSION)
-                throw new AcpClientError('protocol-error', `Unsupported ACP protocol version ${response.protocolVersion}. This client supports ${acp.PROTOCOL_VERSION}.`);
+            if (response.protocolVersion !== acpSdk().PROTOCOL_VERSION)
+                throw new AcpClientError('protocol-error', `Unsupported ACP protocol version ${response.protocolVersion}. This client supports ${acpSdk().PROTOCOL_VERSION}.`);
             this.negotiated = response;
             if (response.agentInfo?.name === '@agentclientprotocol/codex-acp' && response.agentCapabilities?.quota != null)
                 this.quotaWindows = new PromptQuotaWindows();
@@ -1219,7 +1215,7 @@ export class AcpClientConnection {
         // Linux can close stdout before publishing its bootstrap's launch error.
         // Harvest the outcome before deciding whether this was startup or a crash.
         const closed = !this.process.isClosing &&
-            (this.process.exited !== null || isConnectionClosedError(error) || error instanceof acp.MessageTooLargeError);
+            (this.process.exited !== null || isConnectionClosedError(error) || error instanceof acpSdk().MessageTooLargeError);
         const exit = closed ? await this.process.harvestExit() : undefined;
         if (closed) {
             // A broken protocol stream is unusable even when the OS process remains
@@ -1234,7 +1230,7 @@ export class AcpClientConnection {
             void this.close().catch(() => { });
             return new AcpClientError('crash', `ACP subprocess provider failed during ${operation}; managed-range cleanup is required`, { cause: this.process.failure });
         }
-        if (error instanceof acp.RequestError) {
+        if (isRequestError(error)) {
             const reason = classifyRequestError(error, this.negotiated?.agentInfo?.name);
             if (reason === 'auth_required') {
                 this.quotaWindows?.invalidate();
@@ -1253,7 +1249,7 @@ export class AcpClientConnection {
                 stderrTail,
                 cause: new Error(this.crashMessage(operation, exit, stderrTail), { cause: error }),
             };
-            if (error instanceof acp.MessageTooLargeError)
+            if (error instanceof acpSdk().MessageTooLargeError)
                 return new AcpClientError('crash', `The Agent response exceeded the incoming message limit (${String(error.maxMessageBytes)} bytes). The connection closed.`, details);
             return new AcpDisconnectedError(details);
         }
@@ -1276,4 +1272,8 @@ export class AcpClientConnection {
             : `${base}\nagent stderr (last ${String(stderrTail.length)} lines):\n${stderrTail.join('\n')}`;
     }
 }
-//# sourceMappingURL=connection.js.map
+export function openKernelConnection(spec, options = {}) {
+    if (spec.nativeKernel)
+        return new NativeConnection(spec.nativeKernel, spec, options);
+    return new AcpClientConnection(spec, options);
+}

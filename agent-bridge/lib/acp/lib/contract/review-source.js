@@ -1,4 +1,4 @@
-import { ACP_CONFIG_IDENTIFIER_MAX } from "./config-options.js";
+import { ACP_CONFIG_IDENTIFIER_MAX } from './config-options.js';
 export function isReviewEnvironmentKey(key) {
     return /^(?:PATH|LANG|LANGUAGE|LC_\w+|TZ|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(key);
 }
@@ -40,4 +40,3 @@ export function isNativeReviewCatalog(value) {
         Array.isArray(catalog.models) &&
         catalog.models.every((m) => isReviewModelId(m?.id) && typeof m.name === 'string'));
 }
-//# sourceMappingURL=review-source.js.map

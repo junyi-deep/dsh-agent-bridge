@@ -31,4 +31,3 @@ export function activitySummary(row) {
     const { display: _display, rawDetail: _rawDetail, ...summary } = row;
     return { ...summary, ...preview };
 }
-//# sourceMappingURL=activity-summary.js.map

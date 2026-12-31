@@ -1,5 +1,5 @@
-import { isSubprocessLaunchFailure } from "../process/subprocess.js";
-import { stopSubprocess } from "../process/cleanup.js";
+import { isSubprocessLaunchFailure } from '../process/subprocess.js';
+import { stopSubprocess } from '../process/cleanup.js';
 /**
  * ACP v1 client terminal capability.
  *
@@ -12,7 +12,7 @@ import { stopSubprocess } from "../process/cleanup.js";
 /// <reference types="node" />
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
-import { terminalFailureFacts } from "./terminal-failure.js";
+import { terminalFailureFacts } from './terminal-failure.js';
 /** Keep individual terminal snapshots bounded even when an agent omits a limit. */
 const ACP_TERMINAL_DEFAULT_OUTPUT_BYTES = 1_048_576;
 export const ACP_TERMINAL_MAX_OUTPUT_BYTES = 8 * 1_024 * 1_024;
@@ -534,4 +534,3 @@ export function createAcpTerminalHandlers(options) {
         dispose,
     };
 }
-//# sourceMappingURL=terminal.js.map

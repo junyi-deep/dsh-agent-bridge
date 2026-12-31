@@ -1,13 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { acpLaunchEnvironment, profileLauncher } from "../../domain/session/launch-fingerprint.js";
-import { windowsAgentCommand } from "../../runtime/process/windows-npm-launch.js";
-import { buildAcpSpawnPlan } from "../../domain/policy/sandbox.js";
-import { acpModelConfigOption, acpModelSelection, isAcpAgentManagedModel, isAcpCurrentConfigModel, } from "../../contract/model-selection.js";
-import { acpSelectOption } from "../../contract/config-options.js";
-import { acpRouteNames } from "../../contract/model-labels.js";
-import { AcpStubAdapter, supportsNamedModelSwitch, reasoningInfoFromConfigOptions, } from "./llm-stub.js";
-import { acpSelectValues } from "./session-controls.js";
+import { acpLaunchEnvironment, profileLauncher } from '../../domain/session/launch-fingerprint.js';
+import { windowsAgentCommand } from '../../runtime/process/windows-npm-launch.js';
+import { buildAcpSpawnPlan } from '../../domain/policy/sandbox.js';
+import { acpModelConfigOption, acpModelSelection, isAcpAgentManagedModel, isAcpCurrentConfigModel, } from '../../contract/model-selection.js';
+import { acpSelectOption } from '../../contract/config-options.js';
+import { acpRouteNames } from '../../contract/model-labels.js';
+import { AcpStubAdapter, supportsNamedModelSwitch, reasoningInfoFromConfigOptions, } from './llm-stub.js';
+import { acpSelectValues } from './session-controls.js';
 export function snapshotProfile(profile) {
     if (profile === undefined)
         return undefined;
@@ -363,4 +363,3 @@ export async function convergeConfig(runtime, options, beforeDispatch) {
         }, { cause: error });
     }
 }
-//# sourceMappingURL=profile-models.js.map

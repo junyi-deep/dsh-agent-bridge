@@ -1,5 +1,5 @@
-import { currentTool } from "./current-tool.js";
-import { AcpHostSettlementError } from "../../runtime/session/mcp-lease.js";
+import { currentTool } from './current-tool.js';
+import { AcpHostSettlementError } from '../../runtime/session/mcp-lease.js';
 /** One MCP lease's advertised directory and approval validity, separate from accepted execution. */
 export class ToolDirectoryOwner {
     options;
@@ -111,4 +111,3 @@ export class ToolDirectoryOwner {
         return identify() === target && this.isDefinitionLive(target);
     }
 }
-//# sourceMappingURL=tool-directory-owner.js.map

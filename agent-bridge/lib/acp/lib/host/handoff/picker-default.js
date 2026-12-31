@@ -50,14 +50,14 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { readObservedEvents } from "../composition/observation-events.js";
+import { readObservedEvents } from '../composition/observation-events.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
 import { SessionId } from '@deepseek-ai/dsh-session';
-import { requiresAcpModelSwitchExit } from "../../contract/model-transition.js";
-import { isAcpAgentManagedModel } from "../../contract/model-selection.js";
-import { isSessionOnlyModelSelection, selectSessionModel } from "../composition/session-model-selection.js";
-import { changedSession, currentHandoffAgent, checkHandoffModel, handoffSessions, handoffWorkspaces, mainAgent, observeHandoffSession, } from "./destination.js";
+import { requiresAcpModelSwitchExit } from '../../contract/model-transition.js';
+import { isAcpAgentManagedModel } from '../../contract/model-selection.js';
+import { isSessionOnlyModelSelection, selectSessionModel } from '../composition/session-model-selection.js';
+import { changedSession, currentHandoffAgent, checkHandoffModel, handoffSessions, handoffWorkspaces, mainAgent, observeHandoffSession, } from './destination.js';
 function same(left, right) {
     return (!!left &&
         typeof left === 'object' &&
@@ -320,4 +320,3 @@ export class HandoffPickerDefault {
         }
     }
 }
-//# sourceMappingURL=picker-default.js.map

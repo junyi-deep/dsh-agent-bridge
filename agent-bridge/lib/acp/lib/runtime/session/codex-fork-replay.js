@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { stableStringify } from "../../contract/json-values.js";
+import { stableStringify } from '../../contract/json-values.js';
 /** Compare Agent-replayed history in order, without retaining prompts or tool results. */
 export class CodexForkReplay {
     messageId;
@@ -48,4 +48,3 @@ export class CodexForkReplay {
         return this.prefix;
     }
 }
-//# sourceMappingURL=codex-fork-replay.js.map

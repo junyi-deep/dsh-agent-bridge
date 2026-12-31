@@ -1,7 +1,7 @@
 /**
  * stderr 环形缓冲与脱敏（自 acp-client.ts 切出）：行数与总字节双上限；
  * 写入缓冲前脱敏，不在缓冲中保留敏感原文。
- * @module @zaimokuza/dsh-acp-adapter/runtime/process/stderr
+ * @module dsh-agent-bridge/runtime/process/stderr
  */
 export const DEFAULT_STDERR_MAX_LINES = 200;
 export const DEFAULT_STDERR_MAX_BYTES = 64 * 1024;
@@ -9,7 +9,7 @@ export const DEFAULT_STDERR_MAX_BYTES = 64 * 1024;
  * 默认 stderr 脱敏：滤常见 token 形状——JWT、GitHub 系令牌、`sk-` 系 API key、
  * Bearer 头、`api_key/token/secret/password=value` 形键值对。
  */
-import { maskPrivateKeyBlocks, redactSecretText } from "../../domain/observability/redaction.js";
+import { maskPrivateKeyBlocks, redactSecretText } from '../../domain/observability/redaction.js';
 export const defaultRedactStderrLine = redactSecretText;
 const PRIVATE_KEY_BEGIN = /-----BEGIN ([A-Z0-9 ]{0,40}PRIVATE KEY)-----/u;
 const PRIVATE_KEY_SCAN_CARRY = 96;
@@ -142,4 +142,3 @@ export class StderrRing {
         return [...this.lines];
     }
 }
-//# sourceMappingURL=stderr.js.map

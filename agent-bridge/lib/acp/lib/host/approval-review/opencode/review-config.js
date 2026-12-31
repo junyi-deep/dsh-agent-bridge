@@ -1,10 +1,10 @@
-import { ApprovalReviewError } from "../../../contract/approval-review.js";
+import { ApprovalReviewError } from '../../../contract/approval-review.js';
 import { constants } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { lstat, open, opendir, readdir, realpath } from 'node:fs/promises';
 import { homedir, userInfo } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import { isReviewEnvironmentKey } from "../subprocess.js";
+import { isReviewEnvironmentKey } from '../subprocess.js';
 const unavailable = () => new ApprovalReviewError('unverified-reviewer');
 const absent = (error) => error.code === 'ENOENT';
 // Native text transports verified against @opencode/ai's published exports.
@@ -275,4 +275,3 @@ function reviewEnvironment(config) {
     env.OPENCODE_CONFIG_PROJECT_DISABLE = '1';
     return { env, location: env.OPENCODE_CONFIG_DIR || join(configRoot, 'opencode') };
 }
-//# sourceMappingURL=review-config.js.map

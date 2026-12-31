@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { stableStringify } from "../contract/json-values.js";
-export { isPlainObject, stableStringify } from "../contract/json-values.js";
+import { stableStringify } from '../contract/json-values.js';
+export { isPlainObject, stableStringify } from '../contract/json-values.js';
 /**
  * 行键安全边界（JSONL 时代是文件名边界，SQLite 时代保留为纵深防御与契约稳定）：
  * dsh SessionId 实为 ULID 风格安全串，但 sidecar 是持久化边界，不接受信任上游——
@@ -25,4 +25,3 @@ export function errorMessage(error) {
 export function acpCanonicalHash16(value) {
     return createHash('sha256').update(stableStringify(value)).digest('hex').slice(0, 16);
 }
-//# sourceMappingURL=sidecar-values.js.map

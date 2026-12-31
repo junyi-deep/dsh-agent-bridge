@@ -1,8 +1,8 @@
-import { claudeReviewToolCall, supportsClaudeApproval } from "../../agents/review-claude.js";
-import { isOpenCodeChildPermission, isOpenCodePeer } from "../../agents/opencode.js";
-import { devinPermissionIdentity, isDevinMcpRequest } from "../../agents/devin.js";
-import { discardPermissionResponse, rejectPermissionOnce, permissionResponseCurrent, } from "../../domain/policy/permissions.js";
-import { observeReviewReply } from "./review-reply-activity.js";
+import { claudeReviewToolCall, supportsClaudeApproval } from '../../agents/review-claude.js';
+import { isOpenCodeChildPermission, isOpenCodePeer } from '../../agents/opencode.js';
+import { devinPermissionIdentity, isDevinMcpRequest } from '../../agents/devin.js';
+import { discardPermissionResponse, rejectPermissionOnce, permissionResponseCurrent, } from '../../domain/policy/permissions.js';
+import { observeReviewReply } from './review-reply-activity.js';
 /** ACP tool updates are top-level patches. Keep the detached fields that can
  * make a later id-only permission request understandable to the user. */
 export function mergeToolCallSnapshot(previous, patch) {
@@ -205,7 +205,8 @@ async function decidePermission(params, scope, toolCall, signal) {
                 return false;
             return !approvalSignal.aborted;
         },
-        humanOnly: scope.bridgeChild === true || humanOnly ||
+        humanOnly: scope.bridgeChild === true ||
+            humanOnly ||
             inspected?.reason === 'bridge-unavailable' ||
             isOpenCodeChildPermission(scope.agent()?.name, params._meta, params.toolCall._meta, request.toolCall._meta, snapshots?.get(request.toolCall.toolCallId)?._meta) ||
             (verifiedToolName === undefined && isDevinMcpRequest(scope.agent(), request.toolCall)),
@@ -235,4 +236,3 @@ async function decidePermission(params, scope, toolCall, signal) {
     receipt?.delivered(response);
     return response;
 }
-//# sourceMappingURL=prompt-permission.js.map

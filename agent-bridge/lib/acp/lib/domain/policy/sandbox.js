@@ -6,8 +6,8 @@
  * 输入区的 DSH 权限预设另由宿主管理，执行桥接的 DSH 工具时仍会生效。
  */
 /// <reference types="node" />
-import { AcpSpawnPlanError } from "./errors.js";
-export { AcpSpawnPlanError } from "./errors.js";
+import { AcpSpawnPlanError } from './errors.js';
+export { AcpSpawnPlanError } from './errors.js';
 export const ACP_NATIVE_XDG_ENV_KEYS = [
     'XDG_CONFIG_HOME',
     'XDG_DATA_HOME',
@@ -27,4 +27,3 @@ export function buildAcpSpawnPlan(options) {
         env: { ...options.env },
     };
 }
-//# sourceMappingURL=sandbox.js.map

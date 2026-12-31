@@ -66,4 +66,3 @@ export function questionTextIn(item, language) {
             : {}),
     };
 }
-//# sourceMappingURL=permission-question.js.map

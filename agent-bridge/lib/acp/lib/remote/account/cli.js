@@ -1,10 +1,10 @@
-import { matchesCodexHome } from "./login.js";
-import { isStandardCodexLauncher } from "../../contract/account-usage.js";
-import { readDevinQuota } from "./devin.js";
+import { matchesCodexHome } from './login.js';
+import { isStandardCodexLauncher } from '../../contract/account-usage.js';
+import { readDevinQuota } from './devin.js';
 import { tmpdir } from 'node:os';
-import { windowsAgentCommand } from "../../runtime/process/windows-npm-launch.js";
-import { stopSubprocess } from "../../runtime/process/cleanup.js";
-import { agyUsageFields, agyUsageFailure, codexFields, devinPlan, record } from "./fields.js";
+import { windowsAgentCommand } from '../../runtime/process/windows-npm-launch.js';
+import { stopSubprocess } from '../../runtime/process/cleanup.js';
+import { agyUsageFields, agyUsageFailure, codexFields, devinPlan, record } from './fields.js';
 const MAX_OUTPUT_BYTES = 512 * 1024;
 export async function* lines(stream, maxBytes = MAX_OUTPUT_BYTES) {
     stream.setEncoding('utf8');
@@ -153,4 +153,3 @@ export async function readAccountCli(seam, profile, provider, signal, request, p
         await stopSubprocess(handle, { eofGraceMs: 100, exitWaitMs: 1200 });
     }
 }
-//# sourceMappingURL=cli.js.map

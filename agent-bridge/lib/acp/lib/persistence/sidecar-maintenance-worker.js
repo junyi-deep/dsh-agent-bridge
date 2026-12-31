@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import { maintainSidecar } from "./sidecar-maintenance-operation.js";
+import { maintainSidecar } from './sidecar-maintenance-operation.js';
 function failureCode(error) {
     if (typeof error !== 'object' || error === null)
         return 'SIDECAR_MAINTENANCE_FAILED';
@@ -27,4 +27,3 @@ catch (error) {
     };
 }
 parentPort.postMessage(response);
-//# sourceMappingURL=sidecar-maintenance-worker.js.map

@@ -1,4 +1,4 @@
-import { approvalReviewFailures, permissionAuditFailureMessage } from "../../contract/approval-review.js";
+import { approvalReviewFailures, permissionAuditFailureMessage } from '../../contract/approval-review.js';
 /** Adapter-owned approval text; Agent commands, titles and options stay intact. */
 const en = {
     actions: {
@@ -200,4 +200,3 @@ const zh = {
 export function permissionCopy(locale) {
     return /^zh(?:-|$)/i.test(locale ?? '') ? zh : en;
 }
-//# sourceMappingURL=permission-copy.js.map

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { createRequire as __createRequire } from 'module'; const require = __createRequire(import.meta.url);
+import {createRequire as createBridgeRequire} from 'node:module'; const require = createBridgeRequire(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -40,9 +40,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// node_modules/vscode-jsonrpc/lib/common/is.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/is.js
 var require_is = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/is.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/is.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.boolean = boolean4;
@@ -76,9 +76,9 @@ var require_is = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/messages.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/messages.js
 var require_messages = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/messages.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/messages.js"(exports) {
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
       if (k2 === void 0) k2 = k;
@@ -461,9 +461,9 @@ var require_messages = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/linkedMap.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/linkedMap.js
 var require_linkedMap = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/linkedMap.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/linkedMap.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.LRUCache = exports.LinkedMap = exports.Touch = void 0;
@@ -845,9 +845,9 @@ var require_linkedMap = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/disposable.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/disposable.js
 var require_disposable = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/disposable.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/disposable.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.Disposable = void 0;
@@ -863,9 +863,9 @@ var require_disposable = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/ral.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/ral.js
 var require_ral = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/ral.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/ral.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     var _ral;
@@ -888,9 +888,9 @@ var require_ral = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/events.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/events.js
 var require_events = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/events.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/events.js"(exports) {
     "use strict";
     var __importDefault = exports && exports.__importDefault || function(mod) {
       return mod && mod.__esModule ? mod : { "default": mod };
@@ -1025,9 +1025,9 @@ var require_events = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/cancellation.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/cancellation.js
 var require_cancellation = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/cancellation.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/cancellation.js"(exports) {
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
       if (k2 === void 0) k2 = k;
@@ -1154,9 +1154,9 @@ var require_cancellation = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/sharedArrayCancellation.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/sharedArrayCancellation.js
 var require_sharedArrayCancellation = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/sharedArrayCancellation.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/sharedArrayCancellation.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.SharedArrayReceiverStrategy = exports.SharedArraySenderStrategy = void 0;
@@ -1233,9 +1233,9 @@ var require_sharedArrayCancellation = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/semaphore.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/semaphore.js
 var require_semaphore = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/semaphore.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/semaphore.js"(exports) {
     "use strict";
     var __importDefault = exports && exports.__importDefault || function(mod) {
       return mod && mod.__esModule ? mod : { "default": mod };
@@ -1307,9 +1307,9 @@ var require_semaphore = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/messageReader.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/messageReader.js
 var require_messageReader = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/messageReader.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/messageReader.js"(exports) {
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
       if (k2 === void 0) k2 = k;
@@ -1549,9 +1549,9 @@ ${JSON.stringify(Object.fromEntries(headers))}`));
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/messageWriter.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/messageWriter.js
 var require_messageWriter = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/messageWriter.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/messageWriter.js"(exports) {
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
       if (k2 === void 0) k2 = k;
@@ -1707,9 +1707,9 @@ var require_messageWriter = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/messageBuffer.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/messageBuffer.js
 var require_messageBuffer = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/messageBuffer.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/messageBuffer.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.AbstractMessageBuffer = void 0;
@@ -1858,9 +1858,9 @@ ${header}`);
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/connection.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/connection.js
 var require_connection = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/connection.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/connection.js"(exports) {
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
       if (k2 === void 0) k2 = k;
@@ -3024,9 +3024,9 @@ ${JSON.stringify(message, null, 4)}`);
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/common/api.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/api.js
 var require_api = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/common/api.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/common/api.js"(exports) {
     "use strict";
     var __importDefault = exports && exports.__importDefault || function(mod) {
       return mod && mod.__esModule ? mod : { "default": mod };
@@ -3238,9 +3238,9 @@ var require_api = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/node/ril.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/node/ril.js
 var require_ril = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/node/ril.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/node/ril.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     var util_1 = __require("util");
@@ -3396,9 +3396,9 @@ var require_ril = __commonJS({
   }
 });
 
-// node_modules/vscode-jsonrpc/lib/node/main.js
+// node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/node/main.js
 var require_main = __commonJS({
-  "node_modules/vscode-jsonrpc/lib/node/main.js"(exports) {
+  "node_modules/.pnpm/vscode-jsonrpc@9.0.3/node_modules/vscode-jsonrpc/lib/node/main.js"(exports) {
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
       if (k2 === void 0) k2 = k;
@@ -3698,9 +3698,9 @@ var require_main = __commonJS({
   }
 });
 
-// node_modules/isexe/windows.js
+// node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/windows.js
 var require_windows = __commonJS({
-  "node_modules/isexe/windows.js"(exports, module) {
+  "node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/windows.js"(exports, module) {
     module.exports = isexe;
     isexe.sync = sync;
     var fs11 = __require("fs");
@@ -3738,9 +3738,9 @@ var require_windows = __commonJS({
   }
 });
 
-// node_modules/isexe/mode.js
+// node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/mode.js
 var require_mode = __commonJS({
-  "node_modules/isexe/mode.js"(exports, module) {
+  "node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/mode.js"(exports, module) {
     module.exports = isexe;
     isexe.sync = sync;
     var fs11 = __require("fs");
@@ -3771,9 +3771,9 @@ var require_mode = __commonJS({
   }
 });
 
-// node_modules/isexe/index.js
+// node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/index.js
 var require_isexe = __commonJS({
-  "node_modules/isexe/index.js"(exports, module) {
+  "node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/index.js"(exports, module) {
     var fs11 = __require("fs");
     var core;
     if (process.platform === "win32" || global.TESTING_WINDOWS) {
@@ -3826,9 +3826,9 @@ var require_isexe = __commonJS({
   }
 });
 
-// node_modules/which/which.js
+// node_modules/.pnpm/which@2.0.2/node_modules/which/which.js
 var require_which = __commonJS({
-  "node_modules/which/which.js"(exports, module) {
+  "node_modules/.pnpm/which@2.0.2/node_modules/which/which.js"(exports, module) {
     var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
     var path18 = __require("path");
     var COLON = isWindows ? ";" : ":";
@@ -3922,9 +3922,9 @@ var require_which = __commonJS({
   }
 });
 
-// node_modules/path-key/index.js
+// node_modules/.pnpm/path-key@3.1.1/node_modules/path-key/index.js
 var require_path_key = __commonJS({
-  "node_modules/path-key/index.js"(exports, module) {
+  "node_modules/.pnpm/path-key@3.1.1/node_modules/path-key/index.js"(exports, module) {
     "use strict";
     var pathKey = (options = {}) => {
       const environment = options.env || process.env;
@@ -3939,9 +3939,9 @@ var require_path_key = __commonJS({
   }
 });
 
-// node_modules/cross-spawn/lib/util/resolveCommand.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/resolveCommand.js
 var require_resolveCommand = __commonJS({
-  "node_modules/cross-spawn/lib/util/resolveCommand.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/resolveCommand.js"(exports, module) {
     "use strict";
     var path18 = __require("path");
     var which = require_which();
@@ -3985,9 +3985,9 @@ var require_resolveCommand = __commonJS({
   }
 });
 
-// node_modules/cross-spawn/lib/util/escape.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/escape.js
 var require_escape = __commonJS({
-  "node_modules/cross-spawn/lib/util/escape.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/escape.js"(exports, module) {
     "use strict";
     var metaCharsRegExp = /([()\][!^"`<>&|;, *?])/g;
     var lineBreakRegExp = /[\r\n]/;
@@ -4043,17 +4043,17 @@ var require_escape = __commonJS({
   }
 });
 
-// node_modules/shebang-regex/index.js
+// node_modules/.pnpm/shebang-regex@3.0.0/node_modules/shebang-regex/index.js
 var require_shebang_regex = __commonJS({
-  "node_modules/shebang-regex/index.js"(exports, module) {
+  "node_modules/.pnpm/shebang-regex@3.0.0/node_modules/shebang-regex/index.js"(exports, module) {
     "use strict";
     module.exports = /^#!(.*)/;
   }
 });
 
-// node_modules/shebang-command/index.js
+// node_modules/.pnpm/shebang-command@2.0.0/node_modules/shebang-command/index.js
 var require_shebang_command = __commonJS({
-  "node_modules/shebang-command/index.js"(exports, module) {
+  "node_modules/.pnpm/shebang-command@2.0.0/node_modules/shebang-command/index.js"(exports, module) {
     "use strict";
     var shebangRegex = require_shebang_regex();
     module.exports = (string4 = "") => {
@@ -4071,9 +4071,9 @@ var require_shebang_command = __commonJS({
   }
 });
 
-// node_modules/cross-spawn/lib/util/readShebang.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/readShebang.js
 var require_readShebang = __commonJS({
-  "node_modules/cross-spawn/lib/util/readShebang.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/readShebang.js"(exports, module) {
     "use strict";
     var fs11 = __require("fs");
     var shebangCommand = require_shebang_command();
@@ -4099,9 +4099,9 @@ var require_readShebang = __commonJS({
   }
 });
 
-// node_modules/cross-spawn/lib/parse.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/parse.js
 var require_parse = __commonJS({
-  "node_modules/cross-spawn/lib/parse.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/parse.js"(exports, module) {
     "use strict";
     var path18 = __require("path");
     var resolveCommand = require_resolveCommand();
@@ -4175,9 +4175,9 @@ var require_parse = __commonJS({
   }
 });
 
-// node_modules/cross-spawn/lib/enoent.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/enoent.js
 var require_enoent = __commonJS({
-  "node_modules/cross-spawn/lib/enoent.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/enoent.js"(exports, module) {
     "use strict";
     var isWin = process.platform === "win32";
     function notFoundError(original, syscall) {
@@ -4225,9 +4225,9 @@ var require_enoent = __commonJS({
   }
 });
 
-// node_modules/cross-spawn/index.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/index.js
 var require_cross_spawn = __commonJS({
-  "node_modules/cross-spawn/index.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/index.js"(exports, module) {
     "use strict";
     var cp = __require("child_process");
     var parse3 = require_parse();
@@ -4252,18 +4252,18 @@ var require_cross_spawn = __commonJS({
   }
 });
 
-// src/CodexJsonRpcConnection.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexJsonRpcConnection.ts
 var rpc = __toESM(require_main(), 1);
 var import_cross_spawn = __toESM(require_cross_spawn(), 1);
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 
-// src/StdUtils.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/StdUtils.ts
 var import_node = __toESM(require_main(), 1);
 import { StringDecoder } from "node:string_decoder";
 import { finished, Readable } from "node:stream";
 
-// node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js
 var CANCEL_REQUEST_METHOD = "$/cancel_request";
 function treatSessionNotFoundAsSuccess(method, response, success2) {
   if (method !== "session/close" && method !== "session/delete") {
@@ -5214,7 +5214,7 @@ function protocolErrorResponse(error62) {
   };
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/core/stream-limits.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/core/stream-limits.js
 var DEFAULT_MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
 var MessageTooLargeError = class extends Error {
   maxMessageBytes;
@@ -5273,7 +5273,7 @@ var MessageBuffer = class {
   }
 };
 
-// node_modules/@agentclientprotocol/sdk/dist/core/line-buffer.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/core/line-buffer.js
 var newline = 10;
 var carriageReturn = 13;
 var LineBuffer = class {
@@ -5360,7 +5360,7 @@ function stripCarriageReturn(line) {
   return line[line.byteLength - 1] === carriageReturn ? line.subarray(0, -1) : line;
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/core/stream.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/core/stream.js
 function failureAfterQueued() {
   let waiting;
   return {
@@ -5490,7 +5490,7 @@ function ndJsonStream(output2, input2, options = {}) {
   return { readable, writable };
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/v1/unstable/schema/index.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v1/unstable/schema/index.js
 var AGENT_METHODS = {
   initialize: "initialize",
   authenticate: "authenticate",
@@ -5539,7 +5539,7 @@ var PROTOCOL_METHODS = {
 };
 var PROTOCOL_VERSION = 1;
 
-// node_modules/zod/v4/classic/external.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand,
@@ -5802,7 +5802,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// node_modules/zod/v4/core/index.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/index.js
 var core_exports2 = {};
 __export(core_exports2, {
   $ZodAny: () => $ZodAny,
@@ -6119,7 +6119,7 @@ __export(core_exports2, {
   withParser: () => withParser
 });
 
-// node_modules/zod/v4/core/util.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -6975,7 +6975,7 @@ function constantCatch(value) {
   return fn;
 }
 
-// node_modules/zod/v4/core/core.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -7097,7 +7097,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// node_modules/zod/v4/core/errors.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -7289,7 +7289,7 @@ function prettifyError(error62) {
   return lines.join("\n");
 }
 
-// node_modules/zod/v4/core/parse.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -7449,7 +7449,7 @@ var _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
 };
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync($ZodRealError);
 
-// node_modules/zod/v4/core/regexes.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/regexes.js
 var regexes_exports = {};
 __export(regexes_exports, {
   anyString: () => anyString,
@@ -7621,7 +7621,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// node_modules/zod/v4/core/checks.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a3;
   inst._zod ?? (inst._zod = {});
@@ -8097,7 +8097,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// node_modules/zod/v4/core/doc.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -8138,14 +8138,14 @@ ${content.join("\n")}
   }
 };
 
-// node_modules/zod/v4/core/versions.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/versions.js
 var version = {
   major: 4,
   minor: 6,
-  patch: 7
+  patch: 6
 };
 
-// node_modules/zod/v4/core/schemas.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a3;
   inst ?? (inst = {});
@@ -10587,7 +10587,7 @@ function handleRefineResult(result, payload, input2, inst) {
   }
 }
 
-// node_modules/zod/v4/core/memoizer.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -10864,7 +10864,7 @@ function isBackEdge(ctx, value) {
   return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
 
-// node_modules/zod/v4/locales/index.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/index.js
 var locales_exports = {};
 __export(locales_exports, {
   ar: () => ar_default,
@@ -10932,7 +10932,7 @@ __export(locales_exports, {
   zhTW: () => zh_TW_default
 });
 
-// node_modules/zod/v4/locales/ar.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ar.js
 var error = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0641", verb: "\u0623\u0646 \u064A\u062D\u0648\u064A" },
@@ -11044,7 +11044,7 @@ function ar_default() {
   };
 }
 
-// node_modules/zod/v4/locales/az.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/az.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmal\u0131d\u0131r" },
@@ -11155,7 +11155,7 @@ function az_default() {
   };
 }
 
-// node_modules/zod/v4/locales/be.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -11324,7 +11324,7 @@ function be_default() {
   };
 }
 
-// node_modules/zod/v4/locales/bg.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/bg.js
 var error4 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0430", verb: "\u0434\u0430 \u0441\u044A\u0434\u044A\u0440\u0436\u0430" },
@@ -11450,7 +11450,7 @@ function bg_default() {
   };
 }
 
-// node_modules/zod/v4/locales/bn.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/bn.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "\u0985\u0995\u09CD\u09B7\u09B0", verb: "\u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7" },
@@ -11564,7 +11564,7 @@ function bn_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ca.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ca.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "car\xE0cters", verb: "contenir" },
@@ -11678,7 +11678,7 @@ function ca_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ckb.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ckb.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "\u067E\u06CC\u062A", verb: "\u0628\u06CE\u062A" },
@@ -11811,7 +11811,7 @@ function ckb_default() {
   };
 }
 
-// node_modules/zod/v4/locales/cs.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/cs.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "znak\u016F", verb: "m\xEDt" },
@@ -11928,7 +11928,7 @@ function cs_default() {
   };
 }
 
-// node_modules/zod/v4/locales/da.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/da.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -12049,7 +12049,7 @@ function da_default() {
   };
 }
 
-// node_modules/zod/v4/locales/de.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/de.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -12163,7 +12163,7 @@ function de_default() {
   };
 }
 
-// node_modules/zod/v4/locales/el.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/el.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "\u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2", verb: "\u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9" },
@@ -12276,7 +12276,7 @@ function el_default() {
   };
 }
 
-// node_modules/zod/v4/locales/en.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/en.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -12401,7 +12401,7 @@ function en_default() {
   };
 }
 
-// node_modules/zod/v4/locales/eo.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/eo.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -12516,7 +12516,7 @@ function eo_default() {
   };
 }
 
-// node_modules/zod/v4/locales/es.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/es.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -12653,7 +12653,7 @@ function es_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fa.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fa.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "\u06A9\u0627\u0631\u0627\u06A9\u062A\u0631", verb: "\u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F" },
@@ -12773,7 +12773,7 @@ function fa_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fi.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fi.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "merkki\xE4", subject: "merkkijonon" },
@@ -12891,7 +12891,7 @@ function fi_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fr.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fr.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -13021,7 +13021,7 @@ function fr_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fr-CA.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fr-CA.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -13134,7 +13134,7 @@ function fr_CA_default() {
   };
 }
 
-// node_modules/zod/v4/locales/gu.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/gu.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "\u0A85\u0A95\u0ACD\u0AB7\u0AB0", verb: "\u0AB9\u0ACB\u0AB5\u0ABE \u0A9C\u0ACB\u0A88\u0A8F" },
@@ -13248,7 +13248,7 @@ function gu_default() {
   };
 }
 
-// node_modules/zod/v4/locales/he.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/he.js
 var error20 = () => {
   const TypeNames = {
     string: { label: "\u05DE\u05D7\u05E8\u05D5\u05D6\u05EA", gender: "f" },
@@ -13450,7 +13450,7 @@ function he_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hi.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hi.js
 var error21 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F" },
@@ -13562,7 +13562,7 @@ function hi_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hr.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hr.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -13689,7 +13689,7 @@ function hr_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hu.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hu.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -13803,7 +13803,7 @@ function hu_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hy.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count, one, many) {
   return Math.abs(count) === 1 ? one : many;
 }
@@ -13962,7 +13962,7 @@ function hy_default() {
   };
 }
 
-// node_modules/zod/v4/locales/id.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/id.js
 var error25 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -14074,7 +14074,7 @@ function id_default() {
   };
 }
 
-// node_modules/zod/v4/locales/is.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/is.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "a\xF0 hafa" },
@@ -14189,7 +14189,7 @@ function is_default() {
   };
 }
 
-// node_modules/zod/v4/locales/it.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/it.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -14303,7 +14303,7 @@ function it_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ja.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ja.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "\u6587\u5B57", verb: "\u3067\u3042\u308B" },
@@ -14416,7 +14416,7 @@ function ja_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ka.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ka.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "\u10E1\u10D8\u10DB\u10D1\u10DD\u10DA\u10DD", verb: "\u10E3\u10DC\u10D3\u10D0 \u10E8\u10D4\u10D8\u10EA\u10D0\u10D5\u10D3\u10D4\u10E1" },
@@ -14534,7 +14534,7 @@ function ka_default() {
   };
 }
 
-// node_modules/zod/v4/locales/km.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/km.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "\u178F\u17BD\u17A2\u1780\u17D2\u179F\u179A", verb: "\u1782\u17BD\u179A\u1798\u17B6\u1793" },
@@ -14650,12 +14650,12 @@ function km_default() {
   };
 }
 
-// node_modules/zod/v4/locales/kh.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// node_modules/zod/v4/locales/kn.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/kn.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "\u0C85\u0C95\u0CCD\u0CB7\u0CB0\u0C97\u0CB3\u0CC1", verb: "\u0CB9\u0CCA\u0C82\u0CA6\u0CB2\u0CC1" },
@@ -14771,7 +14771,7 @@ function kn_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ko.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ko.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "\uBB38\uC790", verb: "to have" },
@@ -14888,7 +14888,7 @@ function ko_default() {
   };
 }
 
-// node_modules/zod/v4/locales/lt.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/lt.js
 var capitalizeFirstCharacter = (text) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
@@ -15096,7 +15096,7 @@ function lt_default() {
   };
 }
 
-// node_modules/zod/v4/locales/mk.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/mk.js
 var error34 = () => {
   const Sizable = {
     string: { unit: "\u0437\u043D\u0430\u0446\u0438", verb: "\u0434\u0430 \u0438\u043C\u0430\u0430\u0442" },
@@ -15211,7 +15211,7 @@ function mk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ms.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ms.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -15324,7 +15324,7 @@ function ms_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ne.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ne.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0939\u0941\u0928\u0941\u092A\u0930\u094D\u091B" },
@@ -15436,7 +15436,7 @@ function ne_default() {
   };
 }
 
-// node_modules/zod/v4/locales/nl.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/nl.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -15552,7 +15552,7 @@ function nl_default() {
   };
 }
 
-// node_modules/zod/v4/locales/nn.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/nn.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "\xE5 ha" },
@@ -15666,7 +15666,7 @@ function nn_default() {
   };
 }
 
-// node_modules/zod/v4/locales/no.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/no.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "\xE5 ha" },
@@ -15780,7 +15780,7 @@ function no_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ota.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ota.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmal\u0131d\u0131r" },
@@ -15895,7 +15895,7 @@ function ota_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ps.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ps.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "\u062A\u0648\u06A9\u064A", verb: "\u0648\u0644\u0631\u064A" },
@@ -16015,7 +16015,7 @@ function ps_default() {
   };
 }
 
-// node_modules/zod/v4/locales/pl.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pl.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "znak\xF3w", verb: "mie\u0107" },
@@ -16130,7 +16130,7 @@ function pl_default() {
   };
 }
 
-// node_modules/zod/v4/locales/pt.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pt.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -16274,7 +16274,7 @@ function pt_default() {
   };
 }
 
-// node_modules/zod/v4/locales/pt-BR.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pt-BR.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -16419,7 +16419,7 @@ function pt_BR_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ro.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ro.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "s\u0103 aib\u0103" },
@@ -16542,7 +16542,7 @@ function ro_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ru.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -16711,7 +16711,7 @@ function ru_default() {
   };
 }
 
-// node_modules/zod/v4/locales/sk.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sk.js
 var error47 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "ma\u0165" },
@@ -16828,7 +16828,7 @@ function sk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/sl.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sl.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -16943,7 +16943,7 @@ function sl_default() {
   };
 }
 
-// node_modules/zod/v4/locales/sv.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sv.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -17059,7 +17059,7 @@ function sv_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ta.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ta.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "\u0B8E\u0BB4\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BCD\u0B95\u0BB3\u0BCD", verb: "\u0B95\u0BCA\u0BA3\u0BCD\u0B9F\u0BBF\u0BB0\u0BC1\u0B95\u0BCD\u0B95 \u0BB5\u0BC7\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD" },
@@ -17175,7 +17175,7 @@ function ta_default() {
   };
 }
 
-// node_modules/zod/v4/locales/tg.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tg.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "\u0430\u043B\u043E\u043C\u0430\u0442", verb: "\u0434\u043E\u0448\u0442\u0430 \u0431\u043E\u0448\u0430\u0434" },
@@ -17292,7 +17292,7 @@ function tg_default() {
   };
 }
 
-// node_modules/zod/v4/locales/th.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/th.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23", verb: "\u0E04\u0E27\u0E23\u0E21\u0E35" },
@@ -17408,7 +17408,7 @@ function th_default() {
   };
 }
 
-// node_modules/zod/v4/locales/tk.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tk.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -17516,7 +17516,7 @@ function tk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/tr.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tr.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmal\u0131" },
@@ -17627,7 +17627,7 @@ function tr_default() {
   };
 }
 
-// node_modules/zod/v4/locales/uk.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/uk.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432", verb: "\u043C\u0430\u0442\u0438\u043C\u0435" },
@@ -17741,12 +17741,12 @@ function uk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ua.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// node_modules/zod/v4/locales/ur.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ur.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0648\u0641", verb: "\u06C1\u0648\u0646\u0627" },
@@ -17862,7 +17862,7 @@ function ur_default() {
   };
 }
 
-// node_modules/zod/v4/locales/uz.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/uz.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo\u2018lishi kerak" },
@@ -17976,7 +17976,7 @@ function uz_default() {
   };
 }
 
-// node_modules/zod/v4/locales/vi.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/vi.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "k\xFD t\u1EF1", verb: "c\xF3" },
@@ -18090,7 +18090,7 @@ function vi_default() {
   };
 }
 
-// node_modules/zod/v4/locales/zh-CN.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/zh-CN.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u7B26", verb: "\u5305\u542B" },
@@ -18205,7 +18205,7 @@ function zh_CN_default() {
   };
 }
 
-// node_modules/zod/v4/locales/zh-TW.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/zh-TW.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u5143", verb: "\u64C1\u6709" },
@@ -18318,7 +18318,7 @@ function zh_TW_default() {
   };
 }
 
-// node_modules/zod/v4/locales/yo.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/yo.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "\xE0mi", verb: "n\xED" },
@@ -18431,7 +18431,7 @@ function yo_default() {
   };
 }
 
-// node_modules/zod/v4/core/registries.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/registries.js
 var _a2;
 var $output = /* @__PURE__ */ Symbol("ZodOutput");
 var $input = /* @__PURE__ */ Symbol("ZodInput");
@@ -18481,7 +18481,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// node_modules/zod/v4/core/compile.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/compile.js
 var INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
@@ -20091,7 +20091,7 @@ function generateTransformCheck(doc, ctx, schema, accessor) {
   return accessor;
 }
 
-// node_modules/zod/v4/core/api.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -21150,7 +21150,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// node_modules/zod/v4/core/to-json-schema.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -21680,7 +21680,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
   return finalize(ctx, schema);
 };
 
-// node_modules/zod/v4/core/json-schema-processors.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value) => {
   if (agg[key] === void 0 || value > agg[key])
     agg[key] = value;
@@ -22428,7 +22428,7 @@ function toJSONSchema(input2, params) {
   return finalize(ctx, input2);
 }
 
-// node_modules/zod/v4/core/json-schema-generator.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -22506,10 +22506,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// node_modules/zod/v4/core/json-schema.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema.js
 var json_schema_exports = {};
 
-// node_modules/zod/v4/classic/schemas.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/schemas.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -22690,7 +22690,7 @@ __export(schemas_exports2, {
   xor: () => xor
 });
 
-// node_modules/zod/v4/classic/checks.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/checks.js
 var checks_exports2 = {};
 __export(checks_exports2, {
   endsWith: () => _endsWith,
@@ -22725,7 +22725,7 @@ __export(checks_exports2, {
   uppercase: () => _uppercase
 });
 
-// node_modules/zod/v4/classic/errors.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key, make) {
   Object.defineProperty(proto, key, {
@@ -22771,7 +22771,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
   Parent: Error
 });
 
-// node_modules/zod/v4/classic/parse.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/parse.js
 var parse2 = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync2 = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse2 = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -22785,7 +22785,7 @@ var safeDecode2 = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync2 = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-// node_modules/zod/v4/classic/schemas.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
     config(en_default());
@@ -24250,7 +24250,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/zod/v4/classic/compat.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/compat.js
 var ZodIssueCode = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -24276,7 +24276,7 @@ var ZodFirstPartyTypeKind;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind2) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-// node_modules/zod/v4/classic/iso.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -24301,7 +24301,7 @@ function duration2(params) {
   return _isoDuration(ZodISODuration, params);
 }
 
-// node_modules/zod/v4/classic/from-json-schema.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/from-json-schema.js
 var z = {
   ...schemas_exports2,
   ...checks_exports2,
@@ -25034,7 +25034,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/zod/v4/core/visit.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/visit.js
 var RESOLVING = /* @__PURE__ */ Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
@@ -25189,7 +25189,7 @@ function visit(schema, fnOrHandlers) {
   return run(schema);
 }
 
-// node_modules/zod/v4/classic/deep-partial.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/deep-partial.js
 function deepPartial(schema) {
   return visit(schema, {
     object: (s) => s.partial(),
@@ -25201,7 +25201,7 @@ function deepPartial(schema) {
   });
 }
 
-// node_modules/zod/v4/classic/in-out.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -25231,7 +25231,7 @@ function output(schema) {
   });
 }
 
-// node_modules/zod/v4/classic/coerce.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint3,
@@ -25256,7 +25256,7 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/core/schema-deserialize.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/core/schema-deserialize.js
 var skippedItem = /* @__PURE__ */ Symbol("skippedItem");
 function parseNested(schema, value, context) {
   const result = schema["~standard"].validate(value);
@@ -25453,7 +25453,7 @@ function exactlyOneByRequiredKeys(options, requiredKeys) {
   });
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/v1/unstable/schema/zod.gen.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v1/unstable/schema/zod.gen.js
 var zRequestId = union([wideInt(), string2()]).nullable();
 var zSessionId = string2();
 var zWriteTextFileRequest = object({
@@ -27206,7 +27206,7 @@ var zProxyNotification = object({
   params: zProxySuccessorNotification.nullish()
 });
 
-// node_modules/@agentclientprotocol/sdk/dist/core/app-handlers.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/core/app-handlers.js
 function parseParams(parser, params) {
   if (!parser) {
     return params;
@@ -27274,13 +27274,13 @@ function registerAppNotification(builder, spec, context, handler) {
   }
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/core/connection-access.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/core/connection-access.js
 var connectionContextOf = /* @__PURE__ */ Symbol("connectionContextOf");
 function connectionOf(context) {
   return context[connectionContextOf]();
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/v1/bindings.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v1/bindings.js
 var initializedConnections = /* @__PURE__ */ new WeakSet();
 function agentInitializationGate(enabled) {
   return {
@@ -28243,7 +28243,7 @@ var TerminalHandle = class _TerminalHandle {
   }
 };
 
-// node_modules/@agentclientprotocol/sdk/dist/v1/methods.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v1/methods.js
 var methods = {
   agent: {
     initialize: AGENT_METHODS.initialize,
@@ -28317,7 +28317,7 @@ var methods = {
   }
 };
 
-// node_modules/@agentclientprotocol/sdk/dist/v1/unstable/schema/guards.gen.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v1/unstable/schema/guards.gen.js
 function tagOf(value, key) {
   return typeof value === "object" && value !== null ? value[key] : void 0;
 }
@@ -28390,12 +28390,12 @@ var CreateElicitationResponse = {
   }
 };
 
-// node_modules/@agentclientprotocol/sdk/dist/v1/acp.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v1/acp.js
 function ndJsonStream2(output2, input2, options) {
   return ndJsonStream(output2, input2, options);
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/mcp/core.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/mcp/core.js
 var MCP_MESSAGE_METHOD = "mcp/message";
 var MCP_PROTOCOL_VERSION = "2026-07-28";
 var MCP_META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
@@ -28570,7 +28570,7 @@ var McpOverAcpCaller = class {
   };
 };
 
-// src/Logger.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/Logger.ts
 import fs from "node:fs";
 import path from "node:path";
 var Logger = class {
@@ -28644,7 +28644,7 @@ var Logger = class {
 };
 var logger = new Logger();
 
-// src/StdUtils.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/StdUtils.ts
 function createJSONRPCWriter(writable) {
   return {
     async write(msg) {
@@ -28784,7 +28784,7 @@ async function settledWithin(promise2, ms) {
   }
 }
 
-// src/CodexJsonRpcConnection.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexJsonRpcConnection.ts
 var require2 = createRequire(import.meta.url);
 var DRAINED_MARKER_METHOD = "codex-acp/stdoutDrained";
 function startCodexConnection(codexPath, env, appServerStartupArgs = ["app-server"], options = {}) {
@@ -28834,7 +28834,7 @@ function attachLogs(proc) {
   });
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/v2/unstable/schema/index.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v2/unstable/schema/index.js
 var AGENT_METHODS2 = {
   initialize: "initialize",
   auth_login: "auth/login",
@@ -28876,7 +28876,7 @@ var PROTOCOL_METHODS2 = {
 };
 var PROTOCOL_VERSION2 = 2;
 
-// node_modules/@agentclientprotocol/sdk/dist/v2/unstable/schema/zod.gen.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v2/unstable/schema/zod.gen.js
 var zRequestId2 = union([wideInt(), string2()]);
 var zSessionId2 = string2();
 var zToolCallId2 = string2();
@@ -30784,7 +30784,7 @@ var zProxyNotification2 = object({
   params: zProxySuccessorNotification2.nullish()
 });
 
-// node_modules/@agentclientprotocol/sdk/dist/v2/unstable/schema/guards.gen.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v2/unstable/schema/guards.gen.js
 function tagOf2(value, key) {
   return typeof value === "object" && value !== null ? value[key] : void 0;
 }
@@ -31254,7 +31254,7 @@ var CreateElicitationResponse2 = {
   }
 };
 
-// node_modules/@agentclientprotocol/sdk/dist/v2/bindings.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v2/bindings.js
 function emptyObjectResponse2(response) {
   return response ?? {};
 }
@@ -32755,7 +32755,7 @@ var ClientApp2 = class {
   }
 };
 
-// node_modules/@agentclientprotocol/sdk/dist/v2/methods.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/v2/methods.js
 var methods2 = {
   agent: {
     initialize: AGENT_METHODS2.initialize,
@@ -32822,7 +32822,7 @@ var methods2 = {
   }
 };
 
-// node_modules/@agentclientprotocol/sdk/dist/protocol-router.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/protocol-router.js
 var INITIALIZE_METHOD = "initialize";
 var PROTOCOL_V1 = 1;
 var PROTOCOL_V2 = 2;
@@ -33249,16 +33249,16 @@ function isJsonObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// src/AcpSessionExtensions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpSessionExtensions.ts
 function asSdkSessionNotification(notification) {
   return notification;
 }
 
-// src/AcpV2SessionUpdate.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2SessionUpdate.ts
 import { randomUUID } from "node:crypto";
 import * as path2 from "node:path";
 
-// src/AcpV2ConfigOptions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2ConfigOptions.ts
 function toV2ConfigOption(option) {
   switch (option.type) {
     case "boolean": {
@@ -33302,7 +33302,7 @@ function toV1SetSessionConfigOptionRequest(params) {
   return { sessionId: params.sessionId, ...toV1ConfigValue(params) };
 }
 
-// src/AirExtension.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AirExtension.ts
 var JETBRAINS_META_KEY = "jetbrains";
 var AIR_META_KEY = "air";
 var AIR_EXTENSION_VERSION_KEY = "version";
@@ -33404,7 +33404,7 @@ function isAirCustomAnswer(meta3) {
   return marker === true;
 }
 
-// src/ContentChunks.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ContentChunks.ts
 function createMessagePhaseMeta(phase, airClient) {
   if (!phase) {
     return void 0;
@@ -33463,7 +33463,7 @@ function createAgentTextThoughtChunk(text, messageId, meta3) {
   return createAgentThoughtChunk({ type: "text", text }, messageId, meta3);
 }
 
-// src/CodexPlanStream.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexPlanStream.ts
 var STRUCTURED_PLAN_ID = "codex-structured-plan";
 function structuredPlanUpdate(entries, capabilities) {
   if (capabilities.planUpdates) {
@@ -33592,7 +33592,7 @@ function planMessageChunk(text, itemId, airClient) {
   return createAgentTextMessageChunk(text, itemId, createMessagePhaseMeta("final_answer", airClient));
 }
 
-// src/CommandUtils.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CommandUtils.ts
 function stripShellPrefix(command) {
   const shell = /^(?:\/(?:[^\s/]+\/)*)?(?:bash|zsh|sh)\s+(?:-[lc]+\s+)?/.exec(command);
   if (!shell) return command;
@@ -33610,7 +33610,7 @@ function stripShellPrefix(command) {
   return withoutShell;
 }
 
-// src/AcpV2SessionUpdate.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2SessionUpdate.ts
 function toV2AvailableCommands(commands) {
   return commands.map((command) => {
     const { input: input2, ...withoutInput } = command;
@@ -33817,10 +33817,10 @@ function terminalBytes({ data, terminal_id }, terminalsEndingInCR) {
   return Buffer.from(text, "utf8").toString("base64");
 }
 
-// src/AcpV2Replay.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2Replay.ts
 import { AsyncLocalStorage } from "node:async_hooks";
 
-// src/RequestCancellation.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/RequestCancellation.ts
 function throwIfRequestCancelled(signal) {
   if (signal?.aborted) throw RequestError.requestCancelled();
 }
@@ -33844,7 +33844,7 @@ function withRequestCancellation(operation, signal) {
   });
 }
 
-// src/AcpV2Replay.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2Replay.ts
 var AcpV2Replay = class {
   constructor(send) {
     this.send = send;
@@ -34050,7 +34050,7 @@ function metadataReset(update) {
   }
 }
 
-// src/permissions/metadata.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/permissions/metadata.ts
 var CODEX_COMMAND_PERMISSION_TITLE = "Run command?";
 var CODEX_NETWORK_PERMISSION_TITLE = "Allow network access?";
 var CODEX_FILE_CHANGE_PERMISSION_TITLE = "Make edits?";
@@ -34089,7 +34089,7 @@ function nonBlank(value) {
   return value?.trim() ? value : void 0;
 }
 
-// src/AcpV2Permissions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2Permissions.ts
 function toV2RequestPermissionRequest(request) {
   const meta3 = readPermissionMeta(request._meta);
   const { title: toolCallTitle2, ...toolCallWithoutTitle } = request.toolCall;
@@ -34119,7 +34119,7 @@ function toV1RequestPermissionResponse(response) {
   return response;
 }
 
-// src/permissions/json.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/permissions/json.ts
 function isRecord2(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -34144,7 +34144,7 @@ function normalizeJsonObject(value) {
   );
 }
 
-// src/AcpV2Elicitation.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2Elicitation.ts
 function toV2CreateElicitationRequest(request) {
   const v2 = request;
   if (request.mode === "url" && CreateElicitationRequest2.isUrl(v2)) return v2;
@@ -34176,7 +34176,7 @@ function elicitationSessionId(request) {
   return typeof sessionId === "string" ? sessionId : void 0;
 }
 
-// src/AcpV2ForegroundState.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2ForegroundState.ts
 var AcpV2ForegroundState = class {
   constructor(notify, running = false, background) {
     this.notify = notify;
@@ -34301,7 +34301,7 @@ var AcpV2ForegroundState = class {
   }
 };
 
-// src/AcpV2SessionInfo.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2SessionInfo.ts
 var AcpV2SessionInfo = class {
   constructor(send, initialMetadata = null) {
     this.send = send;
@@ -34372,7 +34372,7 @@ var AcpV2SessionInfo = class {
   }
 };
 
-// src/SessionCursors.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionCursors.ts
 var BEFORE_TURN = "before:";
 var AFTER_TURN = "after:";
 function cursorIdForTurn(turnId) {
@@ -34566,7 +34566,7 @@ async function resolveForkTurn(cursorId, threadId, codexClient, historyUpdates) 
   throw RequestError.invalidParams({ cursorId }, `Cursor ${cursorId} is not in session ${threadId}. Use a cursorId from a cursor_update of the session`);
 }
 
-// src/JsonSnapshot.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/JsonSnapshot.ts
 import { types } from "node:util";
 var JsonObject = class {
   constructor(keys, values) {
@@ -34794,7 +34794,7 @@ function serializeWithReplacer(holder, key, value, converted) {
   });
 }
 
-// src/ToolCallReports.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ToolCallReports.ts
 var OUTPUT_DELTA_META_KEYS = /* @__PURE__ */ new Set(["terminal_output", "terminal_output_delta", "terminal_input", "mcp_output_delta"]);
 var COMPARED_FIELDS = ["title", "kind", "status", "name", "content", "locations", "rawInput", "rawOutput"];
 var META_FIELD_PREFIX = "_meta.";
@@ -35026,7 +35026,7 @@ function hasPayload(update) {
   return Object.keys(update).some((name) => name !== "sessionUpdate" && name !== "toolCallId");
 }
 
-// src/AcpClientDelivery.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpClientDelivery.ts
 var AcpClientDelivery = class _AcpClientDelivery {
   constructor(client, sessionIsClosing = () => false, protocolVersion = 1, assertUpdateAllowed, captureReadUpdate) {
     this.client = client;
@@ -35267,7 +35267,7 @@ function isSessionUpdateParams(value) {
   return typeof record2["sessionId"] === "string" && record2["update"] !== null && typeof record2["update"] === "object";
 }
 
-// src/ACPSessionConnection.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ACPSessionConnection.ts
 var AcpV2Connection = class _AcpV2Connection {
   constructor(transportClient, assertReplayOpen, capture) {
     this.transportClient = transportClient;
@@ -35693,11 +35693,11 @@ var ACPSessionConnection = class _ACPSessionConnection {
   }
 };
 
-// src/AccountQuota.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AccountQuota.ts
 var import_vscode_jsonrpc3 = __toESM(require_api(), 1);
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 
-// src/ElicitationCapabilities.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ElicitationCapabilities.ts
 function clientSupportsFormElicitation(clientCapabilities) {
   return clientCapabilities?.elicitation?.form != null;
 }
@@ -35705,7 +35705,7 @@ function clientSupportsUrlElicitation(clientCapabilities) {
   return clientCapabilities?.elicitation?.url != null;
 }
 
-// src/CodexAuthMethod.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexAuthMethod.ts
 var CODEX_API_KEY_ENV_VAR = "CODEX_API_KEY";
 var OPENAI_API_KEY_ENV_VAR = "OPENAI_API_KEY";
 var ApiKeyAuthMethod = {
@@ -35766,28 +35766,28 @@ function isCodexAuthRequest(request) {
   return request.methodId === "api-key" || request.methodId === "chat-gpt" || request.methodId === "chat-gpt-device-code" || request.methodId === "gateway";
 }
 
-// node_modules/open/index.js
+// node_modules/.pnpm/open@11.0.4/node_modules/open/index.js
 import process9 from "node:process";
 import path4 from "node:path";
 import { fileURLToPath } from "node:url";
 import childProcess3 from "node:child_process";
 import fs6, { constants as fsConstants2 } from "node:fs/promises";
 
-// node_modules/wsl-utils/index.js
+// node_modules/.pnpm/wsl-utils@1.0.1/node_modules/wsl-utils/index.js
 import path3 from "node:path";
 import { promisify as promisify2 } from "node:util";
 import childProcess2 from "node:child_process";
 import fs5, { constants as fsConstants } from "node:fs/promises";
 
-// node_modules/is-wsl/index.js
+// node_modules/.pnpm/is-wsl@3.1.1/node_modules/is-wsl/index.js
 import process2 from "node:process";
 import os from "node:os";
 import fs4 from "node:fs";
 
-// node_modules/is-inside-container/index.js
+// node_modules/.pnpm/is-inside-container@1.0.0/node_modules/is-inside-container/index.js
 import fs3 from "node:fs";
 
-// node_modules/is-docker/index.js
+// node_modules/.pnpm/is-docker@3.0.0/node_modules/is-docker/index.js
 import fs2 from "node:fs";
 var isDockerCached;
 function hasDockerEnv() {
@@ -35812,7 +35812,7 @@ function isDocker() {
   return isDockerCached;
 }
 
-// node_modules/is-inside-container/index.js
+// node_modules/.pnpm/is-inside-container@1.0.0/node_modules/is-inside-container/index.js
 var cachedResult;
 var hasContainerEnv = () => {
   try {
@@ -35829,7 +35829,7 @@ function isInsideContainer() {
   return cachedResult;
 }
 
-// node_modules/is-wsl/index.js
+// node_modules/.pnpm/is-wsl@3.1.1/node_modules/is-wsl/index.js
 var isWsl = () => {
   if (process2.platform !== "linux") {
     return false;
@@ -35853,7 +35853,7 @@ var isWsl = () => {
 };
 var is_wsl_default = process2.env.__IS_WSL_TEST__ ? isWsl : isWsl();
 
-// node_modules/powershell-utils/index.js
+// node_modules/.pnpm/powershell-utils@0.2.1/node_modules/powershell-utils/index.js
 import process3 from "node:process";
 import { Buffer as Buffer2 } from "node:buffer";
 import { promisify } from "node:util";
@@ -35891,7 +35891,7 @@ executePowerShell.encodeCommand = encodeCommand;
 executePowerShell.escapeArgument = escapeArgument;
 executePowerShell.createArguments = createArguments;
 
-// node_modules/wsl-utils/utilities.js
+// node_modules/.pnpm/wsl-utils@1.0.1/node_modules/wsl-utils/utilities.js
 function parseMountPointFromConfig(content) {
   for (const line of content.split("\n")) {
     if (/^\s*#/.test(line)) {
@@ -35905,7 +35905,7 @@ function parseMountPointFromConfig(content) {
   }
 }
 
-// node_modules/wsl-utils/index.js
+// node_modules/.pnpm/wsl-utils@1.0.1/node_modules/wsl-utils/index.js
 var execFile2 = promisify2(childProcess2.execFile);
 var wslDrivesMountPoint = /* @__PURE__ */ (() => {
   const defaultMountPoint = "/mnt/";
@@ -35978,7 +35978,7 @@ var convertWslPathToWindows = async (paths) => {
   return isBatch ? results : results[0];
 };
 
-// node_modules/define-lazy-prop/index.js
+// node_modules/.pnpm/define-lazy-prop@3.0.0/node_modules/define-lazy-prop/index.js
 function defineLazyProperty(object2, propertyName, valueGetter) {
   const define = (value) => Object.defineProperty(object2, propertyName, { value, enumerable: true, writable: true });
   Object.defineProperty(object2, propertyName, {
@@ -35996,12 +35996,12 @@ function defineLazyProperty(object2, propertyName, valueGetter) {
   return object2;
 }
 
-// node_modules/default-browser/index.js
+// node_modules/.pnpm/default-browser@5.5.1/node_modules/default-browser/index.js
 import { promisify as promisify6 } from "node:util";
 import process7 from "node:process";
 import { execFile as execFile6 } from "node:child_process";
 
-// node_modules/default-browser-id/index.js
+// node_modules/.pnpm/default-browser-id@5.0.1/node_modules/default-browser-id/index.js
 import { promisify as promisify3 } from "node:util";
 import process4 from "node:process";
 import { execFile as execFile3 } from "node:child_process";
@@ -36019,7 +36019,7 @@ async function defaultBrowserId() {
   return browserId;
 }
 
-// node_modules/run-applescript/index.js
+// node_modules/.pnpm/run-applescript@7.1.0/node_modules/run-applescript/index.js
 import process5 from "node:process";
 import { promisify as promisify4 } from "node:util";
 import { execFile as execFile4, execFileSync } from "node:child_process";
@@ -36037,7 +36037,7 @@ async function runAppleScript(script, { humanReadableOutput = true, signal } = {
   return stdout.trim();
 }
 
-// node_modules/bundle-name/index.js
+// node_modules/.pnpm/bundle-name@4.1.1/node_modules/bundle-name/index.js
 var bundleIdentifierPattern = /^[^\n\r"\\]+$/u;
 async function bundleName(bundleId) {
   if (typeof bundleId !== "string") {
@@ -36050,7 +36050,7 @@ async function bundleName(bundleId) {
 tell application "System Events" to get value of property list item "CFBundleName" of property list file (app_path & ":Contents:Info.plist")`);
 }
 
-// node_modules/default-browser/windows.js
+// node_modules/.pnpm/default-browser@5.5.1/node_modules/default-browser/windows.js
 import process6 from "node:process";
 import { promisify as promisify5 } from "node:util";
 import { execFile as execFile5 } from "node:child_process";
@@ -36097,7 +36097,7 @@ async function defaultBrowser(_execFileAsync = execFileAsync3) {
   return windowsBrowserProgIds[id] ?? windowsBrowserProgIds[baseIdByDot] ?? windowsBrowserProgIds[baseIdByHyphen] ?? { name: id, id };
 }
 
-// node_modules/default-browser/index.js
+// node_modules/.pnpm/default-browser@5.5.1/node_modules/default-browser/index.js
 var execFileAsync4 = promisify6(execFile6);
 var titleize = (string4) => string4.toLowerCase().replaceAll(/(?:^|\s|-)\S/g, (x) => x.toUpperCase());
 async function defaultBrowser2() {
@@ -36118,12 +36118,12 @@ async function defaultBrowser2() {
   throw new Error("Only macOS, Linux, and Windows are supported");
 }
 
-// node_modules/is-in-ssh/index.js
+// node_modules/.pnpm/is-in-ssh@1.0.0/node_modules/is-in-ssh/index.js
 import process8 from "node:process";
 var isInSsh = Boolean(process8.env.SSH_CONNECTION || process8.env.SSH_CLIENT || process8.env.SSH_TTY);
 var is_in_ssh_default = isInSsh;
 
-// node_modules/open/index.js
+// node_modules/.pnpm/open@11.0.4/node_modules/open/index.js
 var fallbackAttemptSymbol = /* @__PURE__ */ Symbol("fallbackAttempt");
 var __dirname = import.meta.url ? path4.dirname(fileURLToPath(import.meta.url)) : "";
 var localXdgOpenPath = path4.join(__dirname, "xdg-open");
@@ -36409,7 +36409,7 @@ defineLazyProperty(apps, "safari", () => detectPlatformBinary({
 }));
 var open_default = open2;
 
-// src/ModelId.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ModelId.ts
 var ModelId = class _ModelId {
   constructor(model, effort) {
     this.model = model;
@@ -36440,192 +36440,11 @@ var ModelId = class _ModelId {
   }
 };
 
-// src/AgentMode.ts
-var MODE_CONFIG_ID = "mode";
-var PERMISSION_PROFILE_MODE_PREFIX = "permission-profile:";
-var AgentMode = class _AgentMode {
-  id;
-  name;
-  description;
-  kind;
-  approvalPolicy;
-  approvalsReviewer;
-  sandboxPolicy;
-  sandboxMode;
-  permissionProfileId;
-  constructor(id, name, description, kind, approvalPolicy, approvalsReviewer, sandboxPolicy, sandboxMode, permissionProfileId = null) {
-    this.id = id;
-    this.name = name;
-    this.description = description;
-    this.kind = kind;
-    this.approvalPolicy = approvalPolicy;
-    this.approvalsReviewer = approvalsReviewer;
-    this.sandboxPolicy = sandboxPolicy;
-    this.sandboxMode = sandboxMode;
-    this.permissionProfileId = permissionProfileId;
-  }
-  static ReadOnly = new _AgentMode(
-    "read-only",
-    "Read-only",
-    "Requires approval to edit files and access the internet.",
-    "standard",
-    "on-request",
-    "user",
-    {
-      type: "readOnly",
-      networkAccess: false
-    },
-    "read-only"
-  );
-  static WorkspaceWrite = new _AgentMode(
-    "workspace-write",
-    "Workspace access",
-    "Edit workspace files; ask before writing outside the workspace or accessing the network.",
-    "standard",
-    "on-request",
-    "user",
-    {
-      type: "workspaceWrite",
-      writableRoots: [],
-      networkAccess: false,
-      excludeTmpdirEnvVar: false,
-      excludeSlashTmp: false
-    },
-    "workspace-write"
-  );
-  static Agent = new _AgentMode(
-    "agent",
-    "Auto review",
-    "Only ask for actions detected as potentially unsafe",
-    "auto_review",
-    "on-request",
-    "auto_review",
-    {
-      type: "workspaceWrite",
-      writableRoots: [],
-      networkAccess: false,
-      excludeTmpdirEnvVar: false,
-      excludeSlashTmp: false
-    },
-    "workspace-write"
-  );
-  static AgentFullAccess = new _AgentMode(
-    "agent-full-access",
-    "Full access",
-    "Unrestricted access to the internet and any file on your computer",
-    "full_access",
-    "never",
-    "user",
-    { "type": "dangerFullAccess" },
-    "danger-full-access"
-  );
-  static DEFAULT_AGENT_MODE = _AgentMode.Agent;
-  /** Only AIR gets the mode kind, in `_meta.jetbrains.air.kind`. */
-  toSessionMode(airClient) {
-    const meta3 = this.kind === null ? void 0 : airOnlyMeta(airClient, AIR_KIND_KEY, this.kind);
-    return {
-      id: this.id,
-      name: this.name,
-      description: this.description,
-      ...meta3 ? { _meta: meta3 } : {}
-    };
-  }
-  toSessionModeState(airClient, availableModes = _AgentMode.all()) {
-    return {
-      availableModes: availableModes.map((mode) => mode.toSessionMode(airClient)),
-      currentModeId: this.id
-    };
-  }
-  toConfigOption(airClient, availableModes = _AgentMode.all()) {
-    const toOptions = (modes) => modes.map((mode) => {
-      const meta3 = mode.kind === null ? void 0 : airOnlyMeta(airClient, AIR_KIND_KEY, mode.kind);
-      return {
-        value: mode.id,
-        name: mode.name,
-        description: mode.description,
-        ...meta3 ? { _meta: meta3 } : {}
-      };
-    });
-    const permissionProfileModes = availableModes.filter((mode) => mode.permissionProfileId !== null);
-    const options = permissionProfileModes.length === 0 ? toOptions(availableModes) : [
-      {
-        group: "sandbox-modes",
-        name: "Sandbox Modes",
-        options: toOptions(availableModes.filter((mode) => mode.permissionProfileId === null))
-      },
-      {
-        group: "permission-profiles",
-        name: "Permission Profiles",
-        options: toOptions(permissionProfileModes)
-      }
-    ];
-    return {
-      id: MODE_CONFIG_ID,
-      name: "Mode",
-      description: "Approval and sandboxing preset for the session",
-      category: "mode",
-      type: "select",
-      currentValue: this.id,
-      options
-    };
-  }
-  /** Whether Codex accepts this mode's settings under the managed requirements. */
-  isAllowedBy(requirements) {
-    const allows = (allowed, value) => allowed == null || value === null || allowed.includes(value);
-    return allows(requirements.allowedApprovalPolicies, this.approvalPolicy) && allows(requirements.allowedApprovalsReviewers, this.approvalsReviewer) && allows(requirements.allowedSandboxModes, this.sandboxMode);
-  }
-  static all(permissionProfiles = [], permissionProfileApprovalPolicy = "on-request", permissionProfileApprovalsReviewer = "user", requirements = null) {
-    const profileModes = permissionProfiles.filter((profile) => profile.allowed && !profile.id.startsWith(":")).map((profile) => new _AgentMode(
-      `${PERMISSION_PROFILE_MODE_PREFIX}${profile.id}`,
-      profile.id,
-      profile.description ?? `Use the ${profile.id} Codex permission profile.`,
-      null,
-      permissionProfileApprovalPolicy,
-      permissionProfileApprovalsReviewer,
-      null,
-      null,
-      profile.id
-    ));
-    const modes = [
-      _AgentMode.ReadOnly,
-      _AgentMode.WorkspaceWrite,
-      _AgentMode.Agent,
-      _AgentMode.AgentFullAccess,
-      ...profileModes
-    ];
-    if (requirements === null) return modes;
-    const allowed = modes.filter((mode) => mode.isAllowedBy(requirements));
-    return allowed.length > 0 ? allowed : modes;
-  }
-  static find(modeId, availableModes = _AgentMode.all()) {
-    const match = availableModes.find((m) => m.id === modeId);
-    return match ?? null;
-  }
-  static getInitialAgentMode(availableModes = _AgentMode.all(), activePermissionProfileId = null) {
-    const predefinedAgentMode = process.env["INITIAL_AGENT_MODE"];
-    if (predefinedAgentMode) {
-      return _AgentMode.find(predefinedAgentMode, availableModes) ?? _AgentMode.defaultMode(availableModes);
-    }
-    if (activePermissionProfileId !== null) {
-      const profileMode = availableModes.find((mode) => mode.permissionProfileId === activePermissionProfileId);
-      if (profileMode) {
-        return profileMode;
-      }
-    }
-    return _AgentMode.defaultMode(availableModes);
-  }
-  /** Auto review, or the closest available mode when requirements remove it. */
-  static defaultMode(availableModes) {
-    const preferred = [_AgentMode.DEFAULT_AGENT_MODE, _AgentMode.WorkspaceWrite, _AgentMode.ReadOnly];
-    return preferred.find((mode) => availableModes.includes(mode)) ?? availableModes[0] ?? _AgentMode.DEFAULT_AGENT_MODE;
-  }
-};
-
-// src/CodexAcpClient.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexAcpClient.ts
 import path8 from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-// src/CodexThreadErrors.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexThreadErrors.ts
 function errorText(err) {
   if (err instanceof Error) return err.message;
   if (typeof err === "string") return err;
@@ -36778,7 +36597,7 @@ function isAccountReadAccountChangedError(err) {
   return internalErrorText(err) === ACCOUNT_READ_ACCOUNT_CHANGED_MESSAGE;
 }
 
-// src/SessionTitle.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionTitle.ts
 var MAX_SESSION_TITLE_LENGTH = 256;
 function normalizeSessionTitle(title) {
   const normalized = collapseSessionTitle(title);
@@ -36795,13 +36614,13 @@ function collapseSessionTitle(title) {
   return collapsed.length === 0 ? null : collapsed;
 }
 
-// src/McpServerName.ts
-var MCP_SERVER_NAME_WHITESPACE = /\p{White_Space}/gu;
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/McpServerName.ts
+var MCP_SERVER_NAME_WHITESPACE = new RegExp("\\p{White_Space}", "gu");
 function sanitizeMcpServerName(name) {
   return name.replace(MCP_SERVER_NAME_WHITESPACE, "_");
 }
 
-// src/PathUtils.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/PathUtils.ts
 import path5 from "node:path";
 function isAbsoluteProtocolPath(value) {
   return !value.includes("\0") && (path5.posix.isAbsolute(value) || isWindowsAbsolutePath(value));
@@ -36851,7 +36670,7 @@ function isRootPath(value) {
   return value === "/" || /^[A-Za-z]:\/$/.test(value) || /^\/\/[^/]+\/[^/]+\/$/.test(value);
 }
 
-// src/McpServerConfig.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/McpServerConfig.ts
 function getMcpServerName(server) {
   return typeof server.name === "string" ? server.name : "";
 }
@@ -36927,7 +36746,7 @@ async function prepareMcpServer(server) {
   }
 }
 
-// package.json
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/package.json
 var package_default = {
   name: "@agentclientprotocol/codex-acp",
   publishConfig: {
@@ -37013,7 +36832,7 @@ var package_default = {
   }
 };
 
-// src/AuthStatusMeta.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AuthStatusMeta.ts
 var AUTH_STATUS_UPDATE_METHOD = "_auth/status_update";
 var AUTH_STATUS_META_KEY = "authStatus";
 function authStatusCapability() {
@@ -37223,7 +37042,7 @@ function sameAuthStatus(previous, next) {
   return previous.kind === next.kind && previous.label === next.label && previous.detail === next.detail && previous.account?.email === next.account?.email && previous.account?.organization === next.account?.organization && previous.account?.plan === next.account?.plan && JSON.stringify(previous.vendor) === JSON.stringify(next.vendor);
 }
 
-// src/CollaborationModeConfig.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CollaborationModeConfig.ts
 var COLLABORATION_MODE_CONFIG_ID = "collaboration_mode";
 var DEFAULT_COLLABORATION_MODE = "default";
 var PLAN_COLLABORATION_MODE = "plan";
@@ -37258,7 +37077,7 @@ function createCodexCollaborationMode(mode, currentModelId) {
   };
 }
 
-// src/subagents/CodexAgentPath.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/CodexAgentPath.ts
 function threadSpawnSource(thread) {
   const source = thread.source;
   const agent3 = typeof source === "object" && source !== null && "subAgent" in source ? source.subAgent : null;
@@ -37282,7 +37101,7 @@ function nameFromAgentPath(path18, fallback) {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : fallback;
 }
 
-// src/subagents/CodexSubagentSubscriptions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/CodexSubagentSubscriptions.ts
 var CodexSubagentSubscriptions = class {
   constructor(client) {
     this.client = client;
@@ -37475,7 +37294,7 @@ var CodexSubagentSubscriptions = class {
   }
 };
 
-// src/SessionRewind.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionRewind.ts
 var SESSION_REWIND_METHOD = "_session/rewind";
 function isRewindableThread(thread) {
   return !thread.ephemeral && thread.historyMode === "paginated";
@@ -37523,7 +37342,7 @@ async function isTurnListed(codexClient, threadId, turnId, revertError) {
   }
 }
 
-// src/SessionFork.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionFork.ts
 import { createHash } from "node:crypto";
 async function forkSession(request, additionalDirectories, dependencies, instructions) {
   await dependencies.refreshSkills(request.cwd, additionalDirectories);
@@ -37626,7 +37445,7 @@ function isUnknownRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// src/CodexRollout.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexRollout.ts
 import { open as open3 } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import * as zlib from "node:zlib";
@@ -37645,7 +37464,7 @@ async function readRollout({ file: file2, compressed }, consume, range) {
   else await consume(input2);
 }
 
-// src/StoredSessionSettings.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/StoredSessionSettings.ts
 var MAX_CACHED_THREADS = 128;
 var StoredSessionSettings = class {
   reads = /* @__PURE__ */ new Map();
@@ -37731,7 +37550,7 @@ function profileId(settings) {
   return typeof id === "string" ? id : null;
 }
 
-// src/SessionIndexMutations.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionIndexMutations.ts
 import path6 from "node:path";
 var ARCHIVED_SESSIONS_DIR = "archived_sessions";
 function isMissingThreadError(err) {
@@ -37808,7 +37627,7 @@ function isArchivedRolloutPath(threadPath, codexHome) {
   return threadPath.replace(/\\/g, "/").split("/").includes(ARCHIVED_SESSIONS_DIR);
 }
 
-// src/CodexAccountLogin.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexAccountLogin.ts
 async function runAccountLogin(client, params, show, signal) {
   throwIfRequestCancelled(signal);
   let expectedId;
@@ -37861,10 +37680,10 @@ async function runAccountLogin(client, params, show, signal) {
   }
 }
 
-// src/ServiceErrorMessage.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ServiceErrorMessage.ts
 var import_vscode_jsonrpc = __toESM(require_api(), 1);
 
-// src/app-server-recovery/AppServerExit.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/app-server-recovery/AppServerExit.ts
 var CODEX_PROCESS_EXITED_ERROR_CODE = 1001;
 function likelyOutOfMemory(exit) {
   return exit.signal === "SIGKILL" || exit.code === 137;
@@ -37936,7 +37755,7 @@ function formatDuration(ms) {
   return `${Math.ceil(seconds / 60)} min`;
 }
 
-// src/ServiceErrorMessage.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ServiceErrorMessage.ts
 var SERVICE_ERROR_TYPES = /* @__PURE__ */ new Set([
   "invalid_request_error",
   "server_error",
@@ -37988,7 +37807,7 @@ function isObject2(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-// src/AcpV2Prompt.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2Prompt.ts
 var import_vscode_jsonrpc2 = __toESM(require_api(), 1);
 import { createHash as createHash2 } from "node:crypto";
 var KEYED_PROMPT_ID_PREFIX = "acp-prompt-v1:";
@@ -38082,7 +37901,7 @@ function postInsertionFailureText(error62, commandName) {
   return message ?? "The prompt failed.";
 }
 
-// src/ClientSystemPrompt.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ClientSystemPrompt.ts
 function clientSystemPromptText(value) {
   if (value == null) return void 0;
   if (typeof value !== "object" || Array.isArray(value) || !("mode" in value) || value.mode !== "append" || !("content" in value) || !Array.isArray(value.content)) {
@@ -38110,7 +37929,7 @@ function changesSystemPrompt(request, previous) {
   return text !== void 0 && (text !== previous?.text || air !== void 0 && air !== previous?.airInstructions);
 }
 
-// src/GatewayModelDiscovery.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/GatewayModelDiscovery.ts
 var LIST_TIMEOUT_MS = 1e4;
 var MAX_REPORTED_BODY_CHARS = 500;
 var MODEL_LIST_REVISION_HEADER = "X-Air-Model-List-Revision";
@@ -38222,7 +38041,7 @@ function withOneDefault(models) {
   return models.map((model, index) => model.isDefault === (index === defaultIndex) ? model : { ...model, isDefault: index === defaultIndex });
 }
 
-// src/ModelConfigOption.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ModelConfigOption.ts
 var MODEL_CONFIG_ID = "model";
 var REASONING_EFFORT_CONFIG_ID = "reasoning_effort";
 function formatModelDisplayName(displayName) {
@@ -38311,7 +38130,7 @@ function createSubagentModelConfigOption(availableModels, parentBaseModelId, mod
   };
 }
 
-// src/KnownModels.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/KnownModels.ts
 function knownModelsResponse(codexModels, candidates) {
   const entries = /* @__PURE__ */ new Map();
   const records = codexModels.map((model) => {
@@ -38343,7 +38162,7 @@ function distinct(models) {
   });
 }
 
-// src/ModelList.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ModelList.ts
 var X_AIR_VERSION = 1;
 var MODEL_LIST_RETRY_DELAY_MS = 500;
 var EFFORT_ORDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
@@ -38488,7 +38307,7 @@ function asRecord3(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
-// src/SessionIndexWorktrees.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionIndexWorktrees.ts
 import fs7 from "node:fs";
 import path7 from "node:path";
 var DOT_GIT = ".git";
@@ -38812,7 +38631,7 @@ function isRegularFile(value) {
   return stat(value)?.isFile() ?? false;
 }
 
-// src/CodexConfigOverride.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexConfigOverride.ts
 function aboveSessionFlags(source) {
   return source?.type === "legacyManagedConfigTomlFromFile" || source?.type === "legacyManagedConfigTomlFromMdm";
 }
@@ -38936,7 +38755,7 @@ function toToml(value) {
 }
 var NO_PROVIDER_STARTUP_CONFIG = { args: [], env: {} };
 
-// src/UnsupportedSkills.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/UnsupportedSkills.ts
 var UNSUPPORTED_SKILL_NAMES = /* @__PURE__ */ new Set(["visualize:visualize"]);
 function disableUnsupportedSkills(config2) {
   const skills = isJsonObject3(config2["skills"]) ? config2["skills"] : {};
@@ -38963,7 +38782,7 @@ function isJsonObject3(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-// src/CodexAcpClient.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexAcpClient.ts
 var CUSTOM_GATEWAY_PROVIDER_ID = "custom-gateway";
 var OPENAI_PROVIDER_ID = "openai";
 var DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
@@ -40723,7 +40542,7 @@ function recordedItemCompleted(item, completed) {
   }
 }
 
-// src/RateLimitsMap.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/RateLimitsMap.ts
 function updateRateLimits(rates, update) {
   const limitId = rateLimitId(update);
   const previous = rates.get(limitId);
@@ -40761,7 +40580,7 @@ function mergeRateLimitSnapshot(previous, update) {
   };
 }
 
-// src/AccountQuota.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AccountQuota.ts
 function emptyLimits() {
   return { rates: /* @__PURE__ */ new Map(), ordinaryUsageAllowed: null, credits: null, individualLimit: null, spendControlReached: null };
 }
@@ -41008,7 +40827,7 @@ var AccountQuota = class {
   }
 };
 
-// src/TokenCount.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/TokenCount.ts
 function toTokenCount(usage) {
   return {
     totalTokens: usage.totalTokens,
@@ -41096,7 +40915,7 @@ var PromptTokenUsage = class {
   }
 };
 
-// src/tool-calls/AcpToolCallRenderer.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/AcpToolCallRenderer.ts
 var AcpToolCallRenderer = class {
   constructor(capabilities) {
     this.capabilities = capabilities;
@@ -41256,7 +41075,7 @@ function locationsField(paths) {
   return paths === void 0 || paths.length === 0 ? {} : { locations: paths.map((path18) => ({ path: path18 })) };
 }
 
-// src/ToolCallName.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ToolCallName.ts
 function functionToolName(name, namespace) {
   return `${namespace ?? ""}${name}`;
 }
@@ -41273,7 +41092,7 @@ function commandToolName(source) {
   }
 }
 
-// src/tool-calls/reporters/SandboxPermissionReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/SandboxPermissionReporter.ts
 var SandboxPermissionReporter = class {
   static permission(itemId, cwd, environmentId, permissions) {
     const content = permissionProfileContent(permissions);
@@ -41318,7 +41137,7 @@ function permissionProfileContent(permissions) {
   return lines.length > 0 ? [textContent(lines.join("\n"))] : [];
 }
 
-// src/tool-calls/reporters/ToolStatus.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/ToolStatus.ts
 function toToolStatus(status) {
   switch (status) {
     case "inProgress":
@@ -41335,7 +41154,7 @@ function toTerminalToolStatus(status) {
   return status === "completed" ? "completed" : "failed";
 }
 
-// src/tool-calls/reporters/CommandReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/CommandReporter.ts
 var CommandReporter = class {
   /** Read, search and list commands of the live turn. */
   nonTerminalCommands = /* @__PURE__ */ new Set();
@@ -41562,7 +41381,7 @@ function actionPaths(actions) {
   });
 }
 
-// src/ContextCompactionMeta.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ContextCompactionMeta.ts
 var CONTEXT_COMPACTION_META_VERSION = 1;
 function createContextCompactionMetadata(metadata = {}) {
   return {
@@ -41571,7 +41390,7 @@ function createContextCompactionMetadata(metadata = {}) {
   };
 }
 
-// src/tool-calls/reporters/CompactionReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/CompactionReporter.ts
 var TITLE = "Compact conversation";
 var CompactionReporter = class {
   static started(item) {
@@ -41588,7 +41407,7 @@ function facts(item, report) {
   return { toolCallId: item.id, report, title: TITLE, contextCompaction: createContextCompactionMetadata() };
 }
 
-// src/tool-calls/reporters/DynamicToolReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/DynamicToolReporter.ts
 var DynamicToolReporter = class {
   static started(item) {
     return {
@@ -41627,7 +41446,7 @@ function displayBlock(item) {
   }
 }
 
-// node_modules/diff/libesm/patch/parse.js
+// node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/patch/parse.js
 function parsePatch(uniDiff) {
   const diffstr = uniDiff.split(/\n/), list = [];
   let i = 0;
@@ -41963,7 +41782,7 @@ function parsePatch(uniDiff) {
   return list;
 }
 
-// src/GitPatch.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/GitPatch.ts
 var DIFF_PATCH_MAX_BYTES = 1024 * 1024;
 var BINARY_PROBE_LENGTH = 8e3;
 var NO_NEWLINE_MARKER = "\\ No newline at end of file";
@@ -42150,7 +41969,7 @@ function quotedGitName(prefix, name) {
   return `"${quoted}"`;
 }
 
-// src/tool-calls/reporters/FileChangeReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/FileChangeReporter.ts
 var FILE_CHANGE_TITLE = "Editing files";
 var FileChangeReporter = class {
   static started(item, diffPatch) {
@@ -42339,7 +42158,7 @@ function recoverCorruptedDiff(diff) {
   return diff.replace(/\n\nMoved to: .*$/, "");
 }
 
-// src/agent-message-text/CodexFileCitations.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/agent-message-text/CodexFileCitations.ts
 import path9 from "node:path";
 var CITATION_NAME = "codex-file-citation";
 var MAX_CITATION_LENGTH = 4096;
@@ -42481,7 +42300,7 @@ function escapeMarkdown(text, special) {
   return escaped;
 }
 
-// src/agent-message-text/CodexHeartbeat.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/agent-message-text/CodexHeartbeat.ts
 var OPEN = "<heartbeat>";
 var MAX_BLOCK_LENGTH = 4096;
 var DECISIONS = ["NOTIFY", "DONT_NOTIFY"];
@@ -42580,7 +42399,7 @@ function isIdChar(char) {
   return char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9" || char === "_" || char === "-";
 }
 
-// src/agent-message-text/AgentMessageText.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/agent-message-text/AgentMessageText.ts
 var STEPS = [
   { createStream: () => new HeartbeatBlockStream(), render: stripHeartbeatBlock },
   { createStream: () => new FileCitationStream(), render: renderFileCitations }
@@ -42599,7 +42418,7 @@ function renderAgentMessageText(text, cwd) {
   return STEPS.reduce((current, step) => step.render(current, cwd), text);
 }
 
-// src/tool-calls/reporters/FuzzySearchReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/FuzzySearchReporter.ts
 import path10 from "node:path";
 var FuzzySearchReporter = class {
   activeSessions = /* @__PURE__ */ new Set();
@@ -42626,7 +42445,7 @@ function fuzzyFileSearchToolCallId(sessionId) {
   return `fuzzyFileSearch.${sessionId}`;
 }
 
-// src/tool-calls/reporters/GuardianReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/GuardianReporter.ts
 var GuardianReporter = class {
   activeReviews = /* @__PURE__ */ new Set();
   started(event) {
@@ -42740,7 +42559,7 @@ function shellQuote(arg) {
   return `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
-// src/CodexItemStreamState.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexItemStreamState.ts
 var CodexItemStreamState = class {
   commands = new CommandReporter();
   fuzzySearches = new FuzzySearchReporter();
@@ -42752,7 +42571,7 @@ var CodexItemStreamState = class {
   agentMessageTexts = /* @__PURE__ */ new Map();
 };
 
-// src/CodexSessionToolCalls.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexSessionToolCalls.ts
 var PLAIN_TOOL_CALL_ITEM_TYPES = /* @__PURE__ */ new Set([
   "fileChange",
   "commandExecution",
@@ -42801,7 +42620,7 @@ var CodexSessionToolCalls = class {
   }
 };
 
-// src/tool-calls/reporters/ImageGenerationReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/ImageGenerationReporter.ts
 var TITLE2 = "Image generation";
 var ImageGenerationReporter = class {
   static started(item) {
@@ -42876,7 +42695,7 @@ function terminalStatus(status) {
   return status === "failed" ? "failed" : "completed";
 }
 
-// src/tool-calls/reporters/ImageViewReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/ImageViewReporter.ts
 var ImageViewReporter = class {
   static viewed(item) {
     return {
@@ -42893,7 +42712,7 @@ var ImageViewReporter = class {
   }
 };
 
-// src/tool-calls/reporters/McpToolReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/McpToolReporter.ts
 var McpToolReporter = class {
   static started(item) {
     return { ...facts2(item, "start"), kind: "execute", status: toToolStatus(item.status) };
@@ -42918,7 +42737,7 @@ function facts2(item, report) {
   };
 }
 
-// src/tool-calls/reporters/WebSearchReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/WebSearchReporter.ts
 var WebSearchReporter = class {
   static started(item) {
     return { ...facts3(item, "start"), kind: "search", status: "in_progress" };
@@ -42965,13 +42784,13 @@ function webSearchTitle(item) {
   }
 }
 
-// src/GoalExtension.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/GoalExtension.ts
 var GOAL_EXTENSION_VERSION = 1;
 var GOAL_CONTROL_METHOD = "_session/goal";
 var LEGACY_GOAL_CONTROL_METHOD = "_codex/session/goal_control";
 var GOAL_CONTROL_ACTIONS = ["set", "pause", "resume", "clear"];
 
-// src/ThreadGoalSnapshot.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ThreadGoalSnapshot.ts
 function toGoalStatus(status) {
   switch (status) {
     case "active":
@@ -43015,7 +42834,7 @@ function publishGoalSessionInfo(session, goal, airClient) {
   return airClient ? publishAirSessionMetadata(session, AIR_GOAL_KEY, goal) : Promise.resolve();
 }
 
-// src/tool-calls/ClientCapabilities.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/ClientCapabilities.ts
 var ClientCapabilities = class _ClientCapabilities {
   static DEFAULT = new _ClientCapabilities({
     airClient: false,
@@ -43105,7 +42924,7 @@ var ClientCapabilities = class _ClientCapabilities {
   }
 };
 
-// src/tool-calls/reporters/CollabAgentReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/CollabAgentReporter.ts
 var CollabAgentReporter = class {
   static started(item) {
     return {
@@ -43142,7 +42961,7 @@ function facts4(item, report) {
   };
 }
 
-// src/tool-calls/reporters/SubagentActivityReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/SubagentActivityReporter.ts
 var SubagentActivityReporter = class {
   static activity(item, status, report) {
     const name = item.agentPath.split("/").filter(Boolean).at(-1) ?? "subagent";
@@ -43173,7 +42992,7 @@ function activityTitle(kind, name) {
   }
 }
 
-// src/subagents/PendingNotificationBuffer.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/PendingNotificationBuffer.ts
 var DELTA_FIELDS = {
   "item/agentMessage/delta": "delta",
   "item/plan/delta": "delta",
@@ -43233,7 +43052,7 @@ function sameStream(previous, next, deltaField) {
   return JSON.stringify({ ...previous.params, [deltaField]: null }) === JSON.stringify({ ...next.params, [deltaField]: null });
 }
 
-// src/subagents/CodexSubagentEventRouter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/CodexSubagentEventRouter.ts
 var MODEL_SOURCE_RANK = { threadStarted: 0, activity: 1, settings: 2 };
 function preferredModel(current, next) {
   if (!current || !next) return current ?? next;
@@ -43748,7 +43567,7 @@ function fallbackName(sessionId) {
   return `Agent ${suffix}`;
 }
 
-// src/subagents/SubagentConfiguration.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/SubagentConfiguration.ts
 function subagentConfigurationOptions(models, configuration) {
   if (!models) return [];
   const options = [];
@@ -43763,51 +43582,7 @@ function subagentConfigurationOptions(models, configuration) {
   return options;
 }
 
-// src/subagents/SubagentAssociations.ts
-var SubagentAssociations = class {
-  associations = /* @__PURE__ */ new Map();
-  childThreads = /* @__PURE__ */ new Set();
-  interactionSequences = /* @__PURE__ */ new Map();
-  sessionId(rootSessionId, threadId) {
-    return `${encodeURIComponent(rootSessionId)}:subagent:${encodeURIComponent(threadId)}`;
-  }
-  register(rootSessionId, parentSessionId, threadId) {
-    const sessionId = this.sessionId(rootSessionId, threadId);
-    if (threadId === rootSessionId || sessionId === parentSessionId) {
-      throw RequestError.internalError(void 0, "A subagent cannot own itself");
-    }
-    if (parentSessionId !== rootSessionId && this.associations.get(parentSessionId)?.rootSessionId !== rootSessionId) {
-      throw RequestError.internalError(void 0, "A subagent's immediate parent must be known first");
-    }
-    const previous = this.associations.get(sessionId);
-    if (previous) {
-      if (previous.parentSessionId !== parentSessionId) {
-        throw RequestError.internalError(void 0, "A subagent association cannot change parents");
-      }
-      return previous;
-    }
-    const association = { rootSessionId, parentSessionId, threadId, sessionId };
-    this.associations.set(sessionId, association);
-    this.childThreads.add(threadId);
-    return association;
-  }
-  isRestricted(sessionId) {
-    return this.associations.has(sessionId) || this.childThreads.has(sessionId);
-  }
-  nextToolCallId(sessionId, serverName) {
-    const sequence = (this.interactionSequences.get(sessionId) ?? 0) + 1;
-    this.interactionSequences.set(sessionId, sequence);
-    return `${sessionId}:elicitation:${encodeURIComponent(serverName)}:${sequence}`;
-  }
-  get(sessionId) {
-    return this.associations.get(sessionId);
-  }
-  forRoot(rootSessionId) {
-    return [...this.associations.values()].filter((child) => child.rootSessionId === rootSessionId);
-  }
-};
-
-// src/subagents/SubagentInteraction.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/SubagentInteraction.ts
 import { AsyncLocalStorage as AsyncLocalStorage2 } from "node:async_hooks";
 var interactions = new AsyncLocalStorage2();
 function runSubagentInteraction(context, request) {
@@ -43849,7 +43624,7 @@ function withSubagentUserAction(sessionId, request, itemId, signal) {
   return context.foreground ? context.foreground.withUserAction(itemId ?? context.itemId, send, cancellation) : send();
 }
 
-// src/subagents/SubagentMessages.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/SubagentMessages.ts
 function sendsMessage(item) {
   switch (item.tool) {
     case "spawnAgent":
@@ -43948,7 +43723,7 @@ function take(views, recipientSessionId, key, sender) {
   return waiting.splice(index, 1)[0] ?? null;
 }
 
-// src/subagents/StoredSubagentMessages.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/StoredSubagentMessages.ts
 import { createHash as createHash3 } from "node:crypto";
 var LIVE_TAIL_BYTES = 256 * 1024;
 var TURN_START = Buffer.from('"task_started"');
@@ -44142,7 +43917,7 @@ var StoredSubagentMessages = class _StoredSubagentMessages {
   }
 };
 
-// src/subagents/StandardSubagentEventRouter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/StandardSubagentEventRouter.ts
 function isHiddenSpawn(item) {
   return item.tool === "spawnAgent" && (item.status === "inProgress" || item.status === "completed" && item.receiverThreadIds.length > 0);
 }
@@ -45150,7 +44925,7 @@ function turnEndState(turn, terminalQuotaError = null) {
   }
 }
 
-// src/AgentFileChangeReport.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AgentFileChangeReport.ts
 import fs8 from "node:fs";
 import path11 from "node:path";
 var AGENT_FILE_CHANGE_REPORT_VERSION = 1;
@@ -45449,7 +45224,7 @@ function hasOnlyKeys(value, allowed) {
   return Object.keys(value).every((key) => allowedKeys.has(key));
 }
 
-// src/SessionNotice.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionNotice.ts
 function clientSupportsNotices(capabilities) {
   const notices = capabilities?.session?.notices;
   return typeof notices === "object" && notices !== null && !Array.isArray(notices);
@@ -45463,7 +45238,7 @@ function createSessionNotice(severity, title, description) {
   };
 }
 
-// src/SessionIndexTitles.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionIndexTitles.ts
 function isStaleAutomaticTitleEcho(state, name) {
   const explicitTitle = state.sessionIndexExplicitTitle;
   if (state.automaticTitleEcho !== void 0 && name === state.automaticTitleEcho) {
@@ -45574,7 +45349,7 @@ var SessionIndexTitles = class {
   }
 };
 
-// src/CodexEventHandler.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexEventHandler.ts
 var MAX_SESSION_FAILURE_TITLE_LENGTH = 240;
 var SESSION_FAILURE_POLICY = {
   transport_lost: {
@@ -46771,7 +46546,7 @@ function toolCallTitle(update) {
   return update.title;
 }
 
-// src/DesktopAttachmentHistory.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/DesktopAttachmentHistory.ts
 import { pathToFileURL } from "node:url";
 function attachmentFileUri(path18) {
   if (path18.startsWith("file://")) {
@@ -46823,7 +46598,7 @@ function desktopAttachmentHistory(text) {
   return attachments;
 }
 
-// src/permissions/option-ids.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/permissions/option-ids.ts
 var ApprovalOptionId = {
   AllowOnce: "allow_once",
   AllowForSession: "allow_for_session",
@@ -46844,7 +46619,7 @@ var McpApprovalOptionId = {
   Cancel: "cancel"
 };
 
-// src/permissions/command-decision-contract.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/permissions/command-decision-contract.ts
 function parseAvailableCommandDecisions(params) {
   if (params.availableDecisions === void 0 || params.availableDecisions === null) {
     return defaultCommandDecisions(params);
@@ -46919,7 +46694,7 @@ function sameNetworkAmendment(left, right) {
   return left.host === right.host && left.action === right.action;
 }
 
-// src/permissions/options.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/permissions/options.ts
 function commandDecisionOptions(params) {
   const decisions = parseAvailableCommandDecisions(params);
   if (!decisions) return void 0;
@@ -47101,7 +46876,7 @@ function isShlexUnquoted(character) {
   return /^[0-9A-Za-z]$/.test(character) || "+-./:@]_".includes(character);
 }
 
-// src/permissions/CodexApprovalHandler.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/permissions/CodexApprovalHandler.ts
 var CodexApprovalHandler = class {
   constructor(connection, permissionContext, cancellationSignal, renderer) {
     this.connection = connection;
@@ -47227,7 +47002,7 @@ var CodexApprovalHandler = class {
   }
 };
 
-// src/SessionConfigOptions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionConfigOptions.ts
 function validateInitialConfigOptions(entries, protocolVersion = 1) {
   const seen = /* @__PURE__ */ new Set();
   for (const { configId, type } of entries ?? []) {
@@ -47241,7 +47016,7 @@ function validateInitialConfigOptions(entries, protocolVersion = 1) {
   }
 }
 
-// src/permissions/lifecycle.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/permissions/lifecycle.ts
 var PermissionLifecycleContext = class {
   constructor(session) {
     this.session = session;
@@ -47366,7 +47141,7 @@ var PermissionPromptContext = class {
   }
 };
 
-// src/tool-calls/reporters/ElicitationReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/ElicitationReporter.ts
 var ElicitationReporter = class {
   static permission(params, isToolApproval, correlatedCallId, nextStandaloneToolCallId) {
     if (params.mode === "form" || params.mode === "openai/form") {
@@ -47404,7 +47179,7 @@ var ElicitationReporter = class {
   }
 };
 
-// src/permissions/mcp.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/permissions/mcp.ts
 function parsePersistOptions(meta3) {
   const result = /* @__PURE__ */ new Set();
   if (!isRecord2(meta3)) return result;
@@ -47517,7 +47292,7 @@ function cancelledResponse() {
   return { action: "cancel", content: null, _meta: null };
 }
 
-// src/CodexElicitationHandler.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexElicitationHandler.ts
 var USER_INPUT_NOTE_FIELD_SUFFIX = "_note";
 var USER_INPUT_OTHER_OPTION = "None of the above";
 var USER_INPUT_NOTE_PREFIX = "user_note: ";
@@ -47952,10 +47727,10 @@ var CodexElicitationHandler = class {
   }
 };
 
-// src/CodexAcpServer.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexAcpServer.ts
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
 
-// src/mcp/McpServerSignIn.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/mcp/McpServerSignIn.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 function createMcpServerSignIn(connection, codexAcpClient, clientCapabilities) {
   return async (sessionId, serverName, signal) => {
@@ -48027,7 +47802,7 @@ async function signInWithUrlElicitation(connection, codexAcpClient, sessionId, s
   }
 }
 
-// src/mcp/McpRequestAttribution.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/mcp/McpRequestAttribution.ts
 var TOOL_CALL_REPORT_WAIT_MS = 500;
 async function attributeMcpRequest(params, sessions, signal, waitMs = TOOL_CALL_REPORT_WAIT_MS) {
   const meta3 = params?.["_meta"];
@@ -48044,7 +47819,7 @@ async function attributeMcpRequest(params, sessions, signal, waitMs = TOOL_CALL_
   return sessionId === rootSessionId ? { sessionId } : void 0;
 }
 
-// src/tool-calls/reporters/McpStartupReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/McpStartupReporter.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
 var McpStartupReporter = class {
   static skipped(serverNames) {
@@ -48078,7 +47853,7 @@ function failure2(serverName, message) {
   };
 }
 
-// src/mcp/McpSessionStartup.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/mcp/McpSessionStartup.ts
 var McpSessionStartup = class {
   constructor(connection, codexAcpClient, runWithProcessCheck, signIn, capabilities, isSessionOpen, waitForSessionSetup = () => null) {
     this.waitForSessionSetup = waitForSessionSetup;
@@ -48225,10 +48000,10 @@ function parseMcpStartupAwaitTimeoutMs(meta3) {
   return typeof value === "number" && Number.isFinite(value) ? value : void 0;
 }
 
-// src/CodexAppServerClient.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexAppServerClient.ts
 var import_node3 = __toESM(require_main(), 1);
 
-// src/app-server-recovery/ConnectionLoss.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/app-server-recovery/ConnectionLoss.ts
 var AppServerConnectionLostError = class extends Error {
   constructor(what) {
     super(`The connection to the Codex app-server was lost while waiting for ${what}.`);
@@ -48270,7 +48045,7 @@ var ConnectionLoss = class {
   }
 };
 
-// src/CodexErrorExplanations.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexErrorExplanations.ts
 var import_node2 = __toESM(require_main(), 1);
 import { statSync } from "node:fs";
 function explainCodexError(err, context) {
@@ -48321,7 +48096,7 @@ function workingDirectoryDeleted() {
   }
 }
 
-// src/mcp/McpOauthCompletions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/mcp/McpOauthCompletions.ts
 var McpOauthCompletions = class {
   /** The waiters, by server name. */
   waiters = /* @__PURE__ */ new Map();
@@ -48386,7 +48161,7 @@ var McpOauthCompletions = class {
   }
 };
 
-// src/mcp/McpStartupTracker.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/mcp/McpStartupTracker.ts
 var McpStartupTracker = class {
   currentVersion = 0;
   /** The last startup state of each MCP server, by server name and then by thread id. A `null` thread id is global. */
@@ -48522,7 +48297,7 @@ var McpStartupTracker = class {
   }
 };
 
-// src/CodexAppServerClient.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexAppServerClient.ts
 var CommandExecutionApprovalRequest = new import_node3.RequestType("item/commandExecution/requestApproval");
 var FileChangeApprovalRequest = new import_node3.RequestType("item/fileChange/requestApproval");
 var PermissionsApprovalRequest = new import_node3.RequestType("item/permissions/requestApproval");
@@ -49714,10 +49489,10 @@ async function withHistoryTimeout(read, method, threadId, options = {}) {
   }
 }
 
-// src/app-server-recovery/AppServerRecovery.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/app-server-recovery/AppServerRecovery.ts
 var import_node4 = __toESM(require_main(), 1);
 
-// src/app-server-recovery/CrashLoopGuard.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/app-server-recovery/CrashLoopGuard.ts
 var CrashLoopGuard = class {
   constructor(limit, windowMs, now = Date.now) {
     this.limit = limit;
@@ -49762,7 +49537,7 @@ var CrashLoopGuard = class {
   }
 };
 
-// src/app-server-recovery/AppServerRecovery.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/app-server-recovery/AppServerRecovery.ts
 var MISSING_VC_RUNTIME_EXIT_CODE = 3221225781;
 var DEFAULT_RECOVERY_LIMITS = {
   // Room for the strikes of one session that is too large (`threadCrashLimit`) plus unrelated crashes, so the
@@ -50412,7 +50187,7 @@ function isConnectionDeathError(error62) {
   return CONNECTION_DEATH_MESSAGES.some((text) => error62.message.includes(text));
 }
 
-// src/app-server-recovery/CodexAppServerSupervisor.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/app-server-recovery/CodexAppServerSupervisor.ts
 function appServerStartup(state) {
   const providerStartupConfig2 = state.providerStartupConfig ?? NO_PROVIDER_STARTUP_CONFIG;
   return { args: [...state.appServerStartupArgs ?? ["app-server"], ...providerStartupConfig2.args], env: providerStartupConfig2.env };
@@ -50697,7 +50472,7 @@ function destroyPipes(connection) {
   }
 }
 
-// src/app-server-recovery/LossAwareConnection.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/app-server-recovery/LossAwareConnection.ts
 function lossAwareConnection(connection, lost) {
   return {
     notify: ((method, params) => connection.notify(method, params)),
@@ -50725,7 +50500,7 @@ function lossAwareConnection(connection, lost) {
   };
 }
 
-// src/AcpV2ClientCapabilities.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpV2ClientCapabilities.ts
 function toV1ClientCapabilitiesView(capabilities) {
   const view = {
     plan: {},
@@ -50750,7 +50525,221 @@ function toV1ClientCapabilitiesView(capabilities) {
   return view;
 }
 
-// src/mcp/McpServerStatusList.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AgentMode.ts
+var MODE_CONFIG_ID = "mode";
+var PERMISSION_PROFILE_MODE_PREFIX = "permission-profile:";
+var AgentMode = class _AgentMode {
+  id;
+  name;
+  description;
+  kind;
+  approvalPolicy;
+  approvalsReviewer;
+  sandboxPolicy;
+  sandboxMode;
+  permissionProfileId;
+  constructor(id, name, description, kind, approvalPolicy, approvalsReviewer, sandboxPolicy, sandboxMode, permissionProfileId = null) {
+    this.id = id;
+    this.name = name;
+    this.description = description;
+    this.kind = kind;
+    this.approvalPolicy = approvalPolicy;
+    this.approvalsReviewer = approvalsReviewer;
+    this.sandboxPolicy = sandboxPolicy;
+    this.sandboxMode = sandboxMode;
+    this.permissionProfileId = permissionProfileId;
+  }
+  static ReadOnly = new _AgentMode(
+    "read-only",
+    "Read-only",
+    "Requires approval to edit files and access the internet.",
+    "standard",
+    "on-request",
+    "user",
+    {
+      type: "readOnly",
+      networkAccess: false
+    },
+    "read-only"
+  );
+  static WorkspaceWrite = new _AgentMode(
+    "workspace-write",
+    "Workspace access",
+    "Edit workspace files; ask before writing outside the workspace or accessing the network.",
+    "standard",
+    "on-request",
+    "user",
+    {
+      type: "workspaceWrite",
+      writableRoots: [],
+      networkAccess: false,
+      excludeTmpdirEnvVar: false,
+      excludeSlashTmp: false
+    },
+    "workspace-write"
+  );
+  static Agent = new _AgentMode(
+    "agent",
+    "Auto review",
+    "Only ask for actions detected as potentially unsafe",
+    "auto_review",
+    "on-request",
+    "auto_review",
+    {
+      type: "workspaceWrite",
+      writableRoots: [],
+      networkAccess: false,
+      excludeTmpdirEnvVar: false,
+      excludeSlashTmp: false
+    },
+    "workspace-write"
+  );
+  static AgentFullAccess = new _AgentMode(
+    "agent-full-access",
+    "Full access",
+    "Unrestricted access to the internet and any file on your computer",
+    "full_access",
+    "never",
+    "user",
+    { "type": "dangerFullAccess" },
+    "danger-full-access"
+  );
+  static DEFAULT_AGENT_MODE = _AgentMode.Agent;
+  /** Only AIR gets the mode kind, in `_meta.jetbrains.air.kind`. */
+  toSessionMode(airClient) {
+    const meta3 = this.kind === null ? void 0 : airOnlyMeta(airClient, AIR_KIND_KEY, this.kind);
+    return {
+      id: this.id,
+      name: this.name,
+      description: this.description,
+      ...meta3 ? { _meta: meta3 } : {}
+    };
+  }
+  toSessionModeState(airClient, availableModes = _AgentMode.all()) {
+    return {
+      availableModes: availableModes.map((mode) => mode.toSessionMode(airClient)),
+      currentModeId: this.id
+    };
+  }
+  toConfigOption(airClient, availableModes = _AgentMode.all()) {
+    const toOptions = (modes) => modes.map((mode) => {
+      const meta3 = mode.kind === null ? void 0 : airOnlyMeta(airClient, AIR_KIND_KEY, mode.kind);
+      return {
+        value: mode.id,
+        name: mode.name,
+        description: mode.description,
+        ...meta3 ? { _meta: meta3 } : {}
+      };
+    });
+    const permissionProfileModes = availableModes.filter((mode) => mode.permissionProfileId !== null);
+    const options = permissionProfileModes.length === 0 ? toOptions(availableModes) : [
+      {
+        group: "sandbox-modes",
+        name: "Sandbox Modes",
+        options: toOptions(availableModes.filter((mode) => mode.permissionProfileId === null))
+      },
+      {
+        group: "permission-profiles",
+        name: "Permission Profiles",
+        options: toOptions(permissionProfileModes)
+      }
+    ];
+    return {
+      id: MODE_CONFIG_ID,
+      name: "Mode",
+      description: "Approval and sandboxing preset for the session",
+      category: "mode",
+      type: "select",
+      currentValue: this.id,
+      options
+    };
+  }
+  /** Whether Codex accepts this mode's settings under the managed requirements. */
+  isAllowedBy(requirements) {
+    const allows = (allowed, value) => allowed == null || value === null || allowed.includes(value);
+    return allows(requirements.allowedApprovalPolicies, this.approvalPolicy) && allows(requirements.allowedApprovalsReviewers, this.approvalsReviewer) && allows(requirements.allowedSandboxModes, this.sandboxMode);
+  }
+  static all(permissionProfiles = [], permissionProfileApprovalPolicy = "on-request", permissionProfileApprovalsReviewer = "user", requirements = null) {
+    const profileModes = permissionProfiles.filter((profile) => profile.allowed && !profile.id.startsWith(":")).map((profile) => new _AgentMode(
+      `${PERMISSION_PROFILE_MODE_PREFIX}${profile.id}`,
+      profile.id,
+      profile.description ?? `Use the ${profile.id} Codex permission profile.`,
+      null,
+      permissionProfileApprovalPolicy,
+      permissionProfileApprovalsReviewer,
+      null,
+      null,
+      profile.id
+    ));
+    const modes = [
+      _AgentMode.ReadOnly,
+      _AgentMode.WorkspaceWrite,
+      _AgentMode.Agent,
+      _AgentMode.AgentFullAccess,
+      ...profileModes
+    ];
+    if (requirements === null) return modes;
+    const allowed = modes.filter((mode) => mode.isAllowedBy(requirements));
+    return allowed.length > 0 ? allowed : modes;
+  }
+  static find(modeId, availableModes = _AgentMode.all()) {
+    const match = availableModes.find((m) => m.id === modeId);
+    return match ?? null;
+  }
+  static getInitialAgentMode(availableModes = _AgentMode.all(), activePermissionProfileId = null) {
+    const predefinedAgentMode = process.env["INITIAL_AGENT_MODE"];
+    if (predefinedAgentMode) {
+      return _AgentMode.find(predefinedAgentMode, availableModes) ?? _AgentMode.defaultMode(availableModes);
+    }
+    if (activePermissionProfileId !== null) {
+      const profileMode = availableModes.find((mode) => mode.permissionProfileId === activePermissionProfileId);
+      if (profileMode) {
+        return profileMode;
+      }
+    }
+    return _AgentMode.defaultMode(availableModes);
+  }
+  /** Auto review, or the closest available mode when requirements remove it. */
+  static defaultMode(availableModes) {
+    const preferred = [_AgentMode.DEFAULT_AGENT_MODE, _AgentMode.WorkspaceWrite, _AgentMode.ReadOnly];
+    return preferred.find((mode) => availableModes.includes(mode)) ?? availableModes[0] ?? _AgentMode.DEFAULT_AGENT_MODE;
+  }
+};
+
+// scripts/acp-resources.mjs
+function serverLabels(servers, statusKey) {
+  if (!Array.isArray(servers)) return void 0;
+  return servers.slice(0, 256).filter((item) => typeof item?.name === "string").map((item) => ({
+    name: item.name,
+    status: typeof item[statusKey] === "string" ? item[statusKey] : "unknown"
+  }));
+}
+function codexResources(kind, result) {
+  if (kind === "servers") return { mcp: serverLabels(result, "runtimeStatus") };
+  if (kind === "hooks") {
+    const hooks = result?.data?.[0]?.hooks;
+    return Array.isArray(hooks) ? {
+      hooks: hooks.slice(0, 512).map((item) => item.eventName ?? item.event).filter((s) => typeof s === "string")
+    } : {};
+  }
+  const roles = result?.config?.agents;
+  return roles && typeof roles === "object" ? {
+    agents: Object.keys(roles).filter((key) => roles[key] && typeof roles[key] === "object" && !Array.isArray(roles[key])).slice(0, 512)
+  } : {};
+}
+function publishCodexResources(session, shouldPublish, queries) {
+  async function report(kind, query) {
+    try {
+      const data = codexResources(kind, await query());
+      if (shouldPublish() && Object.keys(data).length)
+        await session.update({ sessionUpdate: "session_info_update", _meta: { "dsh/resources": data } });
+    } catch {
+    }
+  }
+  for (const [kind, query] of Object.entries(queries)) void report(kind, query);
+}
+
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/mcp/McpServerStatusList.ts
 async function listMcpServerStatus(codexAcpClient, threadId) {
   const servers = [];
   const seenCursors = /* @__PURE__ */ new Set();
@@ -50774,7 +50763,7 @@ async function listMcpServerStatus(codexAcpClient, threadId) {
   return servers;
 }
 
-// src/mcp/McpStatusMarkdown.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/mcp/McpStatusMarkdown.ts
 var NO_SERVERS_MESSAGE = "No MCP servers are configured.";
 var SUMMARY_ORDER = [
   "connected",
@@ -50910,7 +50899,7 @@ function inlineCode(name) {
   return `${fence}${padding}${text}${padding}${fence}`;
 }
 
-// src/mcp/McpCommand.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/mcp/McpCommand.ts
 var MCP_RECONNECT_STARTUP_TIMEOUT_MS = 3e4;
 var MCP_COMMAND_INPUT_HINT = "[reconnect]";
 var McpCommand = class {
@@ -51082,7 +51071,7 @@ function formatNotes(notes) {
   return ["**Reconnect:**", ...notes.map((note) => `- ${note}`)].join("\n");
 }
 
-// src/CodexCommands.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexCommands.ts
 var SKILLS_CHANGED_PUBLISH_DELAY_MS = 300;
 var SKILLS_CHANGED_PUBLISH_MAX_DELAY_MS = 2e3;
 var CodexCommands = class {
@@ -51191,47 +51180,12 @@ var CodexCommands = class {
         sessionUpdate: "available_commands_update",
         availableCommands
       });
-    // Optional RPCs run independently and cannot delay command discovery or
-    // block a prompt on older versions of the native app-server.
-    const report = async (kind, query) => {
-      try {
-        const data = (function codexResources(kind, result) {
-  if (kind === 'servers')
-    return {
-      mcp: result
-        .slice(0, 256)
-        .map(({ name, runtimeStatus }) => ({ name, status: runtimeStatus ?? 'unknown' })),
-    }
-  if (kind === 'hooks') {
-    const hooks = result?.data?.[0]?.hooks
-    return Array.isArray(hooks)
-      ? {
-          hooks: hooks
-            .slice(0, 512)
-            .map((item) => item.eventName ?? item.event)
-            .filter((s) => typeof s === 'string'),
-        }
-      : {}
-  }
-  // Agents may also have scalar settings (max_depth etc.). Only object
-  // keys describe configured roles. The config itself stays in app-server.
-  const roles = result?.config?.agents
-  return roles && typeof roles === 'object'
-    ? {
-        agents: Object.keys(roles)
-          .filter((key) => roles[key] && typeof roles[key] === 'object' && !Array.isArray(roles[key]))
-          .slice(0, 512),
-      }
-    : {}
-})(kind, await query());
-        if (shouldPublish() && this.publishRevisions.get(sessionState) === revision && Object.keys(data).length)
-          await session.update({sessionUpdate:"session_info_update", _meta:{"dsh/resources":data}});
-      } catch {}
-    };
-    const api = this.codexAcpClient.appServerClient;
-    void report("servers", () => listMcpServerStatus(this.codexAcpClient, sessionState.sessionId));
-    void report("hooks", () => api.hooksList({cwds:[sessionState.cwd]}));
-    void report("agents", () => api.configRead({includeLayers:false,cwd:sessionState.cwd}));
+      const api = this.codexAcpClient.appServerClient;
+      publishCodexResources(session, () => shouldPublish() && this.publishRevisions.get(sessionState) === revision, {
+        servers: () => listMcpServerStatus(this.codexAcpClient, sessionState.sessionId),
+        hooks: () => api.hooksList({ cwds: [sessionState.cwd] }),
+        agents: () => api.configRead({ includeLayers: false, cwd: sessionState.cwd })
+      });
     } catch (err) {
       if (shouldPublish()) {
         logger.error(`Failed to publish available commands for session ${sessionState.sessionId}`, err);
@@ -51742,7 +51696,7 @@ var CodexCommands = class {
   }
 };
 
-// src/SteeringQueue.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SteeringQueue.ts
 var SteeringQueue = class {
   constructor(handle) {
     this.handle = handle;
@@ -51783,7 +51737,7 @@ var SteeringQueue = class {
   }
 };
 
-// src/ModelCatalog.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/ModelCatalog.ts
 import { createHash as createHash4 } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51980,10 +51934,10 @@ function writeModelCatalog(catalog) {
   return file2;
 }
 
-// src/async-tasks/AsyncTaskExtension.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/async-tasks/AsyncTaskExtension.ts
 var ASYNC_TASK_STOP_METHOD = "_session/async_task/stop";
 
-// src/SessionRead.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionRead.ts
 var SESSION_READ_METHOD = "_session/read";
 var SESSION_READ_META_KEY = "sessionRead";
 var SESSION_ALREADY_OPEN_REASON = "session_already_open";
@@ -52034,7 +51988,7 @@ function sessionAlreadyOpenRequestError(sessionId) {
   );
 }
 
-// src/AcpExtensions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpExtensions.ts
 var LEGACY_SET_SESSION_MODEL_METHOD = "session/set_model";
 var SESSION_STEERING_METHOD = "_session/steering";
 var PROVIDERS_MODELS_METHOD = "_providers/models";
@@ -52042,7 +51996,7 @@ function isExtMethodRequest(request) {
   return request.method === "authentication/status" || request.method === "authentication/logout" || request.method === LEGACY_SET_SESSION_MODEL_METHOD || request.method === GOAL_CONTROL_METHOD || request.method === LEGACY_GOAL_CONTROL_METHOD || request.method === SESSION_STEERING_METHOD || request.method === SESSION_READ_METHOD || request.method === ASYNC_TASK_STOP_METHOD || request.method === SESSION_REWIND_METHOD;
 }
 
-// src/tool-calls/reporters/PlanReviewReporter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/tool-calls/reporters/PlanReviewReporter.ts
 var IMPLEMENT_PLAN_OPTION_ID = "implement_plan";
 var REVISE_PLAN_OPTION_ID = "revise_plan";
 var PlanReviewReporter = class {
@@ -52082,7 +52036,7 @@ function planReviewToolCallId(plan) {
   return `plan-review:${plan.itemId}`;
 }
 
-// src/FastModeConfig.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/FastModeConfig.ts
 var FAST_MODE_CONFIG_ID = "fast-mode";
 var ULTRAFAST_MODE_CONFIG_ID = "ultrafast-mode";
 var FAST_MODE_CATEGORY = "speed";
@@ -52163,7 +52117,7 @@ function createSpeedConfigOption(id, name, description, enabled, useBooleanConfi
   };
 }
 
-// src/SteerLanding.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SteerLanding.ts
 var SteerLanding = class {
   constructor(sessionId, turnId, prompt) {
     this.sessionId = sessionId;
@@ -52189,7 +52143,7 @@ var SteerLanding = class {
   }
 };
 
-// src/JBUtils.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/JBUtils.ts
 function isJetBrains2026_1Client(clientInfo) {
   if (!clientInfo) {
     return false;
@@ -52200,7 +52154,7 @@ function isJetBrains2026_1Client(clientInfo) {
   return (isIntelliJPlatform || isJetBrainsClient) && clientInfo.version.startsWith("2026.1");
 }
 
-// src/SessionReadSnapshot.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionReadSnapshot.ts
 import { createHash as createHash5 } from "node:crypto";
 var PREFIX = "read:v2:";
 var fingerprint = external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -52415,7 +52369,7 @@ function canonicalJson(value) {
   });
 }
 
-// src/CodexAsyncQuestions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexAsyncQuestions.ts
 var TOOL_NAME = "request_user_input_async";
 var REPLY_START = "<send_user_message_question_reply>";
 var REPLY_END = "</send_user_message_question_reply>";
@@ -52633,7 +52587,7 @@ function formQuestions(message) {
   });
 }
 
-// src/subagents/AcpSubagents.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/AcpSubagents.ts
 function subagentProtocol(capabilities, version2 = 1) {
   if (version2 === 2) return "standard";
   const subagents = capabilities?.subagents;
@@ -52644,7 +52598,51 @@ function subagentProtocol(capabilities, version2 = 1) {
   return standard ? "standard" : "hidden";
 }
 
-// src/subagents/SubagentInteractionHandlers.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/SubagentAssociations.ts
+var SubagentAssociations = class {
+  associations = /* @__PURE__ */ new Map();
+  childThreads = /* @__PURE__ */ new Set();
+  interactionSequences = /* @__PURE__ */ new Map();
+  sessionId(rootSessionId, threadId) {
+    return `${encodeURIComponent(rootSessionId)}:subagent:${encodeURIComponent(threadId)}`;
+  }
+  register(rootSessionId, parentSessionId, threadId) {
+    const sessionId = this.sessionId(rootSessionId, threadId);
+    if (threadId === rootSessionId || sessionId === parentSessionId) {
+      throw RequestError.internalError(void 0, "A subagent cannot own itself");
+    }
+    if (parentSessionId !== rootSessionId && this.associations.get(parentSessionId)?.rootSessionId !== rootSessionId) {
+      throw RequestError.internalError(void 0, "A subagent's immediate parent must be known first");
+    }
+    const previous = this.associations.get(sessionId);
+    if (previous) {
+      if (previous.parentSessionId !== parentSessionId) {
+        throw RequestError.internalError(void 0, "A subagent association cannot change parents");
+      }
+      return previous;
+    }
+    const association = { rootSessionId, parentSessionId, threadId, sessionId };
+    this.associations.set(sessionId, association);
+    this.childThreads.add(threadId);
+    return association;
+  }
+  isRestricted(sessionId) {
+    return this.associations.has(sessionId) || this.childThreads.has(sessionId);
+  }
+  nextToolCallId(sessionId, serverName) {
+    const sequence = (this.interactionSequences.get(sessionId) ?? 0) + 1;
+    this.interactionSequences.set(sessionId, sequence);
+    return `${sessionId}:elicitation:${encodeURIComponent(serverName)}:${sequence}`;
+  }
+  get(sessionId) {
+    return this.associations.get(sessionId);
+  }
+  forRoot(rootSessionId) {
+    return [...this.associations.values()].filter((child) => child.rootSessionId === rootSessionId);
+  }
+};
+
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/subagents/SubagentInteractionHandlers.ts
 var SubagentInteractionHandlers = class {
   context;
   approvals;
@@ -52660,7 +52658,7 @@ var SubagentInteractionHandlers = class {
   }
 };
 
-// src/CodexHookTrust.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexHookTrust.ts
 var CODEX_HOOKS_LIST_METHOD = "_codex/hooks/list";
 var CODEX_HOOKS_TRUST_METHOD = "_codex/hooks/trust";
 async function listCodexHooks(client, cwd) {
@@ -52687,10 +52685,10 @@ async function trustCodexHooks(client, cwd, requested) {
   return requested.every((request) => isListed2(verified, request)?.trustStatus === "trusted");
 }
 
-// src/CodexAcpServer.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexAcpServer.ts
 import { randomUUID as randomUUID5 } from "node:crypto";
 
-// src/TitleGenerator.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/TitleGenerator.ts
 var TITLE_MODEL = "gpt-5.6-luna";
 var RENAME_ECHO_TIMEOUT_MS = 5e3;
 var TITLE_SOURCE_MAX_CHARS = 4e3;
@@ -52847,7 +52845,7 @@ function titleSource(text) {
   return text.slice(0, end);
 }
 
-// src/PromptSuggestionGenerator.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/PromptSuggestionGenerator.ts
 var PROMPT_SUGGESTIONS_META_KEY = "promptSuggestions";
 var SUGGESTION_EFFORT = "high";
 var SUGGESTION_SCHEMA = {
@@ -52924,10 +52922,10 @@ function parseSuggestion(text) {
   }
 }
 
-// src/SessionIndexService.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionIndexService.ts
 import path17 from "node:path";
 
-// src/SessionIndex.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionIndex.ts
 var AIR_SESSION_INDEX_KEY = "sessionIndex";
 var AIR_SESSION_BATCH_GET_KEY = "sessionBatchGet";
 var AIR_SESSION_TRANSCRIPT_TEXT_KEY = "sessionTranscriptText";
@@ -53297,7 +53295,7 @@ function asRecord5(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
-// src/SessionForkOrigins.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionForkOrigins.ts
 var MAX_CACHED = 16384;
 var READ_CONCURRENCY = 8;
 var SessionForkOrigins = class {
@@ -53425,15 +53423,15 @@ function remember(cache, key, value) {
   if (oldest !== void 0) cache.delete(oldest);
 }
 
-// src/SessionListSubscriptions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionListSubscriptions.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
 import path15 from "node:path";
 
-// src/CodexHomeWatcher.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexHomeWatcher.ts
 import fs10 from "node:fs";
 import path14 from "node:path";
 
-// src/SessionNameLog.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionNameLog.ts
 import fs9 from "node:fs";
 import path13 from "node:path";
 var SESSION_NAME_LOG_FILE = "session_index.jsonl";
@@ -53496,7 +53494,7 @@ function fileSize(file2) {
   }
 }
 
-// src/CodexHomeWatcher.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexHomeWatcher.ts
 var ARCHIVED_SESSIONS_DIR2 = "archived_sessions";
 var STATE_DB_WAL_PATTERN = /^state_\d+\.sqlite-wal$/;
 var ROLLOUT_THREAD_ID_PATTERN = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(?:\.zst)?$/i;
@@ -53731,7 +53729,7 @@ function listWalFiles(home) {
   }
 }
 
-// src/SessionListSubscriptions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionListSubscriptions.ts
 var MAX_SESSION_LIST_SUBSCRIPTIONS = 128;
 var TOO_MANY_SUBSCRIPTIONS_REASON = "too_many_subscriptions";
 var DEFAULT_SESSION_LIST_SUBSCRIPTION_TIMINGS = {
@@ -54391,7 +54389,7 @@ function mergeChanges(earlier, later) {
   return { subscriptionId: earlier.subscriptionId, sessions: [...rows.values()], removed: [...removed] };
 }
 
-// src/SessionWriteQueue.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionWriteQueue.ts
 var SessionWriteQueue = class {
   tails = /* @__PURE__ */ new Map();
   run(sessionId, write) {
@@ -54406,7 +54404,7 @@ var SessionWriteQueue = class {
   }
 };
 
-// src/SessionBatchGet.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionBatchGet.ts
 var import_node5 = __toESM(require_main(), 1);
 function rpcError(error62) {
   return error62 !== null && typeof error62 === "object" ? error62 : {};
@@ -54441,7 +54439,7 @@ async function readSessionBatchMetadata(client, codexHome, sessionIds, signal) {
   return entries;
 }
 
-// src/SessionTranscriptText.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionTranscriptText.ts
 import path16 from "node:path";
 import { createZstdDecompress as createZstdDecompress2 } from "node:zlib";
 var MAX_SCAN_ITEMS = 1e4;
@@ -54584,7 +54582,7 @@ async function readTranscriptText(client, thread, mode, signal) {
   }
 }
 
-// src/SessionIndexService.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/SessionIndexService.ts
 var SessionIndexService = class {
   constructor(host, subscriptionTimings) {
     this.host = host;
@@ -54868,7 +54866,7 @@ var SessionIndexService = class {
   }
 };
 
-// src/async-tasks/CodexBackgroundTasks.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/async-tasks/CodexBackgroundTasks.ts
 var LIVE_POLL_MS = 1e3;
 var MAX_INVENTORY_RETRY_MS = 3e4;
 var CodexBackgroundTasks = class {
@@ -55327,7 +55325,7 @@ function wireTaskId(rootSessionId, threadId, itemId) {
   return threadId === rootSessionId ? itemId : `${threadId}:${itemId}`;
 }
 
-// src/CodexSessionCompactions.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexSessionCompactions.ts
 function clientSupportsCompaction(capabilities) {
   return capabilities?.session?.compaction != null;
 }
@@ -55393,7 +55391,7 @@ var CodexSessionCompactions = class {
   }
 };
 
-// src/CodexAcpServer.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexAcpServer.ts
 var SESSION_READ_PROBE_CONCURRENCY = 8;
 var TITLE_GENERATION_SETTLE_TIMEOUT_MS = 1e4;
 var PLAN_IMPLEMENTATION_MESSAGE_ID_PREFIX = "codex-acp:plan-implementation:";
@@ -55942,7 +55940,11 @@ var CodexAcpServer = class {
       ...this.sessionIndex.agentCapabilities()
     ];
     return {
-      steering: { supported: true, idleBehavior: "promptRequired" },
+      steering: {
+        supported: true,
+        // Agent Bridge relies on atomic refusal when a turn has already ended.
+        idleBehavior: "promptRequired"
+      },
       [SESSION_READ_META_KEY]: sessionReadCapability(),
       ...this.capabilities.airClient ? {
         [JETBRAINS_META_KEY]: {
@@ -60965,7 +60967,7 @@ async function* withCommandIds(pages, commandIds) {
   }
 }
 
-// src/login.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/login.ts
 function parseArgs(args) {
   const options = {};
   for (let i = 0; i < args.length; i++) {
@@ -61068,7 +61070,7 @@ async function runLoginCommand(args) {
   return login(options);
 }
 
-// src/CodexCli.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/CodexCli.ts
 import { spawn as spawn2 } from "node:child_process";
 import { createRequire as createRequire2 } from "node:module";
 function runCodexCli(codexPath, args) {
@@ -61096,11 +61098,11 @@ function spawnCodexCli(codexPath, args) {
   return spawn2(process.execPath, [bundledCodexPath, ...args], options);
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/mcp/http.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/mcp/http.js
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
-// node_modules/@agentclientprotocol/sdk/dist/mcp/header-annotations.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/mcp/header-annotations.js
 var SCHEMA_MAPS = [
   "properties",
   "patternProperties",
@@ -61161,7 +61163,7 @@ function stripSchemaAnnotation(schema) {
   return out;
 }
 
-// node_modules/@agentclientprotocol/sdk/dist/transports/node-body.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/transports/node-body.js
 function drainRejectedRequest(req) {
   watchRejectedRequest(req, true);
 }
@@ -61292,7 +61294,7 @@ var RequestBodyTooLargeError = class extends Error {
   }
 };
 
-// node_modules/@agentclientprotocol/sdk/dist/mcp/http.js
+// node_modules/.pnpm/@agentclientprotocol+sdk@2.14.0_@modelcontextprotocol+server@2.5.0_zod@4.6.6/node_modules/@agentclientprotocol/sdk/dist/mcp/http.js
 var MCP_META_SUBSCRIPTION_ID = "io.modelcontextprotocol/subscriptionId";
 var HMAC_CONTEXT = "mcp-over-acp-http-adapter/server/v1\0";
 var SSE_KEEPALIVE_MS = 15e3;
@@ -61881,7 +61883,7 @@ function positiveInteger(name, value) {
   return value;
 }
 
-// src/AcpResponseDelivery.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpResponseDelivery.ts
 var AcpResponseDelivery = class {
   callbacks = /* @__PURE__ */ new Map();
   disposed = false;
@@ -61931,7 +61933,7 @@ var AcpResponseDelivery = class {
   }
 };
 
-// src/AcpAgentRouter.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/AcpAgentRouter.ts
 var emptyExtensionParamsParser = external_exports.preprocess(
   (params) => params ?? {},
   external_exports.object({}).passthrough()
@@ -62115,7 +62117,7 @@ function connectAgent(createAgent, stream, options) {
   return connection;
 }
 
-// src/index.ts
+// node_modules/.pnpm/@agentclientprotocol+codex-acp@https+++api.github.com+repos+agentclientprotocol+codex-a_9a28fd1d6df827730b1c65723948daa5/node_modules/@agentclientprotocol/codex-acp/src/index.ts
 if (process.argv.includes("--version")) {
   console.log(`${package_default.name} ${package_default.version}`);
   process.exit(0);

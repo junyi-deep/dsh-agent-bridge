@@ -1,12 +1,12 @@
-import { currentProjections } from "../composition/current-projections.js";
-import { selectSessionModel } from "../composition/session-model-selection.js";
+import { currentProjections } from '../composition/current-projections.js';
+import { selectSessionModel } from '../composition/session-model-selection.js';
 import { isDeepStrictEqual } from 'node:util';
-import { hasPersistedModelSelection } from "./persisted-model-selection.js";
+import { hasPersistedModelSelection } from './persisted-model-selection.js';
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { acpAgentIdFromRoute } from "../../contract/agent-config.js";
-import { changesModelRoute } from "../../contract/model-transition.js";
-import { hostLocale } from "../composition/host-locale.js";
-import { readMemberIdentity } from "../subagent/tree.js";
+import { acpAgentIdFromRoute } from '../../contract/agent-config.js';
+import { changesModelRoute } from '../../contract/model-transition.js';
+import { hostLocale } from '../composition/host-locale.js';
+import { readMemberIdentity } from '../subagent/tree.js';
 /** Match the native child manager's durability barrier and recheck ownership after reading the exact append. */
 async function restoreMemberRoute(ctx, agent, captured, original) {
     const sessions = ctx.get('sessions', false);
@@ -78,4 +78,3 @@ export function installMemberRouteGuard(ctx, sidecar, owns) {
         throw LlmError.fromFailure({ code: 'ACP_MODEL_SWITCH_UNAVAILABLE', message });
     }, { prepend: true });
 }
-//# sourceMappingURL=member-route-guard.js.map

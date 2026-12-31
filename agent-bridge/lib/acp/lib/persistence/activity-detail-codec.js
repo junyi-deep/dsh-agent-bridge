@@ -1,5 +1,5 @@
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
-import { encodeActivityPreview } from "./activity-preview.js";
+import { encodeActivityPreview } from './activity-preview.js';
 // The renderer admits at most 2 MiB of structured presentation plus 16 Ki characters
 // of raw detail. Allow for JSON string escaping, and bound allocations when reading a damaged file.
 const MAX_FRAME_OUTPUT = 8 * 1024 * 1024;
@@ -55,4 +55,3 @@ export function setActivityPacking(db, enabled) {
         : `ALTER TABLE activity_journal DROP COLUMN display_detail;
          ALTER TABLE activity_journal RENAME COLUMN display_detail_inline TO display_detail`);
 }
-//# sourceMappingURL=activity-detail-codec.js.map

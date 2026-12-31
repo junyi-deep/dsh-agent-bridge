@@ -1,7 +1,7 @@
 import { Context } from '@deepseek-ai/cordis';
-import { HostExecutionOwners } from "./host-execution-owners.js";
-import { LocalSettlementOwner } from "./local-settlement.js";
-import { UncommittedWithdrawals } from "../../persistence/uncommitted-withdrawals.js";
+import { HostExecutionOwners } from './host-execution-owners.js';
+import { LocalSettlementOwner } from './local-settlement.js';
+import { UncommittedWithdrawals } from '../../persistence/uncommitted-withdrawals.js';
 /** Survives adapter replacement; the Host root owns its final shutdown. */
 export class AcpHostContinuity {
     uncommittedWithdrawals = new UncommittedWithdrawals();
@@ -88,4 +88,3 @@ export function ensureHostContinuity(ctx) {
     });
     return owner;
 }
-//# sourceMappingURL=host-continuity.js.map

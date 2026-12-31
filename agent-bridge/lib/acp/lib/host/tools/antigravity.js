@@ -1,4 +1,4 @@
-import { antigravityFileTarget } from "../../agents/antigravity.js";
+import { antigravityFileTarget } from '../../agents/antigravity.js';
 function toPlainRecord(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
         ? value
@@ -181,4 +181,3 @@ export function normalizeAntigravityPresentation(rawInput, rawOutput, content, n
         ...(title !== undefined ? { title } : {}),
     };
 }
-//# sourceMappingURL=antigravity.js.map

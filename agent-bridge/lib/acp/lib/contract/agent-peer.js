@@ -11,4 +11,3 @@ export function matchesAgentPeer(agent, info) {
     const peer = peers[agent];
     return info?.name === peer.name && (peer.title === undefined || info.title === peer.title);
 }
-//# sourceMappingURL=agent-peer.js.map

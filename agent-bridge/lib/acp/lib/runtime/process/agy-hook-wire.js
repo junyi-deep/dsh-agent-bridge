@@ -28,4 +28,3 @@ export async function readHookJson(stream) {
     }
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-//# sourceMappingURL=agy-hook-wire.js.map

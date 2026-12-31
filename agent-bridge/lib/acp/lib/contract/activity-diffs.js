@@ -1,4 +1,4 @@
-import { redactSecretText } from "./redaction.js";
+import { redactSecretText } from './redaction.js';
 /** Keep displayed differences exact, including when replaying older clipped or redacted records. */
 export function completeDiffText(text) {
     return (!/\[(?:truncated|redacted|nested value omitted)\]|<redacted(?:-[a-z-]+)?>/.test(text) &&
@@ -29,4 +29,3 @@ export function activityDiffsOf(value) {
     // A generic input.content is only a proposed write. It says nothing about prior bytes or success.
     return diffs;
 }
-//# sourceMappingURL=activity-diffs.js.map

@@ -1,11 +1,11 @@
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
-import { accountUsageProvider } from "../../contract/account-usage.js";
-import { stopSubprocess } from "../../runtime/process/cleanup.js";
-import { windowsOpenCodeExecutable } from "../../runtime/process/windows-npm-launch.js";
-import { collect } from "./cli.js";
-import { record } from "./fields.js";
+import { accountUsageProvider } from '../../contract/account-usage.js';
+import { stopSubprocess } from '../../runtime/process/cleanup.js';
+import { windowsOpenCodeExecutable } from '../../runtime/process/windows-npm-launch.js';
+import { collect } from './cli.js';
+import { record } from './fields.js';
 function noQuota() {
     return { plan: null, credits: null, windows: [], reason: 'quota-not-reported' };
 }
@@ -148,4 +148,3 @@ export async function readOpenCodeAccount(seam, profile, signal, platform) {
         await rm(root, { recursive: true, force: true });
     }
 }
-//# sourceMappingURL=opencode.js.map

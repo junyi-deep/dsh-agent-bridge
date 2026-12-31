@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { ApprovalReviewError } from "../../../contract/approval-review.js";
-import { stableStringify } from "../../../contract/json-values.js";
+import { ApprovalReviewError } from '../../../contract/approval-review.js';
+import { stableStringify } from '../../../contract/json-values.js';
 const uncertain = () => new ApprovalReviewError('unverified-review-account');
 const id = z.string().regex(/^[^\s\p{Cc}]{1,256}$/u);
 const plan = z
@@ -133,4 +133,3 @@ export class ReviewRouting {
             await verify();
     }
 }
-//# sourceMappingURL=routing.js.map

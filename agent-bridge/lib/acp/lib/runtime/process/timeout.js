@@ -18,4 +18,3 @@ export function waitWithin(operation, ms) {
             clearTimeout(timer);
     });
 }
-//# sourceMappingURL=timeout.js.map

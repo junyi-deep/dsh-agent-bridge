@@ -1,4 +1,4 @@
-import { captureSubagentTree, localSubagentIdentity } from "../subagent/tree.js";
+import { captureSubagentTree, localSubagentIdentity } from '../subagent/tree.js';
 /** Native tree identity survives Team toggles; tool availability stays Host-owned. */
 export function createTeamToolContext(ctx, agent) {
     const tree = captureSubagentTree(ctx, agent);
@@ -13,4 +13,3 @@ export function createTeamToolContext(ctx, agent) {
         isLeadReference: (value) => value === 'lead' || value === tree.root.id,
     };
 }
-//# sourceMappingURL=tool-context.js.map

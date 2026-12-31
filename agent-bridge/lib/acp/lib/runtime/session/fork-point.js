@@ -1,4 +1,4 @@
-import { isCodexMessageForkPeer } from "../../agents/codex.js";
+import { isCodexMessageForkPeer } from '../../agents/codex.js';
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 4096;
 /** Cursor identity and capability updates belong to a session, including idle time. */
 export class AcpSessionForkCursors {
@@ -108,4 +108,3 @@ export class AcpPromptForkPoints {
                 : undefined));
     }
 }
-//# sourceMappingURL=fork-point.js.map

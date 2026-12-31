@@ -394,4 +394,3 @@ export class LocalSettlementOwner {
             observe(state, owner, onStatusChange);
     }
 }
-//# sourceMappingURL=local-settlement.js.map

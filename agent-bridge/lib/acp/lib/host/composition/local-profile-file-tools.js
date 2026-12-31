@@ -1,9 +1,9 @@
 import { realpathSync, statSync } from 'node:fs';
 import { basename, isAbsolute } from 'node:path';
-import { accountUsageProvider } from "../../contract/account-usage.js";
-import { effectiveRuntimeOf } from "../../contract/agent-config.js";
-import { isAnonymousCodeBuddyLaunch } from "../../contract/codebuddy-profile.js";
-import { supportsOpenCodeProjectTools } from "../../contract/opencode-project-tools.js";
+import { accountUsageProvider } from '../../contract/account-usage.js';
+import { effectiveRuntimeOf } from '../../contract/agent-config.js';
+import { isAnonymousCodeBuddyLaunch } from '../../contract/codebuddy-profile.js';
+import { supportsOpenCodeProjectTools } from '../../contract/opencode-project-tools.js';
 function localDirectory(path) {
     if (!path || !isAbsolute(path))
         return undefined;
@@ -57,4 +57,3 @@ export function localProfileFileTools(id, profile, processHost, cwd) {
         ? profile.nativeFileTools
         : undefined;
 }
-//# sourceMappingURL=local-profile-file-tools.js.map

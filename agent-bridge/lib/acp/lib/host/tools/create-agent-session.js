@@ -50,18 +50,18 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { watchSessionTool } from "./optional-session-tool.js";
+import { watchSessionTool } from './optional-session-tool.js';
 import { createHash } from 'node:crypto';
 import { createUserMessage, HarnessError } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import { ACP_AGENT_ID_PATTERN, acpRouteId } from "../../contract/agent-config.js";
-import { acpDeclaredModelRoute, acpModelSelection, isAcpModelRouteWithinBounds, } from "../../contract/model-selection.js";
-import { createHandoffDestination, matchesTransferSource, transferLocation } from "../handoff/destination.js";
-import { hasLocalToolHost, observeColdSources, transferHostError } from "../handoff/execution-host.js";
-import { sameTransferLocation } from "../../contract/handoff.js";
-const taskSource = 'dsh-acp-adapter/agent-task';
+import { ACP_AGENT_ID_PATTERN, acpRouteId } from '../../contract/agent-config.js';
+import { acpDeclaredModelRoute, acpModelSelection, isAcpModelRouteWithinBounds, } from '../../contract/model-selection.js';
+import { createHandoffDestination, matchesTransferSource, transferLocation } from '../handoff/destination.js';
+import { hasLocalToolHost, observeColdSources, transferHostError } from '../handoff/execution-host.js';
+import { sameTransferLocation } from '../../contract/handoff.js';
+const taskSource = 'dsh-agent-bridge/agent-task';
 function mainSession(session) {
     return session.header.origin !== 'subagent' && !session.header.delegationDepth;
 }
@@ -343,4 +343,3 @@ export function installCreateAgentSession(ctx, requests, profileIds, targetProfi
         await Promise.allSettled([...pending]);
     };
 }
-//# sourceMappingURL=create-agent-session.js.map

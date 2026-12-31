@@ -1,5 +1,5 @@
-import { isCodeBuddyConnection } from "../../agents/codebuddy.js";
-import { redactSecretText } from "../../contract/redaction.js";
+import { isCodeBuddyConnection } from '../../agents/codebuddy.js';
+import { redactSecretText } from '../../contract/redaction.js';
 function record(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -75,4 +75,3 @@ export function createCodeBuddyReviewRecorder(profile, append, warn) {
         }
     };
 }
-//# sourceMappingURL=codebuddy-review.js.map

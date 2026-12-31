@@ -7,7 +7,7 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { openCodeProjectIdentity } from "./opencode-project-identity.js";
+import { openCodeProjectIdentity } from './opencode-project-identity.js';
 const serverPattern = /^dshteam_[0-9a-f]{16}$/u;
 const toolPattern = /^[a-zA-Z0-9_-]{1,128}$/u;
 const bridgeUrlPattern = /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/[0-9a-f]{64}$/u;
@@ -255,4 +255,3 @@ export async function setupProjectPermissions(ctx, platform = process.platform, 
     });
     enabled = true;
 }
-//# sourceMappingURL=opencode-project-permissions.js.map

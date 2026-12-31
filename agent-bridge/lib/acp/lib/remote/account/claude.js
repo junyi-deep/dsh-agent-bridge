@@ -1,9 +1,9 @@
 import { tmpdir } from 'node:os';
-import { accountUsageProvider as usage, customAccountProtocol, } from "../../contract/account-usage.js";
-import { stopSubprocess } from "../../runtime/process/cleanup.js";
-import { windowsAgentCommand } from "../../runtime/process/windows-npm-launch.js";
-import { lines } from "./cli.js";
-import { record } from "./fields.js";
+import { accountUsageProvider as usage, customAccountProtocol, } from '../../contract/account-usage.js';
+import { stopSubprocess } from '../../runtime/process/cleanup.js';
+import { windowsAgentCommand } from '../../runtime/process/windows-npm-launch.js';
+import { lines } from './cli.js';
+import { record } from './fields.js';
 function noQuota(plan = null) {
     return { plan, credits: null, windows: [], reason: 'quota-not-reported' };
 }
@@ -158,4 +158,3 @@ export async function readClaudeAccount(seam, profile, signal, platform, check) 
         await stopSubprocess(handle, { eofGraceMs: 100, exitWaitMs: 1200 });
     }
 }
-//# sourceMappingURL=claude.js.map

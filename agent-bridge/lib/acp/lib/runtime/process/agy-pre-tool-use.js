@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { open, realpath } from 'node:fs/promises';
 import { basename, isAbsolute, resolve } from 'node:path';
-import { openAgyHookWorkspace } from "./agy-hook-workspace.js";
+import { openAgyHookWorkspace } from './agy-hook-workspace.js';
 const VERIFIED_BINARY_SHA256 = 'ef265356c3e5d3c6c241509cf71187bae086ac935ef5c5c037dadf62d5876835';
 const VERIFIED_BINARY_BYTES = 226_575_952;
 export function isAgyPreToolUseCandidate(argv) {
@@ -45,4 +45,3 @@ export async function prepareAgyPreToolUseLaunch(options) {
     }
     return openAgyHookWorkspace([path, ...argv.slice(1)], env, options.onPreToolUse);
 }
-//# sourceMappingURL=agy-pre-tool-use.js.map

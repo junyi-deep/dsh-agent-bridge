@@ -1,4 +1,4 @@
-import { matchesAgentPeer } from "../../contract/agent-peer.js";
+import { matchesAgentPeer } from '../../contract/agent-peer.js';
 /** Owned by one adapter. A late cleanup can release only the exact attempt it started. */
 export class SessionReviewActivity {
     changed;
@@ -71,4 +71,3 @@ export class SessionReviewActivity {
         return { state: 'ready', model };
     }
 }
-//# sourceMappingURL=session-activity.js.map

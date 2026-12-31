@@ -1,7 +1,7 @@
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm';
-import { ApprovalReviewError } from "../../contract/approval-review.js";
-import { MAX_REVIEW_OUTPUT_BYTES, readReviewDecision, reviewPrompt } from "./decision.js";
-import { reviewDeadline, withReviewSignal } from "./deadline.js";
+import { ApprovalReviewError } from '../../contract/approval-review.js';
+import { MAX_REVIEW_OUTPUT_BYTES, readReviewDecision, reviewPrompt } from './decision.js';
+import { reviewDeadline, withReviewSignal } from './deadline.js';
 async function readNativeResult(stream, request, signal) {
     const assembler = new BlockAssembler();
     let size = 0;
@@ -103,4 +103,3 @@ export async function reviewNativeText(llm, provider, request, current) {
         lifetime.abort();
     }
 }
-//# sourceMappingURL=native.js.map

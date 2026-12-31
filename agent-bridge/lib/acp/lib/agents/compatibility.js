@@ -1,12 +1,12 @@
-import { antigravityCompatibility } from "./antigravity.js";
-import { claudeCompatibility } from "./claude.js";
-import { isCodeBuddyPeer, codebuddySessionOptions } from "./codebuddy.js";
-import { isAnonymousCodeBuddyLaunch } from "../contract/codebuddy-profile.js";
-import { codexModelProbeOptions } from "./codex.js";
-import { devinModelProbeOptions, devinToolDiscoveryInstructions } from "./devin.js";
-import { isOpenCodePeer } from "./opencode.js";
-export { isClaudeQuestion } from "./claude.js";
-export { isOpenCodeQuestion } from "./opencode.js";
+import { antigravityCompatibility } from './antigravity.js';
+import { claudeCompatibility } from './claude.js';
+import { isCodeBuddyPeer, codebuddySessionOptions } from './codebuddy.js';
+import { isAnonymousCodeBuddyLaunch } from '../contract/codebuddy-profile.js';
+import { codexModelProbeOptions } from './codex.js';
+import { devinModelProbeOptions, devinToolDiscoveryInstructions } from './devin.js';
+import { isOpenCodePeer } from './opencode.js';
+export { isClaudeQuestion } from './claude.js';
+export { isOpenCodeQuestion } from './opencode.js';
 export function executableOverrideEnvFor(runtime) {
     if (runtime === 'claude')
         return claudeCompatibility.executableOverrideEnv;
@@ -53,8 +53,6 @@ export function sameSwitchableAgent(saved, live, profile) {
 }
 export function sessionCompatibilityOptions(runtime, profile) {
     return {
-        enableClaudeDraftSubagents: runtime === 'claude' && claudeCompatibility.enableDraftSubagents,
         ...codebuddySessionOptions(runtime, profile),
     };
 }
-//# sourceMappingURL=compatibility.js.map

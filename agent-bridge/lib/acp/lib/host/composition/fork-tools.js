@@ -1,6 +1,6 @@
-import { plainToolRecord } from "../../agents/mcp-tool.js";
-import { registerNonFileGuard } from "../tools/native-file-routing.js";
-import { hostLocale } from "./host-locale.js";
+import { plainToolRecord } from '../../agents/mcp-tool.js';
+import { registerNonFileGuard } from '../tools/native-file-routing.js';
+import { hostLocale } from './host-locale.js';
 /** An active DSH fork inherits at least turn/start, even in the first step.
  * Only preflight explicit ACP destinations. DSH resolves omitted destinations,
  * and the provider checks the actual seed again before dispatch. */
@@ -24,4 +24,3 @@ export function installAcpForkTools(ctx, ownsProvider) {
         });
     });
 }
-//# sourceMappingURL=fork-tools.js.map

@@ -1,4 +1,4 @@
-import { ACP_CONFIG_IDENTIFIER_MAX, acpConfigOptionKind, normalizeAcpConfigOptionKey, } from "../../contract/config-options.js";
+import { ACP_CONFIG_IDENTIFIER_MAX, acpConfigOptionKind, normalizeAcpConfigOptionKey, } from '../../contract/config-options.js';
 const MAX_SELECTABLE_VALUES = 4_096;
 const MAX_ID = ACP_CONFIG_IDENTIFIER_MAX;
 const MAX_LABEL = 1_024;
@@ -74,4 +74,3 @@ export function advertisesIndependentModelControls(options) {
         return category === 'model_config' || acpConfigOptionKind(option) === 'reasoning';
     }) ?? false);
 }
-//# sourceMappingURL=config-options.js.map

@@ -1,43 +1,15 @@
-function codexRestoreIssue(rpc) {
-  if (rpc?.code !== -32600 || !rpc.data || typeof rpc.data !== 'object') return
-  switch (rpc.data.reason) {
-    case 'thread_active_writer':
-      return 'ACP_CODEX_SESSION_IN_USE'
-    case 'model_provider_mismatch':
-    case 'model_provider_not_configured':
-    case 'model_provider_policy_conflict':
-      return 'ACP_CODEX_PROVIDER_CHANGED'
-  }
-}
-function codexRestoreMessage(rpc, locale, unsent) {
-  if (!codexRestoreIssue(rpc)) return
-  const zh = !locale || locale === 'auto' || locale.startsWith('zh')
-  const message = {
-    thread_active_writer: zh
-      ? '另一个 Codex 客户端正在使用原会话。请先在那边关闭这条会话，再回来重试。'
-      : 'Another Codex client is using this thread. Close the thread there, then retry here.',
-    model_provider_mismatch: zh
-      ? '当前 Codex 模型服务商与原会话不一致。请切回原服务商后重试。'
-      : 'Switch back to the original Codex model provider before retrying.',
-    model_provider_not_configured: zh
-      ? '找不到原会话使用的 Codex 模型服务商。请恢复原配置后重试。'
-      : 'Restore the missing Codex provider configuration before retrying.',
-    model_provider_policy_conflict: zh
-      ? '当前策略不允许使用原会话的 Codex 模型服务商。请联系管理员核对策略。'
-      : 'Current policy disallows the original Codex provider. Check with your administrator.',
-  }[rpc.data.reason]
-  return unsent ? message + (zh ? '本条消息未发送。' : ' This message was not sent.') : message
-}
-import { stagePlanReplay } from "./identified-plans.js";
+import { codexRestoreMessage } from '../../contract/recovery.mjs';
+import { stagePlanReplay } from './identified-plans.js';
 import { SessionId } from '@deepseek-ai/dsh-session/types';
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { RequestError } from '@agentclientprotocol/sdk';
-import { AcpClientError } from "../../protocol/v1/errors.js";
-import { isRetryableAcpSessionLock } from "../../protocol/v1/connection.js";
-import { isTemporaryDisconnect } from "./original-session-setup.js";
+import { NativeRequestError } from '../../runtime/session/native-driver.js';
+import { isRequestError } from '../../protocol/v1/sdk.js';
+import { AcpClientError } from '../../protocol/v1/errors.js';
+import { isRetryableAcpSessionLock } from '../../protocol/v1/connection.js';
+import { isTemporaryDisconnect } from './original-session-setup.js';
 /** A missing command, workspace or model cannot establish that the Agent lost its session. */
 export function classifyRestoreFailure(error, sessionId) {
-    const rpcError = error instanceof AcpClientError && error.cause instanceof RequestError ? error.cause : undefined;
+    const rpcError = error instanceof AcpClientError && (error.cause instanceof NativeRequestError || isRequestError(error.cause)) ? error.cause : undefined;
     const message = rpcError?.message ?? (error instanceof Error ? error.message : String(error));
     const absent = /\bsession(?:[ _-]?id)?(?:\s+['"`]?([^'"`\s]+)['"`]?)?[ _-]+(?:not[ _-]?found|does not exist)\b/i.exec(message);
     if ((absent && (absent[1] === undefined || absent[1] === sessionId)) ||
@@ -69,9 +41,10 @@ export function retryableRestoreReason(error) {
 }
 /** Only use during setup, before session/prompt. A later auth error can follow silent remote work. */
 export function retryableRestoreMessage(error, locale, unsent) {
-    if (error instanceof AcpClientError && error.cause instanceof RequestError) {
+    if (error instanceof AcpClientError && (error.cause instanceof NativeRequestError || isRequestError(error.cause))) {
         const hint = codexRestoreMessage(error.cause, locale, unsent);
-        if (hint) return hint;
+        if (hint)
+            return hint;
     }
     const reason = retryableRestoreReason(error);
     if (!reason)
@@ -265,4 +238,3 @@ export class ProfileRecovery {
         }
     }
 }
-//# sourceMappingURL=profile-recovery.js.map

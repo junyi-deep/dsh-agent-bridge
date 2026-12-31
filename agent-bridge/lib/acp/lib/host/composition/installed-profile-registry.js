@@ -1,89 +1,63 @@
-import { bridgeProfileSync } from '../../persistence/sidecar.js';
-import { createKernelSwitch,hasPersistedKernelSelection } from './kernel-switch.mjs';
+import { childService } from '../subagent/bridge-children.mjs';
+import { publishColdChild } from '../subagent/external-projector.js';
+import { ClaudeSettings } from './claude-settings.mjs';
+import { createKernelSwitch, hasPersistedKernelSelection } from './kernel-switch.mjs';
 import { journalOwner } from './kernel-activity.mjs';
 import { selectSessionModel } from './session-model-selection.js';
 import { acpLaunchFingerprintsCompatible } from '../../domain/session/launch-fingerprint.js';
 import { toRecoveryState } from '../../persistence/binding-records.js';
-function runtimeView(adapter, sid) {
-  const session = adapter?.sessionOf(sid)
-  const owner = session?.identity ?? session
-  if (!owner) return null
-  const runtime = adapter.runtimeForSession(sid)
-  if (!runtime) return adapter.satLastTurns?.get(owner) ?? null
-  if (adapter.runtimeOwners.get(runtime) !== owner) return null
-  const { used, size } = runtime.contextUsage ?? {}
-  const live = runtime.connection?.isTransportAvailable === true && !runtime.cancelledSessionRefreshPending
-  const turn = runtime.promptActive
-    ? runtime.promptSignal?.aborted
-      ? 'stopping'
-      : 'running'
-    : (runtime.satTurn ?? 'idle')
-  return {
-    turn,
-    followup: runtime.satFollowup ?? 'none',
-    steering: live && runtime.canSteer === true && turn !== 'stopping' && !runtime.activeReview?.satCommand,
-    compact:
-      live && !!runtime.nativeCommands?.commands.some((c) => c.name === 'compact' || c.name === '/compact'),
-    ...(Number.isSafeInteger(size) && size > 0 && Number.isSafeInteger(used) && used >= 0
-      ? { usage: { used, size } }
-      : {}),
-    ...(runtime.satCompaction && { compaction: runtime.satCompaction }),
-  }
-}
-import { childService } from "../subagent/bridge-children.mjs";
-import { publishColdChild } from "../subagent/external-projector.js";
-import { ClaudeSettings } from './claude-settings.mjs';
+import { runtimeView } from '../../contract/runtime.mjs';
 /** Live ACP routes derived from native volatile plugin configuration. */
 /// <reference types="node" />
-import { ACP_SUPPORT_EXPORT_ROW_LIMIT } from "../../contract/diagnostics.js";
-import { localProfileFileTools, openCodeProjectToolSelection } from "./local-profile-file-tools.js";
-import { installCreateAgentSession } from "../tools/create-agent-session.js";
-import { currentHostVersionMismatch } from "./host-version.js";
-import { hostLocale } from "./host-locale.js";
-import { installInheritedModelSelection } from "./inherited-model-selection.js";
-import { installDelegationPolicy } from "./delegation-policy.js";
-import { resolveTerminalJobs } from "./terminal-jobs.js";
+import { ACP_SUPPORT_EXPORT_ROW_LIMIT } from '../../contract/diagnostics.js';
+import { localProfileFileTools, openCodeProjectToolSelection } from './local-profile-file-tools.js';
+import { installCreateAgentSession } from '../tools/create-agent-session.js';
+import { currentHostVersionMismatch } from './host-version.js';
+import { hostLocale } from './host-locale.js';
+import { installInheritedModelSelection } from './inherited-model-selection.js';
+import { installDelegationPolicy } from './delegation-policy.js';
+import { resolveTerminalJobs } from './terminal-jobs.js';
 import { Context } from '@deepseek-ai/cordis';
-import { createDshToolBridge, createDshToolBridgeKey } from "../tools/bridge.js";
-import { installSessionQueryGuard } from "../tools/session-query-guard.js";
-import { installStepToolAdmissions } from "../tools/step-tool-admissions.js";
-import { ensureHostLiveDiagnostics } from "./live-diagnostics.js";
-import { ensureHostContinuity } from "./host-continuity.js";
-import { acpAgentIdFromRoute, acpRouteId, retiredAgentReason } from "../../domain/session/agent-config.js";
-import { createTeamManagement } from "../teams/management.js";
-import { ApprovalReviewIntents } from "../subagent/approval-intent.js";
-import { createApprovalChildrenReader, PendingChildApprovals } from "../subagent/approval-children.js";
-import { createAcpLogger } from "../../domain/observability/logging.js";
-import { installExternalAgentContext } from "./external-agent-context.js";
-import { externalAgentApproval } from "./external-agent-approval.js";
-import { externalAgentPermissionQuestions } from "./external-agent-questions.js";
-import { AcpProfileAdapter } from "./profile-adapter.js";
-import { sameReasoningDefaults } from "./profile-models.js";
-import { installWorkingDirectoryGuard } from "./working-directory-guard.js";
-import { changedSession } from "../handoff/destination.js";
-import { isSafeSessionId } from "../../persistence/sidecar-values.js";
-import { installSessionDeletion } from "./session-deletion.js";
-import { installAcpForkTools } from "./fork-tools.js";
-import { historyRepairError, repairHiddenAcpSessions } from "./repair-hidden-sessions.js";
-import { reviewIdentity } from "../../domain/session/review-identity.js";
-import { ACP_PROFILE_INSTANCE, profileLaunchIdentityHash } from "../../domain/session/launch-fingerprint.js";
-import { installAcpSidecar } from "../../persistence/sidecar.js";
-import { StoragePreference } from "../../persistence/storage-preference.js";
-import { AcpSessionFacts, acpSessionView, sessionFactsReader } from "./session-facts.js";
-import { resolveSubprocessSeam } from "./subprocess.js";
-import { AcpRemoteService } from "../../remote/service.js";
-import { AcpHandoffs } from "../handoff/service.js";
-import { acpDeclaredModelRoute } from "../../contract/model-selection.js";
-import { HandoffPickerDefault } from "../handoff/picker-default.js";
-import { auditTimelineRowOf } from "./audit-row.js";
-import { projectApprovalReviewPage } from "./review-history.js";
-import { installAcpBackendGuard } from "./backend-guard.js";
-import { installSessionReferenceGuard } from "./session-reference-guard.js";
-import { NamedModelSteps } from "./named-model-compaction.js";
-import { retryModelSwitchInput } from "./retry-model-switch-input.js";
-import { createNativeForkRegistrar } from "./native-fork.js";
-import { installExternalChildCatalog } from "../subagent/catalog-publication.js";
-import { ExternalSubagentProjector } from "../subagent/external-projector.js";
+import { createDshToolBridge, createDshToolBridgeKey } from '../tools/bridge.js';
+import { installSessionQueryGuard } from '../tools/session-query-guard.js';
+import { installStepToolAdmissions } from '../tools/step-tool-admissions.js';
+import { ensureHostLiveDiagnostics } from './live-diagnostics.js';
+import { ensureHostContinuity } from './host-continuity.js';
+import { acpAgentIdFromRoute, acpRouteId, retiredAgentReason } from '../../domain/session/agent-config.js';
+import { createTeamManagement } from '../teams/management.js';
+import { ApprovalReviewIntents } from '../subagent/approval-intent.js';
+import { createApprovalChildrenReader, PendingChildApprovals } from '../subagent/approval-children.js';
+import { createAcpLogger } from '../../domain/observability/logging.js';
+import { installExternalAgentContext } from './external-agent-context.js';
+import { externalAgentApproval } from './external-agent-approval.js';
+import { externalAgentPermissionQuestions } from './external-agent-questions.js';
+import { AcpProfileAdapter } from './profile-adapter.js';
+import { sameReasoningDefaults } from './profile-models.js';
+import { installWorkingDirectoryGuard } from './working-directory-guard.js';
+import { changedSession } from '../handoff/destination.js';
+import { isSafeSessionId } from '../../persistence/sidecar-values.js';
+import { installSessionDeletion } from './session-deletion.js';
+import { installAcpForkTools } from './fork-tools.js';
+import { historyRepairError, repairHiddenAcpSessions } from './repair-hidden-sessions.js';
+import { reviewIdentity } from '../../domain/session/review-identity.js';
+import { ACP_PROFILE_INSTANCE, profileLaunchIdentityHash } from '../../domain/session/launch-fingerprint.js';
+import { installAcpSidecar } from '../../persistence/sidecar.js';
+import { StoragePreference } from '../../persistence/storage-preference.js';
+import { AcpSessionFacts, acpSessionView, sessionFactsReader } from './session-facts.js';
+import { resolveSubprocessSeam } from './subprocess.js';
+import { AcpRemoteService } from '../../remote/service.js';
+import { AcpHandoffs } from '../handoff/service.js';
+import { acpDeclaredModelRoute } from '../../contract/model-selection.js';
+import { HandoffPickerDefault } from '../handoff/picker-default.js';
+import { auditTimelineRowOf } from './audit-row.js';
+import { projectApprovalReviewPage } from './review-history.js';
+import { installAcpBackendGuard } from './backend-guard.js';
+import { installSessionReferenceGuard } from './session-reference-guard.js';
+import { NamedModelSteps } from './named-model-compaction.js';
+import { retryModelSwitchInput } from './retry-model-switch-input.js';
+import { createNativeForkRegistrar } from './native-fork.js';
+import { installExternalChildCatalog } from '../subagent/catalog-publication.js';
+import { ExternalSubagentProjector } from '../subagent/external-projector.js';
 /** A same-id reinstall rotates the installation identity. Keep that identity and
  * all launch inputs on the Host. A storage error must not imply a safe match. */
 export async function bindingOwnerOf(sessionId, installations, sidecar, headerProvider) {
@@ -123,7 +97,8 @@ export async function bindingOwnerOf(sessionId, installations, sidecar, headerPr
 export async function activityReadStatusOf(input) {
     if (input.sidecar === undefined)
         return 'denied';
-    if (await journalOwner(input.sidecar, input.sessionId)) return 'owned';
+    if (await journalOwner(input.sidecar, input.sessionId))
+        return 'owned';
     const binding = await input.sidecar.readLatestBinding(input.sessionId);
     if (binding !== undefined)
         return 'denied';
@@ -167,10 +142,10 @@ export function recoveryViewWithLocalStatus(sessionId, visibleState, localStatus
         updatedAt: visibleState?.updatedAt ?? Date.now(),
     };
 }
-export { acpSettingsSchema } from "./config.js";
-import { checkedReviewModels } from "./llm-stub.js";
-import { cliReviewer } from "../../contract/review-cli.js";
-import { bindNativeReview, nativeReviewCatalogs } from "./native-review.js";
+export { acpSettingsSchema } from './config.js';
+import { checkedReviewModels } from './llm-stub.js';
+import { cliReviewer } from '../../contract/review-cli.js';
+import { bindNativeReview, nativeReviewCatalogs } from './native-review.js';
 async function flushClosedParent(store, sessionId, expected, isOpen) {
     // The adapter starts projection just before yielding the terminal chunk.
     // Give the stock AgentLoop a bounded window to append turn/end; publishing a
@@ -318,16 +293,36 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
     const stopCreates = sidecar?.independentSessions &&
         installCreateAgentSession(ctx, sidecar.independentSessions, () => [...registrations.keys()], currentProfileIdentity, () => config.createAgentSessionTool?.get() !== false);
     const profileAdapters = new Map();
-    const bridgeSwitch = sidecar && createKernelSwitch(ctx, sidecar, profileAdapters, {
-        ownsProvider, select: selectSessionModel, persisted: hasPersistedKernelSelection,
-        compatible: acpLaunchFingerprintsCompatible, recovery: toRecoveryState,
-    });
-    if (bridgeSwitch) ctx.provide('agentBridgeKernelSwitch', bridgeSwitch);
+    const bridgeSwitch = sidecar &&
+        createKernelSwitch(ctx, sidecar, profileAdapters, {
+            ownsProvider,
+            select: selectSessionModel,
+            persisted: hasPersistedKernelSelection,
+            compatible: acpLaunchFingerprintsCompatible,
+            recovery: toRecoveryState,
+        });
+    if (bridgeSwitch)
+        ctx.provide('agentBridgeKernelSwitch', bridgeSwitch);
     ctx.provide('agentBridgeRuntime', {
+        // A cold session can still display its last verified reading. Never feed
+        // a saved measurement into automatic compaction or billing.
+        async savedUsage(sid, provider) {
+            if (!sidecar || !isSafeSessionId(sid) || !ownsProvider(provider))
+                return;
+            const [binding, snapshot] = await Promise.all([
+                sidecar.readLatestBinding(sid),
+                sidecar.readOptionSnapshot(sid),
+            ]);
+            if (binding?.status !== 'ok' || binding.binding.provider !== provider)
+                return;
+            const usage = snapshot?.contextUsage;
+            if (usage && Number.isSafeInteger(usage.size) && usage.size > 0 && Number.isSafeInteger(usage.used) && usage.used >= 0)
+                return { used: usage.used, size: usage.size };
+        },
         read(sid, provider) {
             const profile = acpAgentIdFromRoute(provider);
             return profile === undefined ? null : runtimeView(profileAdapters.get(profile), sid);
-        }
+        },
     });
     ctx.provide('agentBridgeChildren', childService(profileAdapters, sidecar));
     const namedSteps = new NamedModelSteps();
@@ -354,7 +349,10 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
     // The additive composition has no AgentLoop constructor to hand this seam
     // down. Resolve the host-owned service at the composition boundary instead;
     // keeping the explicit option is useful for isolated tests and embedders.
-    const subprocess = options.subprocess ?? resolveSubprocessSeam(ctx);
+    const processHost = options.subprocess ?? resolveSubprocessSeam(ctx);
+    const subprocess = processHost.ok && options.nativeDriver
+        ? { ok: true, seam: { ...processHost.seam, nativeDriver: options.nativeDriver } }
+        : processHost;
     const localExecution = subprocess.ok && subprocess.seam?.localExecution === true;
     const holder = ctx;
     const sessionStore = typeof holder.get === 'function'
@@ -383,7 +381,7 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
                     await catalog.await();
                     if (publishChild === undefined)
                         throw new Error('ACP_SUBAGENT_CATALOG_UNAVAILABLE');
-                    if (header.parentSession?.startsWith('session-dsh-acp-') && !sessionStore.get(header.parentSession))
+                    if (header.parentSession?.startsWith('session-dsh-acp-') && !sessionStore?.get(header.parentSession))
                         await publishColdChild(sidecar, persistence, header, label);
                     else
                         await publishChild(header, label);
@@ -545,7 +543,8 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
     // provider or starting a prompt. Cordis owns this listener's lifetime.
     ctx.on('session/event', (session, event) => {
         if (event.type === 'turn/start')
-            for (const adapter of profileAdapters.values()) adapter.satSettings?.begin(session.id);
+            for (const adapter of profileAdapters.values())
+                adapter.bridgeSettings?.begin(session.id);
         if (event.type !== 'model/selection' || !ownsProvider(event.data.provider))
             return;
         const profile = acpAgentIdFromRoute(event.data.provider);
@@ -571,7 +570,8 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
     const activityReadStatus = async (sessionId) => {
         let liveProvider;
         try {
-            liveProvider = bridgeSwitch?.active(sessionId)?.provider ?? sessionStore?.get(sessionId)?.requestHeader()?.config.provider;
+            liveProvider =
+                bridgeSwitch?.active(sessionId)?.provider ?? sessionStore?.get(sessionId)?.requestHeader()?.config.provider;
         }
         catch {
             liveProvider = undefined;
@@ -586,7 +586,7 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
     const canRegisterRemote = typeof ctx.reflect?.provide === 'function';
     let existingRemote;
     try {
-        existingRemote = holder.get('dshAcp');
+        existingRemote = holder.get('bridgeAcp');
     }
     catch {
         existingRemote = undefined;
@@ -721,9 +721,12 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
             bindingFacts: {
                 countBoundSessions: async (provider) => {
                     const bindings = await sidecar.listBindings();
-                    return bindings.filter((entry) => entry.binding.provider === provider).length + (bridgeSwitch?.count(provider) ?? 0);
+                    return (bindings.filter((entry) => entry.binding.provider === provider).length +
+                        (bridgeSwitch?.count(provider) ?? 0));
                 },
-                listBoundProviders: async () => [...new Set([...(await sidecar.listBoundProviders()), ...(bridgeSwitch?.providers() ?? [])])],
+                listBoundProviders: async () => [
+                    ...new Set([...(await sidecar.listBoundProviders()), ...(bridgeSwitch?.providers() ?? [])]),
+                ],
             },
             recentApprovalReviews: (sessionId, beforeSeq) => sidecar.readPermissionHistory(sessionId, projectApprovalReviewPage, beforeSeq),
             auditTimeline: {
@@ -794,8 +797,12 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
                             typeof proof?.anchorMessageId === 'string' &&
                             Array.isArray(proof.acceptedMessageIds) &&
                             proof.acceptedMessageIds.includes(proof.anchorMessageId))
-                            return { ...view, interruptedMessageId: proof.acceptedMessageIds.includes(proof.steeringAnchor)
-                                ? proof.steeringAnchor : proof.anchorMessageId };
+                            return {
+                                ...view,
+                                interruptedMessageId: proof.steeringAnchor && proof.acceptedMessageIds.includes(proof.steeringAnchor)
+                                    ? proof.steeringAnchor
+                                    : proof.anchorMessageId,
+                            };
                     }
                     catch {
                         // The recovery dock remains available when a damaged ledger cannot identify the interrupted message.
@@ -833,12 +840,12 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
     // not leave that caller suspended forever: resolving the barrier lets the
     // authoritative route lookup fail closed below.  `resolve` is idempotent,
     // so normal initialization and disposal may safely race.
-    ctx.effect(() => () => ready.resolve(), '@zaimokuza/dsh-acp-adapter: release ACP route readiness waiters');
+    ctx.effect(() => () => ready.resolve(), 'dsh-agent-bridge: release ACP route readiness waiters');
     // Facts are constructed by the sorted builder above, so their JSON is
     // canonical; a string compare replaces a deep-equal helper.
     let registeredKey = '';
     const ensureRegistration = () => {
-        const availableAgents = Object.fromEntries(Object.entries(agents).filter(([id, config]) => retiredAgentReason(id, config) === undefined));
+        const availableAgents = Object.fromEntries(Object.entries(agents).filter(([id, config]) => retiredAgentReason(id, config) === undefined && !isForeignProvider(acpRouteId(id))));
         const facts = acpRegistrationFacts(availableAgents);
         // Registration facts include the selector label, while the shared launch
         // identity additionally fences the model catalogue from command/args/env/
@@ -890,15 +897,19 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
                                     if (store === undefined)
                                         throw new Error('ACP_SUBAGENT_PARENT_UNAVAILABLE');
                                     const parent = store.get(context.parentDshSessionId);
-                                    if (!parent && observation.depth > 1 && context.parentDshSessionId === observation.parentProjection?.()) {
+                                    if (!parent &&
+                                        (observation.depth ?? 1) > 1 &&
+                                        context.parentDshSessionId === observation.parentProjection?.()) {
                                         // A committed one-shot need not be loaded into the live store.
                                         // Check its durable identity and depth, never synthesize a parent.
                                         const result = await project(observation, {
                                             ...context,
                                             flushParent: async () => {
                                                 const header = (await projector.persistence.stat(context.parentDshSessionId))?.header;
-                                                return header?.origin === 'subagent' && header.id === context.parentDshSessionId &&
-                                                    header.cwd === context.parentCwd && header.delegationDepth === context.parentDelegationDepth;
+                                                return (header?.origin === 'subagent' &&
+                                                    header.id === context.parentDshSessionId &&
+                                                    header.cwd === context.parentCwd &&
+                                                    header.delegationDepth === context.parentDelegationDepth);
                                             },
                                         });
                                         return result?.childSessionId;
@@ -914,11 +925,11 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
                             });
                         }, (message, fields) => log.warn(message, fields ?? { operation: 'claude-draft-subagent-capability' }), (sessionId) => resolveTerminalJobs(ctx, sessionId), (sessionId, capabilities, wireProfile, schemas) => createDshToolBridge(ctx, sessionId, capabilities, wireProfile, schemas, readToolAdmission, reviewIntents, () => nativeFiles(sessionId), () => projectTools(sessionId)), (sessionId, schemas) => toolBridgeKey(ctx, sessionId, schemas, () => nativeFiles(sessionId), () => projectTools(sessionId)), controlsChanged, ctx[Context.root], continuity, namedSteps, reviewIntents);
                     profileAdapters.set(id, routeAdapter);
-                    if (localExecution && config.args?.[1] === 'claude-agent-acp' && !config.args?.[2]?.startsWith('--dsh-bridge=')) {
-                        routeAdapter.satSettings = new ClaudeSettings(routeAdapter,
-                            route => ctx.emit('llm/models-updated', route),
-                            message => ctx.logger.warn(message));
-                        routeAdapter.satSettings.start();
+                    if (localExecution &&
+                        config.args?.[1] === 'claude-agent-acp' &&
+                        !config.args?.[2]?.startsWith('--dsh-bridge=')) {
+                        routeAdapter.bridgeSettings = new ClaudeSettings(routeAdapter, (route) => ctx.emit('llm/models-updated', route), (message) => ctx.logger.warn(message));
+                        routeAdapter.bridgeSettings.start();
                     }
                     created.push(id);
                 }
@@ -1061,17 +1072,16 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
             if (failures.length > 0)
                 throw new AggregateError(failures, 'ACP registry cleanup failed');
         });
-    }, '@zaimokuza/dsh-acp-adapter: drain profile routes and projections before dependencies');
+    }, 'dsh-agent-bridge: drain profile routes and projections before dependencies');
     const continuityLease = continuity.borrow(disposeResources);
     ctx.effect(function* () {
         yield disposeResources;
         yield ctx.effect(() => () => continuityLease.close());
-    }, '@zaimokuza/dsh-acp-adapter: retain registry cleanup until Host shutdown');
+    }, 'dsh-agent-bridge: retain registry cleanup until Host shutdown');
     // Initialize scope metadata only after its exact disposal chain is owned.
     // This setup is synchronous; Remote reads never create or replace the scope.
     initializeNativeForkScope?.();
     let registeredProfileIds;
-    const syncBridgeProfiles = bridgeProfileSync(sidecar);
     const refreshConfig = () => {
         if (disposed)
             return;
@@ -1079,7 +1089,7 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
         const ids = Object.keys(snapshot).sort();
         const profileList = JSON.stringify(ids);
         if (profileList !== registeredProfileIds) {
-            profileInstances = syncBridgeProfiles(ids);
+            profileInstances = sidecar?.syncProfileInstances(ids) ?? new Map();
             registeredProfileIds = profileList;
         }
         for (const [id, instance] of profileInstances) {
@@ -1145,7 +1155,11 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
             return id === undefined ? undefined : profileAdapters.get(id);
         });
     ctx.on('loader/volatile-update', refreshConfig);
-    ctx.provide('agentBridgeReload', { refresh: refreshConfig });
+    ctx.provide('agentBridgeReload', {
+        refresh: refreshConfig,
+        ownsProvider,
+        conflicts: () => Object.keys(agents).filter((id) => isForeignProvider(acpRouteId(id))),
+    });
     return {
         ready: ready.promise,
         agents: () => new Map(Object.entries(agents)),
@@ -1162,4 +1176,3 @@ export async function installInstalledProfileRegistry(ctx, config, options = {})
         },
     };
 }
-//# sourceMappingURL=installed-profile-registry.js.map

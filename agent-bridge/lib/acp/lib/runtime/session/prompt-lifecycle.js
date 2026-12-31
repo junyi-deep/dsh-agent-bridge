@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
-import { AcpClientError } from "../../protocol/v1/errors.js";
-import { isDevinResourceError, providerErrorCodes } from "../../protocol/v1/request-error.js";
-import { waitWithin } from "../process/timeout.js";
+import { AcpClientError } from '../../protocol/v1/errors.js';
+import { isDevinResourceError, providerErrorCodes } from '../../protocol/v1/request-error.js';
+import { waitWithin } from '../process/timeout.js';
 const safeAcpErrorCodes = new Set([
     ...providerErrorCodes,
     'ACP_ABORTED',
@@ -124,4 +124,3 @@ export function watchPromptCancellation(prompting, signal, connection, sessionId
         onAbort();
     return () => signal?.removeEventListener('abort', onAbort);
 }
-//# sourceMappingURL=prompt-lifecycle.js.map

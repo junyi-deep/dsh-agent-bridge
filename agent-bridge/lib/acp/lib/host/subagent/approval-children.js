@@ -1,4 +1,4 @@
-import { captureSubagentTree, localSubagentIdentity, subagentPaths } from "./tree.js";
+import { captureSubagentTree, localSubagentIdentity, subagentPaths } from './tree.js';
 /** Per installation and live Agent object. A tool can ask more than once with the same tool call id. */
 export class PendingChildApprovals {
     byAgent = new WeakMap();
@@ -51,4 +51,3 @@ export function createApprovalChildrenReader(ctx, owns, approvals) {
         return tree.current() ? result : [];
     };
 }
-//# sourceMappingURL=approval-children.js.map

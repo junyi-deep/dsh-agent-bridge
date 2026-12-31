@@ -1,9 +1,9 @@
 import { RUN_CODE_NAME } from '@deepseek-ai/dsh-tools';
-import { isSkillLoader } from "../../domain/session/host-system-prompt.js";
-import { hasLocalToolHost } from "../handoff/execution-host.js";
-import { currentTool } from "./current-tool.js";
-import { nativeFileRoutes } from "./native-file-routing.js";
-import { createTeamToolContext } from "../teams/tool-context.js";
+import { isSkillLoader } from '../../domain/session/host-system-prompt.js';
+import { hasLocalToolHost } from '../handoff/execution-host.js';
+import { currentTool } from './current-tool.js';
+import { nativeFileRoutes } from './native-file-routing.js';
+import { createTeamToolContext } from '../teams/tool-context.js';
 function hasDshWriter(names, delegated) {
     return ['write', 'edit', 'apply_patch', 'str_replace_editor'].some((name) => names.has(name) && !delegated?.has(name));
 }
@@ -29,7 +29,7 @@ export function bridgeInstructions(names, preferNativeRead = false) {
             ? ' Use a complete str_replace_editor view before changing an existing file with DSH.'
             : ' If DSH requires a reread, stop and ask the user to enable DSH read for this session.';
     }
-    return `Use this server's listed names and schemas for DSH tools and skills. DSH sandbox and approval rules apply here; Agent-native tools keep their own rules. Never invoke DSH skills through native skill tools or copy them into native skill directories. ${skillRoute}${readHint}`;
+    return `Prefer your native tools for file operations, search and terminal commands when available and permitted. Use this server's listed DSH tools and skills for supplemental capabilities. Respect each tool's sandbox and approval policy. Never change tools to bypass a denial. Never invoke DSH skills through native skill tools or copy them into native skill directories. ${skillRoute}${readHint}`;
 }
 function schemaValueKey(schemas) {
     const stable = (value) => {
@@ -136,4 +136,3 @@ export function createDshToolBridgeKey(readAdmission) {
             ]);
     };
 }
-//# sourceMappingURL=bridge-catalog.js.map

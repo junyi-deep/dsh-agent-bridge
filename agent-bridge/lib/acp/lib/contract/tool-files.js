@@ -1,6 +1,6 @@
-import { redactSecretText } from "./redaction.js";
+import { redactSecretText } from './redaction.js';
 /** A log-only, turn-local summary. Paths are display labels, never open-file targets. */
-export const toolFilesRecord = 'plugin:dsh-acp-adapter/tool-files';
+export const toolFilesRecord = 'plugin:dsh-agent-bridge/tool-files';
 export const maxToolFiles = 32;
 export function isToolFileLabel(value) {
     return (typeof value === 'string' &&
@@ -10,4 +10,3 @@ export function isToolFileLabel(value) {
         value.split('/').every((part) => part.trim() !== '' && part !== '..' && part !== '.') &&
         redactSecretText(value) === value);
 }
-//# sourceMappingURL=tool-files.js.map

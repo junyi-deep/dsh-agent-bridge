@@ -154,4 +154,3 @@ export function handoffHistoryPage(events, throughSeq, read = {}, projections = 
     }
     return { messages, nextCursor: null };
 }
-//# sourceMappingURL=handoff-history-page.js.map

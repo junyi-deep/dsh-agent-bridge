@@ -1,7 +1,7 @@
 {
   "entries": {
     "amp-acp": {
-      "version": "0.14.0",
+      "version": "0.13.0",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -9,18 +9,15 @@
       "env": {}
     },
     "antigravity-acp": {
-      "version": "1.6.2",
+      "version": "1.5.0",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
-      "args": [
-        "acp",
-        "--process-per-session"
-      ],
+      "args": [],
       "env": {}
     },
     "auggie": {
-      "version": "1.3.1",
+      "version": "0.37.0",
       "kind": "npx",
       "command": "auggie",
       "args": [
@@ -31,7 +28,7 @@
       }
     },
     "autohand": {
-      "version": "0.9.16",
+      "version": "0.9.11",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -41,7 +38,7 @@
       "env": {}
     },
     "bob": {
-      "version": "2.2.0",
+      "version": "2.1.0",
       "kind": "npx",
       "command": "bob",
       "args": [
@@ -50,7 +47,7 @@
       "env": {}
     },
     "claude-acp": {
-      "version": "0.120.1",
+      "version": "0.108.1",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -58,7 +55,7 @@
       "env": {}
     },
     "cline": {
-      "version": "3.0.77",
+      "version": "3.0.74",
       "kind": "npx",
       "command": "cline",
       "args": [
@@ -67,7 +64,7 @@
       "env": {}
     },
     "codebuddy-code": {
-      "version": "2.192.0",
+      "version": "2.185.0",
       "kind": "npx",
       "command": "codebuddy-code",
       "args": [
@@ -76,7 +73,7 @@
       "env": {}
     },
     "codex-acp": {
-      "version": "2.18.0",
+      "version": "2.7.0",
       "kind": "npx",
       "command": "codex-acp",
       "args": [],
@@ -102,7 +99,7 @@
       "env": {}
     },
     "crow-cli": {
-      "version": "0.1.56",
+      "version": "0.1.49",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -112,7 +109,7 @@
       "env": {}
     },
     "cursor": {
-      "version": "2026.12.23",
+      "version": "2026.11.13",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -129,7 +126,7 @@
       "env": {}
     },
     "devin": {
-      "version": "3000.18.13",
+      "version": "3000.14.30821",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -139,7 +136,7 @@
       "env": {}
     },
     "dimcode": {
-      "version": "0.5.50",
+      "version": "0.5.29",
       "kind": "npx",
       "command": "dimcode",
       "args": [
@@ -148,7 +145,7 @@
       "env": {}
     },
     "dirac": {
-      "version": "0.6.9",
+      "version": "0.6.1",
       "kind": "npx",
       "command": "dirac",
       "args": [
@@ -157,7 +154,7 @@
       "env": {}
     },
     "factory-droid": {
-      "version": "1.42.0",
+      "version": "1.14.0",
       "kind": "npx",
       "command": "droid",
       "args": [
@@ -171,7 +168,7 @@
       }
     },
     "fast-agent": {
-      "version": "0.10.66",
+      "version": "0.10.1",
       "kind": "uvx",
       "command": "fast-agent-acp",
       "args": [
@@ -182,7 +179,7 @@
       }
     },
     "gemini": {
-      "version": "0.74.1",
+      "version": "0.68.0",
       "kind": "npx",
       "command": "gemini",
       "args": [
@@ -191,7 +188,7 @@
       "env": {}
     },
     "github-copilot-cli": {
-      "version": "1.0.129",
+      "version": "1.0.114",
       "kind": "npx",
       "command": "copilot",
       "args": [
@@ -199,25 +196,15 @@
       ],
       "env": {}
     },
-    "gitlab-duo": {
-      "version": "10.11.0",
-      "kind": "binary",
-      "manualReason": "host-platform-required",
-      "command": "",
-      "args": [
-        "acp"
-      ],
-      "env": {}
-    },
     "glm-acp-agent": {
-      "version": "1.21.1",
+      "version": "1.17.1",
       "kind": "npx",
       "command": "glm-acp-agent",
       "args": [],
       "env": {}
     },
     "goose": {
-      "version": "1.64.0",
+      "version": "1.60.1",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -227,7 +214,7 @@
       "env": {}
     },
     "grok-build": {
-      "version": "1.0.122",
+      "version": "1.0.90",
       "kind": "npx",
       "command": "grok",
       "args": [
@@ -237,7 +224,7 @@
       "env": {}
     },
     "harn": {
-      "version": "0.10.205",
+      "version": "0.10.202",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -248,7 +235,7 @@
       "env": {}
     },
     "junie": {
-      "version": "4327.12.0",
+      "version": "4100.5.0",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -258,7 +245,7 @@
       "env": {}
     },
     "kilo": {
-      "version": "7.8.32",
+      "version": "7.8.27",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -268,7 +255,7 @@
       "env": {}
     },
     "kimchi": {
-      "version": "1.70.1",
+      "version": "1.36.0",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -289,7 +276,7 @@
       "env": {}
     },
     "kimi-code": {
-      "version": "2.11.1",
+      "version": "2.6.3",
       "kind": "npx",
       "command": "kimi",
       "args": [
@@ -298,17 +285,18 @@
       "env": {}
     },
     "kiro": {
-      "version": "3.14.0",
+      "version": "3.0.0",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
       "args": [
-        "acp"
+        "acp",
+        "--agent-engine=v3"
       ],
       "env": {}
     },
     "minimax-code": {
-      "version": "0.9.3",
+      "version": "0.7.7",
       "kind": "npx",
       "command": "code-acp",
       "args": [
@@ -326,7 +314,7 @@
       "env": {}
     },
     "mistral-vibe": {
-      "version": "3.2.8",
+      "version": "3.1.1",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -334,7 +322,7 @@
       "env": {}
     },
     "muse-code": {
-      "version": "1.5.5",
+      "version": "1.4.14",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -346,7 +334,7 @@
       }
     },
     "nova": {
-      "version": "1.1.72",
+      "version": "1.1.66",
       "kind": "npx",
       "command": "nova",
       "args": [
@@ -355,7 +343,7 @@
       "env": {}
     },
     "opencode": {
-      "version": "2.7.0",
+      "version": "2.3.2",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -365,7 +353,7 @@
       "env": {}
     },
     "opencode-v2": {
-      "version": "2.7.0",
+      "version": "2.3.2",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",
@@ -375,7 +363,7 @@
       "env": {}
     },
     "pi-acp": {
-      "version": "0.0.36",
+      "version": "0.0.34",
       "kind": "npx",
       "command": "pi-acp",
       "args": [],
@@ -392,7 +380,7 @@
       "env": {}
     },
     "qoder": {
-      "version": "1.2.7",
+      "version": "1.1.92",
       "kind": "npx",
       "command": "qodercli",
       "args": [
@@ -401,16 +389,17 @@
       "env": {}
     },
     "qwen-code": {
-      "version": "0.34.0",
+      "version": "0.28.0",
       "kind": "npx",
       "command": "qwen",
       "args": [
-        "--acp"
+        "--acp",
+        "--experimental-skills"
       ],
       "env": {}
     },
     "sigit": {
-      "version": "1.7.13",
+      "version": "1.7.10",
       "kind": "binary",
       "manualReason": "host-platform-required",
       "command": "",

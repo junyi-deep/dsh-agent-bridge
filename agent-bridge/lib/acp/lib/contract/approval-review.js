@@ -1,7 +1,7 @@
-import { effectiveRuntimeOf } from "./agent-config.js";
-import { isLocalClaudeReviewProfile } from "./claude-review.js";
-import { isLocalDevinReviewProfile } from "./devin-review.js";
-import { isLocalOpenCodeReviewProfile } from "./opencode-review.js";
+import { effectiveRuntimeOf } from './agent-config.js';
+import { isLocalClaudeReviewProfile } from './claude-review.js';
+import { isLocalDevinReviewProfile } from './devin-review.js';
+import { isLocalOpenCodeReviewProfile } from './opencode-review.js';
 /** Stable, content-free reasons shared by native approval cards and audit details. */
 export const approvalReviewFailures = {
     en: {
@@ -64,4 +64,3 @@ export function approvalActor(id, profile) {
 export function supportsLocalApprovalReview(platform) {
     return platform === 'linux' || platform === 'darwin';
 }
-//# sourceMappingURL=approval-review.js.map

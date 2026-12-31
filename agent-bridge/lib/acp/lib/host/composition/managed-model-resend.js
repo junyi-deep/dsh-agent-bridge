@@ -53,11 +53,11 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
 import { isDeepStrictEqual } from 'node:util';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { pluginRecordOf } from '@deepseek-ai/dsh-session-store';
-import { unsentModelSwitchRecord, unsentModelSwitchSchema } from "../../domain/session/unsent-model-switch.js";
-import { observedLength, readObservedEvents } from "./observation-events.js";
-import { serviceIdentity } from "./service-identity.js";
+import { unsentModelSwitchRecord, unsentModelSwitchSchema } from '../../domain/session/unsent-model-switch.js';
+import { observedLength, readObservedEvents } from './observation-events.js';
+import { serviceIdentity } from './service-identity.js';
 /** Wakes the native inbox without copying an already-visible user message into history. */
-export const managedModelResendSource = 'dsh-acp-adapter/resend';
+export const managedModelResendSource = 'dsh-agent-bridge/resend';
 const admitted = new WeakMap();
 export function managedModelRetryNotice(failureSeq, owner) {
     const notice = createUserMessage({ source: { kind: managedModelResendSource, failureSeq }, content: [] });
@@ -169,4 +169,3 @@ export async function readCommittedModelRetry(ctx, session, failureSeq, signal, 
         __disposeResources(env_1);
     }
 }
-//# sourceMappingURL=managed-model-resend.js.map

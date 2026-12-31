@@ -1,8 +1,8 @@
 import { HarnessError } from '@deepseek-ai/dsh-llm';
-import { plainToolRecord } from "../../agents/mcp-tool.js";
-import { hostLocale } from "../composition/host-locale.js";
-import { sessionAudience } from "../composition/session-audience.js";
-import { registerNonFileExecution } from "./native-file-routing.js";
+import { plainToolRecord } from '../../agents/mcp-tool.js';
+import { hostLocale } from '../composition/host-locale.js';
+import { sessionAudience } from '../composition/session-audience.js';
+import { registerNonFileExecution } from './native-file-routing.js';
 const eventQueries = new Set(['session_event_search', 'session_event_read', 'session_event_trace']);
 /** RC.2 authorizes workspace reads. A tool result also becomes visible to
  * everyone sharing this transcript. Check around the actual DSH dispatch,
@@ -37,4 +37,3 @@ export function installSessionQueryGuard(ctx, ownsProvider) {
         return result;
     });
 }
-//# sourceMappingURL=session-query-guard.js.map

@@ -6,7 +6,7 @@
  * length remains protected by the existing budget below.
  */
 /// <reference types="node" />
-import { ACP_CONFIG_IDENTIFIER_MAX, acpConfigOptionKind, acpSelectOption } from "../contract/config-options.js";
+import { ACP_CONFIG_IDENTIFIER_MAX, acpConfigOptionKind, acpSelectOption } from '../contract/config-options.js';
 function isPlainObject(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -367,4 +367,3 @@ export function toOptionsSnapshotRecord(raw) {
         ...(modes === undefined ? {} : { modes }),
     };
 }
-//# sourceMappingURL=options-snapshot.js.map

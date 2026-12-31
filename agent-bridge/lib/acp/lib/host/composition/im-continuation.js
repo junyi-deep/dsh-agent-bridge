@@ -50,10 +50,10 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { observedLength, readObservedEvents } from "./observation-events.js";
+import { observedLength, readObservedEvents } from './observation-events.js';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { serviceIdentity } from "./service-identity.js";
+import { serviceIdentity } from './service-identity.js';
 function digest(value) {
     return createHash('sha256').update(value).digest('hex');
 }
@@ -313,4 +313,3 @@ function newReceipt(receipt, key, after) {
         Number.isSafeInteger(receipt.receivedAt) &&
         receipt.receivedAt > after);
 }
-//# sourceMappingURL=im-continuation.js.map

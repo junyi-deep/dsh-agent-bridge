@@ -28,4 +28,3 @@ export function activityHostTerminalOutcome(detail, ownerDshSessionId) {
         return undefined;
     return value;
 }
-//# sourceMappingURL=terminal-outcome.js.map

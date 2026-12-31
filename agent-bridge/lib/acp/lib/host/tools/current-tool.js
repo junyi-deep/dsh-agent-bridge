@@ -10,4 +10,3 @@ export function currentTool(tools, ...args) {
         throw error;
     }
 }
-//# sourceMappingURL=current-tool.js.map

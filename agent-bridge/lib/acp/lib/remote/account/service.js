@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { ACCOUNT_AUTO_REFRESH_MS, standardAccountEnvironment, supportsAccountPreview, customAccountProtocol, supportsCustomAccountRefresh, accountUsageProvider, accountPreviewExpiresAt, } from "../../contract/account-usage.js";
-import { profileLaunchIdentityHash } from "../../domain/session/launch-fingerprint.js";
-import { loginRevision } from "./login.js";
-import { acpRouteId } from "../../contract/agent-config.js";
-import { readClaudeAccount } from "./claude.js";
-import { readOpenCodeAccount } from "./opencode.js";
-import { readAccountCli } from "./cli.js";
-import { readAntigravityAccount } from "./antigravity.js";
-import { hasAccountFields } from "./fields.js";
+import { ACCOUNT_AUTO_REFRESH_MS, standardAccountEnvironment, supportsAccountPreview, customAccountProtocol, supportsCustomAccountRefresh, accountUsageProvider, accountPreviewExpiresAt, } from '../../contract/account-usage.js';
+import { profileLaunchIdentityHash } from '../../domain/session/launch-fingerprint.js';
+import { loginRevision } from './login.js';
+import { acpRouteId } from '../../contract/agent-config.js';
+import { readClaudeAccount } from './claude.js';
+import { readOpenCodeAccount } from './opencode.js';
+import { readAccountCli } from './cli.js';
+import { readAntigravityAccount } from './antigravity.js';
+import { hasAccountFields } from './fields.js';
 const SUPERSEDED = Symbol('new manual account check');
 const EMPTY = { checkedAt: null, plan: null, credits: null, windows: [] };
 const UNSUPPORTED = { ...EMPTY, provider: null, status: 'unsupported' };
@@ -296,4 +296,3 @@ export class AccountUsageService {
         return { ...EMPTY, provider, status: 'unavailable', checkedAt: Date.now() };
     }
 }
-//# sourceMappingURL=service.js.map

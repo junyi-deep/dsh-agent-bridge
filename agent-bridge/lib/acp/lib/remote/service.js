@@ -84,21 +84,21 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { AgentHealth } from "./health.js";
-import { renameAgent } from "./rename-agent.js";
-import { SessionJournal } from "./journal.js";
-import { RemoteTeams } from "./teams.js";
-import { RemoteAccess, validateSessionId } from "./access.js";
-import { modelConfirmationSchema } from "../domain/session/unsent-model-switch.js";
-import { acpRemoteError, acpRemoteFailure, badRequest, preserveAcpFailure } from "./errors.js";
-import { resolveRemoteDependencies } from "./dependencies.js";
-import { AccountUsageService } from "./account/service.js";
-import { customAccountProtocol } from "../contract/account-usage.js";
+import { AgentHealth } from './health.js';
+import { renameAgent } from './rename-agent.js';
+import { SessionJournal } from './journal.js';
+import { RemoteTeams } from './teams.js';
+import { RemoteAccess, validateSessionId } from './access.js';
+import { modelConfirmationSchema } from '../domain/session/unsent-model-switch.js';
+import { acpRemoteError, acpRemoteFailure, badRequest, preserveAcpFailure } from './errors.js';
+import { resolveRemoteDependencies } from './dependencies.js';
+import { AccountUsageService } from './account/service.js';
+import { customAccountProtocol } from '../contract/account-usage.js';
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol';
 import { SessionId } from '@deepseek-ai/dsh-session';
-import { acpAgentIdFromRoute, acpRouteId, ACP_AGENT_ID_PATTERN, ACP_SETTINGS_NS } from "../contract/agent-config.js";
-import { AcpClientError, publicAcpErrorMessage } from "../protocol/v1/errors.js";
-import { AcpNativeForkError } from "../domain/session/native-fork-error.js";
+import { acpAgentIdFromRoute, acpRouteId, ACP_AGENT_ID_PATTERN, ACP_SETTINGS_NS } from '../contract/agent-config.js';
+import { AcpClientError, publicAcpErrorMessage } from '../protocol/v1/errors.js';
+import { AcpNativeForkError } from '../domain/session/native-fork-error.js';
 let AcpRemoteService = (() => {
     let _classSuper = TypertRemoteService;
     let _instanceExtraInitializers = [];
@@ -235,7 +235,8 @@ let AcpRemoteService = (() => {
             __esDecorate(this, null, _recentApprovalReviews_decorators, { kind: "method", name: "recentApprovalReviews", static: false, private: false, access: { has: obj => "recentApprovalReviews" in obj, get: obj => obj.recentApprovalReviews }, metadata: _metadata }, null, _instanceExtraInitializers);
             if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
         }
-        storage = __runInitializers(this, _instanceExtraInitializers);
+        bridgeNativeCommands = (__runInitializers(this, _instanceExtraInitializers), 1);
+        storage;
         healthReader;
         recentReviews;
         createdSessions;
@@ -243,8 +244,7 @@ let AcpRemoteService = (() => {
         resolved;
         recoveryOperations = new Set();
         constructor(ctx, deps) {
-            super(ctx, 'dshAcp');
-            this.satNativeCommands = 1;
+            super(ctx, 'bridgeAcp');
             this.storage = deps.storage;
             this.resolved = resolveRemoteDependencies(deps);
             this.createdSessions = deps.createdSessions;
@@ -323,7 +323,7 @@ let AcpRemoteService = (() => {
                     (principal !== undefined &&
                         this.ctx.get('remoteAccess')?.decide({
                             principal,
-                            action: 'dshAcp/renameAgent',
+                            action: 'bridgeAcp/renameAgent',
                             resources: [{ kind: 'global' }],
                         }).kind !== 'allow'))
                     throw acpRemoteFailure('user-rejected', 'Host settings access is required to rename an Agent');
@@ -353,7 +353,7 @@ let AcpRemoteService = (() => {
                     (principal !== undefined &&
                         this.ctx.get('remoteAccess')?.decide({
                             principal,
-                            action: 'dshAcp/accountUsage',
+                            action: 'bridgeAcp/accountUsage',
                             resources: [{ kind: 'global' }],
                         }).kind !== 'allow'))
                     throw acpRemoteFailure('user-rejected', 'Host settings access is required to view account usage');
@@ -394,12 +394,12 @@ let AcpRemoteService = (() => {
                 throw badRequest('Invalid unsent input');
             const principal = principalOf(this.ctx.invocation);
             const canSelect = () => this.access.sessionActionAllowed(sessionId, principal, 'session/selectModel') &&
-                this.access.sessionActionAllowed(sessionId, principal, 'dshAcp/setAgentSessionOption');
+                this.access.sessionActionAllowed(sessionId, principal, 'bridgeAcp/setAgentSessionOption');
             const allowed = () => canSelect() &&
-                this.access.sessionActionAllowed(sessionId, principal, 'dshAcp/confirmUnsentModel') &&
-                this.access.sessionActionAllowed(sessionId, principal, 'dshAcp/retryOriginal');
+                this.access.sessionActionAllowed(sessionId, principal, 'bridgeAcp/confirmUnsentModel') &&
+                this.access.sessionActionAllowed(sessionId, principal, 'bridgeAcp/retryOriginal');
             const authorized = () => this.access.sessionActionAllowed(sessionId, principal, 'session/prompt') &&
-                this.access.sessionActionAllowed(sessionId, principal, 'dshAcp/retryModelSwitchInput') &&
+                this.access.sessionActionAllowed(sessionId, principal, 'bridgeAcp/retryModelSwitchInput') &&
                 (!only || allowed());
             if (!authorized())
                 throw acpRemoteFailure('user-rejected', 'The unsent message is not accessible for this session');
@@ -653,7 +653,7 @@ let AcpRemoteService = (() => {
             const currentSession = () => this.ctx.get('sessions', false)?.get(SessionId(sessionId));
             const owner = currentSession();
             const canWrite = (kind) => currentSession() === owner &&
-                this.access.sessionActionAllowed(sessionId, principal, 'dshAcp/setAgentSessionOption') &&
+                this.access.sessionActionAllowed(sessionId, principal, 'bridgeAcp/setAgentSessionOption') &&
                 (kind === 'option' || this.access.sessionActionAllowed(sessionId, principal, 'session/selectModel'));
             await this.access.requireOwnedSessionAccess(sessionId);
             const adapter = await this.agentSessionControlFor(sessionId);
@@ -667,9 +667,9 @@ let AcpRemoteService = (() => {
         writeFirstTurnSelection(target, choice, signal) {
             const principal = principalOf(this.ctx.invocation);
             const authorized = () => !signal?.aborted &&
-                this.access.sessionActionAllowed(target.sessionId, principal, 'dshAcp/setAgentSessionOption') &&
+                this.access.sessionActionAllowed(target.sessionId, principal, 'bridgeAcp/setAgentSessionOption') &&
                 (choice !== null ||
-                    this.access.sessionActionAllowed(target.sessionId, principal, 'dshAcp/clearAgentPreselection'));
+                    this.access.sessionActionAllowed(target.sessionId, principal, 'bridgeAcp/clearAgentPreselection'));
             if (!authorized())
                 throw acpRemoteFailure('user-rejected', 'The session setting cannot be changed');
             const adapter = this.resolved.agentSessionControl?.(target.provider);
@@ -884,7 +884,7 @@ let AcpRemoteService = (() => {
             const principal = principalOf(this.ctx.invocation);
             const authorize = async () => {
                 await access.requireOwnedSessionAccess(sessionId);
-                if (!access.sessionActionAllowed(sessionId, principal, 'dshAcp/recentApprovalReviews'))
+                if (!access.sessionActionAllowed(sessionId, principal, 'bridgeAcp/recentApprovalReviews'))
                     throw acpRemoteFailure('user-rejected', 'ACP approval history access is not authorized for this session');
             };
             await authorize();
@@ -920,4 +920,3 @@ function healthyRecoveryView(sessionId) {
         updatedAt: 0,
     };
 }
-//# sourceMappingURL=service.js.map

@@ -53,8 +53,8 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
 import { tmpdir } from 'node:os';
 import { addAbortListener } from 'node:events';
 import { deadline } from '@deepseek-ai/dsh-timeout';
-import { windowsAgentCommand } from "./windows-npm-launch.js";
-import { stopSubprocess } from "./cleanup.js";
+import { windowsAgentCommand } from './windows-npm-launch.js';
+import { stopSubprocess } from './cleanup.js';
 /** Drain both pipes to EOF, keeping only the start of their first nonblank line. */
 async function versionLine(stream) {
     stream.setEncoding('utf8');
@@ -124,4 +124,3 @@ export async function queryExecutableVersion(seam, command, searchEnv, lifetime)
         __disposeResources(env_1);
     }
 }
-//# sourceMappingURL=executable-version.js.map

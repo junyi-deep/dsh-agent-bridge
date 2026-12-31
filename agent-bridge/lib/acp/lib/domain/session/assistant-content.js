@@ -1,5 +1,5 @@
 /** Shared visible fallbacks for ACP assistant content DSH cannot render natively. */
-import { boundedMetadata, resourceText, resourceUri } from "../../contract/resource-metadata.js";
+import { boundedMetadata, resourceText, resourceUri } from '../../contract/resource-metadata.js';
 /** DSH may link a bare URL or file in inline code. Keep the whole prefixed notice together.
  * Use a literal block for multiline resources or names that could break an inline span. */
 function notice(text) {
@@ -41,4 +41,3 @@ export function nonTextContentFallback(content) {
     }
     return notice(`[ACP embedded binary resource${mime === undefined ? '' : ` (${mime})`}${uri === undefined ? '' : ` — ${uri}`} could not be previewed in this DSH session.]`);
 }
-//# sourceMappingURL=assistant-content.js.map

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { isSafeSessionId } from "../../persistence/sidecar-values.js";
+import { isSafeSessionId } from '../../persistence/sidecar-values.js';
 /** DSH announces the confirmed subset after deleting its log. Never infer
  * deletion from archive, stop, an incomplete list, or an unavailable store. */
 export function installSessionDeletion(ctx, storage) {
@@ -125,4 +125,3 @@ export function installSessionDeletion(ctx, storage) {
         },
     };
 }
-//# sourceMappingURL=session-deletion.js.map

@@ -1,44 +1,32 @@
-function bridgeProfileId(id) {
-  if (id === 'agy' || id === 'claude-native' || id === 'codex-native') return true
-  return /^(?:claude|codex)(?:-native)?-account-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
-}
-export function bridgeProfileSync(sidecar) {
-  let previous = new Set()
-  return (ids) => {
-    const current = sidecar?.syncProfileInstances(ids, previous) ?? new Map()
-    previous = new Set(ids)
-    return current
-  }
-}
 /**
- * ACP audit records, session bindings and recovery state live in `<DSH_HOME>/dsh-acp/sidecar.sqlite`.
+ * ACP audit records, session bindings and recovery state live in `<DSH_HOME>/dsh-agent-bridge/sidecar.sqlite`.
  * Binding and permission writes commit before their callers continue. Lower-priority audit records
  * use a bounded queue that is drained on reads and shutdown. Legacy JSONL files are left in place
  * and do not establish a binding for a new Agent session.
  */
 /// <reference types="node" />
-import { continuationSourceKey, modeIntentBindingKey, permitsLaunchVerification, hasReconnectableDispatch, toBindingRecord, toRecoveryState, } from "./binding-records.js";
-export { continuationSourceKey, modeIntentBindingKey, permitsLaunchVerification, hasReconnectableDispatch, } from "./binding-records.js";
-export { acpCanonicalHash16 } from "./sidecar-values.js";
-import { AuditReader } from "./audit-reader.js";
-export { ACP_SIDECAR_SCHEMA_VERSION } from "./audit-reader.js";
-import { migrateSidecarSchema } from "./sidecar-schema.js";
-import { purgeSessionRows } from "./session-deletion.js";
-import { acpCanonicalHash16, assertSafeSessionId, errorMessage, isPlainObject, stableStringify, } from "./sidecar-values.js";
-import { ActivityJournal, } from "./activity-journal.js";
-export { ACP_ACTIVITY_RAW_MAX, } from "./activity-journal.js";
+import { continuationSourceKey, modeIntentBindingKey, permitsLaunchVerification, hasReconnectableDispatch, toBindingRecord, toRecoveryState, } from './binding-records.js';
+export { continuationSourceKey, modeIntentBindingKey, permitsLaunchVerification, hasReconnectableDispatch, } from './binding-records.js';
+export { acpCanonicalHash16 } from './sidecar-values.js';
+import { AuditReader } from './audit-reader.js';
+export { ACP_SIDECAR_SCHEMA_VERSION } from './audit-reader.js';
+import { migrateSidecarSchema } from './sidecar-schema.js';
+import { purgeSessionRows } from './session-deletion.js';
+import { acpCanonicalHash16, assertSafeSessionId, errorMessage, isPlainObject, stableStringify, } from './sidecar-values.js';
+import { ActivityJournal, } from './activity-journal.js';
+export { ACP_ACTIVITY_RAW_MAX, } from './activity-journal.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { IndependentSessionRequests } from "./independent-session.js";
+import { IndependentSessionRequests } from './independent-session.js';
 import { DatabaseSync } from 'node:sqlite';
-import { handoffRecordSchema } from "./handoff.js";
-import { redactLegacyPermissionInput, } from "../domain/policy/events.js";
-import { ACP_SNAPSHOT_TOTAL_CODE_UNITS, toOptionsSnapshotRecord, } from "./options-snapshot.js";
-import { ACP_CONFIG_IDENTIFIER_MAX } from "../contract/config-options.js";
-import { isAcpModelRouteWithinBounds } from "../contract/model-selection.js";
-import { nativeForkSourceSchema } from "./native-fork-source.js";
-import { UncommittedWithdrawals } from "./uncommitted-withdrawals.js";
+import { handoffRecordSchema } from './handoff.js';
+import { redactLegacyPermissionInput, } from '../domain/policy/events.js';
+import { ACP_SNAPSHOT_TOTAL_CODE_UNITS, toOptionsSnapshotRecord, } from './options-snapshot.js';
+import { ACP_CONFIG_IDENTIFIER_MAX } from '../contract/config-options.js';
+import { isAcpModelRouteWithinBounds } from '../contract/model-selection.js';
+import { nativeForkSourceSchema } from './native-fork-source.js';
+import { UncommittedWithdrawals } from './uncommitted-withdrawals.js';
 const ACP_MEMBER_BINDING_KEY_MAX = 8192;
 /** sidecar 单库文件名（`<root>/sidecar.sqlite`；WAL 旁生 `-wal`/`-shm`）。 */
 export const ACP_SIDECAR_DB_FILENAME = 'sidecar.sqlite';
@@ -221,7 +209,7 @@ class SidecarStore {
             chmodSync(this.root, 0o700); // 既有目录兜底收紧
         }
         catch (error) {
-            this.warn(`dsh-acp sidecar: failed to chmod 0700 on ${this.root} (${errorMessage(error)})`);
+            this.warn(`dsh-agent-bridge sidecar: failed to chmod 0700 on ${this.root} (${errorMessage(error)})`);
         }
         this.warnLegacyJsonl();
         let db;
@@ -238,13 +226,13 @@ class SidecarStore {
                 db?.close();
             }
             catch (closeError) {
-                this.warn(`dsh-acp sidecar: failed to close ${this.dbPath} after an open failure (${errorMessage(closeError)})`);
+                this.warn(`dsh-agent-bridge sidecar: failed to close ${this.dbPath} after an open failure (${errorMessage(closeError)})`);
             }
-            this.warn(`dsh-acp sidecar: failed to open ${this.dbPath} (${errorMessage(error)}); the sidecar store fails loud`);
+            this.warn(`dsh-agent-bridge sidecar: failed to open ${this.dbPath} (${errorMessage(error)}); the sidecar store fails loud`);
             throw error;
         }
         if (db === undefined)
-            throw new Error(`dsh-acp sidecar: failed to open ${this.dbPath}`);
+            throw new Error(`dsh-agent-bridge sidecar: failed to open ${this.dbPath}`);
         this.db = db;
         this.stmtInsert = db.prepare('INSERT INTO audit (record_id, dsh_session_id, seq, time, kind, acp_provider_id, acp_session_id, dedupe_key, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
         this.stmtInsertIgnore = db.prepare('INSERT INTO audit (record_id, dsh_session_id, seq, time, kind, acp_provider_id, acp_session_id, dedupe_key, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dsh_session_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING');
@@ -270,7 +258,7 @@ class SidecarStore {
             chmodSync(this.dbPath, 0o600);
         }
         catch (error) {
-            this.warn(`dsh-acp sidecar: failed to chmod 0600 on ${this.dbPath} (${errorMessage(error)})`);
+            this.warn(`dsh-agent-bridge sidecar: failed to chmod 0600 on ${this.dbPath} (${errorMessage(error)})`);
         }
         this.chmodWalFiles();
         this.commitPendingDeletes(db);
@@ -293,7 +281,7 @@ class SidecarStore {
                     chmodSync(file, 0o600);
             }
             catch (error) {
-                this.warn(`dsh-acp sidecar: failed to chmod 0600 on ${file} (${errorMessage(error)})`);
+                this.warn(`dsh-agent-bridge sidecar: failed to chmod 0600 on ${file} (${errorMessage(error)})`);
             }
         }
     }
@@ -310,7 +298,7 @@ class SidecarStore {
             return;
         }
         if (legacy.length > 0) {
-            this.warn(`dsh-acp sidecar: ignoring ${String(legacy.length)} legacy JSONL file(s) under ${this.root} ` +
+            this.warn(`dsh-agent-bridge sidecar: ignoring ${String(legacy.length)} legacy JSONL file(s) under ${this.root} ` +
                 '(no migration layer by design; sessions without a SQLite binding will fail safe into reconciliation-required)');
         }
     }
@@ -384,7 +372,7 @@ class SidecarStore {
             return true;
         }
         catch {
-            this.warn('dsh-acp: failed to reconcile the permission withdrawal journal');
+            this.warn('dsh-agent-bridge: failed to reconcile the permission withdrawal journal');
             return false;
         }
     }
@@ -449,42 +437,42 @@ class SidecarStore {
             return;
         const current = this.parseBindingRow(row);
         if (current === undefined) {
-            throw new Error(`dsh-acp sidecar: refusing to overwrite an outdated binding for session ${JSON.stringify(sessionId)}`);
+            throw new Error(`dsh-agent-bridge sidecar: refusing to overwrite an outdated binding for session ${JSON.stringify(sessionId)}`);
         }
         if (next === undefined) {
-            throw new Error(`dsh-acp sidecar: refusing to overwrite a valid binding with an invalid binding for session ${JSON.stringify(sessionId)}`);
+            throw new Error(`dsh-agent-bridge sidecar: refusing to overwrite a valid binding with an invalid binding for session ${JSON.stringify(sessionId)}`);
         }
         if (current.provider !== next.provider) {
-            throw new Error(`dsh-acp sidecar: execution backend for session ${JSON.stringify(sessionId)} is immutable ` +
+            throw new Error(`dsh-agent-bridge sidecar: execution backend for session ${JSON.stringify(sessionId)} is immutable ` +
                 `(${JSON.stringify(current.provider)} cannot be replaced by ${JSON.stringify(next.provider)})`);
         }
         if (current.profileId !== next.profileId) {
-            throw new Error(`dsh-acp sidecar: refusing to change the ACP profile for session ${JSON.stringify(sessionId)}`);
+            throw new Error(`dsh-agent-bridge sidecar: refusing to change the ACP profile for session ${JSON.stringify(sessionId)}`);
         }
         if (next.generation === current.generation) {
             if (current.workspaceId !== next.workspaceId ||
                 current.executionHost !== next.executionHost ||
                 current.historyContinuationSource !== next.historyContinuationSource ||
                 current.historyControlKey !== next.historyControlKey)
-                throw new Error('dsh-acp sidecar: refusing to change the history owner of an existing binding');
+                throw new Error('dsh-agent-bridge sidecar: refusing to change the history owner of an existing binding');
             if (next.bindingEpoch !== current.bindingEpoch + (verifiedLaunch ? 1 : 0))
-                throw new Error('dsh-acp sidecar: refusing a stale or unverified binding epoch');
+                throw new Error('dsh-agent-bridge sidecar: refusing a stale or unverified binding epoch');
             if (next.agentSessionId !== current.agentSessionId) {
-                throw new Error(`dsh-acp sidecar: refusing to change the Agent session id without a new generation for session ${JSON.stringify(sessionId)}`);
+                throw new Error(`dsh-agent-bridge sidecar: refusing to change the Agent session id without a new generation for session ${JSON.stringify(sessionId)}`);
             }
             if (next.historyBaseSeq !== current.historyBaseSeq || next.establishedAt !== current.establishedAt) {
-                throw new Error(`dsh-acp sidecar: refusing to rewrite same-generation continuity anchors for session ${JSON.stringify(sessionId)}`);
+                throw new Error(`dsh-agent-bridge sidecar: refusing to rewrite same-generation continuity anchors for session ${JSON.stringify(sessionId)}`);
             }
             if (next.dshCommittedSeq < current.dshCommittedSeq) {
-                throw new Error(`dsh-acp sidecar: refusing to move the committed DSH sequence backwards for session ${JSON.stringify(sessionId)}`);
+                throw new Error(`dsh-agent-bridge sidecar: refusing to move the committed DSH sequence backwards for session ${JSON.stringify(sessionId)}`);
             }
             return;
         }
         if (next.generation !== current.generation + 1) {
-            throw new Error(`dsh-acp sidecar: binding generation must advance by exactly one for session ${JSON.stringify(sessionId)}`);
+            throw new Error(`dsh-agent-bridge sidecar: binding generation must advance by exactly one for session ${JSON.stringify(sessionId)}`);
         }
         if (next.historyBaseSeq < current.dshCommittedSeq || next.establishedAt < current.establishedAt) {
-            throw new Error(`dsh-acp sidecar: refusing a new binding generation with regressed continuity anchors for session ${JSON.stringify(sessionId)}`);
+            throw new Error(`dsh-agent-bridge sidecar: refusing a new binding generation with regressed continuity anchors for session ${JSON.stringify(sessionId)}`);
         }
     }
     assertDirectoryForkTransition(sessionId, entry, parent) {
@@ -493,12 +481,12 @@ class SidecarStore {
         const next = toBindingRecord(entry.time, entry.data);
         const expected = toBindingRecord(0, parent);
         if (current === undefined || next === undefined || expected === undefined)
-            throw new Error('dsh-acp sidecar: directory fork requires valid bindings');
+            throw new Error('dsh-agent-bridge sidecar: directory fork requires valid bindings');
         // The read timestamp is not binding identity; every persisted binding fact is.
         const { time: _currentTime, ...currentData } = current;
         const { time: _expectedTime, ...expectedData } = expected;
         if (stableStringify(currentData) !== stableStringify(expectedData))
-            throw new Error('dsh-acp sidecar: directory fork parent changed');
+            throw new Error('dsh-agent-bridge sidecar: directory fork parent changed');
         const recoveryRow = this.stmtGetRecoveryState?.get(sessionId);
         const recovery = recoveryRow === undefined ? undefined : toRecoveryState(JSON.parse(recoveryRow.payload));
         if (recovery?.dshSessionId !== sessionId ||
@@ -507,7 +495,7 @@ class SidecarStore {
             recovery.provider !== current.provider ||
             recovery.acpSessionId !== current.agentSessionId ||
             recovery.generation !== current.generation)
-            throw new Error('dsh-acp sidecar: directory fork has no matching durable intent');
+            throw new Error('dsh-agent-bridge sidecar: directory fork has no matching durable intent');
         const { time: _nextTime, ...nextData } = next;
         const allowed = {
             ...currentData,
@@ -522,7 +510,7 @@ class SidecarStore {
             next.canonicalCwd === current.canonicalCwd ||
             next.establishedAt < current.establishedAt ||
             stableStringify(nextData) !== stableStringify(allowed))
-            throw new Error('dsh-acp sidecar: directory fork must preserve parent continuity');
+            throw new Error('dsh-agent-bridge sidecar: directory fork must preserve parent continuity');
     }
     /** 入队（非审批审计）：满 → 丢弃 + warn 计数（绝不阻塞 turn）。 */
     enqueueAudit(sessionId, entry) {
@@ -531,7 +519,7 @@ class SidecarStore {
             this.droppedEntries += 1;
             if (!this.queueFullWarned) {
                 this.queueFullWarned = true;
-                this.warn(`dsh-acp sidecar: audit queue is full (limit ${String(this.queueLimit)}); dropping non-approval audit records (dropped ${String(this.droppedEntries)} so far)`);
+                this.warn(`dsh-agent-bridge sidecar: audit queue is full (limit ${String(this.queueLimit)}); dropping non-approval audit records (dropped ${String(this.droppedEntries)} so far)`);
             }
             return;
         }
@@ -551,7 +539,7 @@ class SidecarStore {
                 this.drainQueue();
             }
             catch {
-                this.warn('dsh-acp sidecar: deferred queued audit writes until storage is available');
+                this.warn('dsh-agent-bridge sidecar: deferred queued audit writes until storage is available');
             }
         });
     }
@@ -609,7 +597,7 @@ class SidecarStore {
             if (dropped === 0)
                 return;
             this.droppedEntries += dropped;
-            this.warn(`dsh-acp sidecar: failed to flush ${String(dropped)} queued audit record(s); dropping them (${errorMessage(error)})`);
+            this.warn(`dsh-agent-bridge sidecar: failed to flush ${String(dropped)} queued audit record(s); dropping them (${errorMessage(error)})`);
         }
     }
     insertQueuedAudit(item) {
@@ -634,7 +622,7 @@ class SidecarStore {
             this.chmodWalFiles();
         }
         catch (error) {
-            this.warn(`dsh-acp sidecar: WAL checkpoint (${mode}) failed on ${this.dbPath} (${errorMessage(error)})`);
+            this.warn(`dsh-agent-bridge sidecar: WAL checkpoint (${mode}) failed on ${this.dbPath} (${errorMessage(error)})`);
         }
     }
     append(sessionId, entry) {
@@ -827,7 +815,7 @@ class SidecarStore {
             });
         });
     }
-    syncProfileInstances(profileIds, previous = new Set()) {
+    syncProfileInstances(profileIds) {
         const ids = new Set(profileIds);
         const db = this.ensureDb();
         return this.transaction(() => {
@@ -840,7 +828,9 @@ class SidecarStore {
                     if (row.incarnation !== null)
                         current.set(row.profile_id, row.incarnation);
                 }
-                else if (row.present && (!bridgeProfileId(row.profile_id) || previous.has(row.profile_id))) {
+                else if (row.present && !/^p-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.profile_id)) {
+                    // Managed IDs are never reused. An absent ID can mean an offline CLI.
+                    // User-defined IDs can be reused, so retire them on removal.
                     db.prepare('UPDATE profile_instances SET present=0, incarnation=? WHERE profile_id=?').run(randomUUID(), row.profile_id);
                 }
             }
@@ -918,18 +908,18 @@ class SidecarStore {
     async beginDispatch(record, interruptedDispatchKey) {
         assertSafeSessionId(record.dshSessionId);
         if (record.state !== 'dispatch-uncertain')
-            throw new TypeError('dsh-acp dispatch begin must use state dispatch-uncertain');
+            throw new TypeError('dsh-agent-bridge dispatch begin must use state dispatch-uncertain');
         if (record.key.length === 0 || record.key.length > 1024)
-            throw new TypeError('dsh-acp dispatch key must be 1..1024 characters');
+            throw new TypeError('dsh-agent-bridge dispatch key must be 1..1024 characters');
         if (record.provider.length === 0 || record.model.length === 0 || !Number.isSafeInteger(record.createdAt))
-            throw new TypeError('dsh-acp dispatch record is malformed');
+            throw new TypeError('dsh-agent-bridge dispatch record is malformed');
         const selected = record.provenance?.confirmedAgentModel;
         if (selected !== undefined &&
             (typeof selected !== 'string' || !selected || selected.length > ACP_CONFIG_IDENTIFIER_MAX))
             throw new TypeError('Invalid confirmed ACP model');
         const provenance = record.provenance === undefined ? null : JSON.stringify(record.provenance);
         if (provenance !== null && provenance.length > 32_768)
-            throw new TypeError('dsh-acp dispatch provenance exceeds 32 KiB');
+            throw new TypeError('dsh-agent-bridge dispatch provenance exceeds 32 KiB');
         const db = this.ensureDb();
         db.exec('BEGIN IMMEDIATE');
         try {
@@ -1130,7 +1120,7 @@ class SidecarStore {
     async clearDispatch(dshSessionId, key) {
         assertSafeSessionId(dshSessionId);
         if (key !== undefined && (key.length === 0 || key.length > 1024))
-            throw new TypeError('dsh-acp dispatch key must be 1..1024 characters');
+            throw new TypeError('dsh-agent-bridge dispatch key must be 1..1024 characters');
         const db = this.openIfExists();
         if (db === undefined)
             return;
@@ -1289,7 +1279,7 @@ class SidecarStore {
                 return Promise.resolve(undefined);
             const record = this.parseBindingRow(row);
             if (record === undefined) {
-                this.warn(`dsh-acp sidecar: latest binding row for session ${JSON.stringify(sessionId)} fails semantic validation; binding is outdated`);
+                this.warn(`dsh-agent-bridge sidecar: latest binding row for session ${JSON.stringify(sessionId)} fails semantic validation; binding is outdated`);
                 return Promise.resolve({ status: 'outdated' });
             }
             return Promise.resolve({ status: 'ok', binding: record });
@@ -1444,7 +1434,7 @@ class SidecarStore {
             }
             const state = toRecoveryState(payload);
             if (state === undefined || state.dshSessionId !== sessionId) {
-                throw new Error(`dsh-acp sidecar: recovery state for session ${JSON.stringify(sessionId)} is malformed; local recovery history is damaged`);
+                throw new Error(`dsh-agent-bridge sidecar: recovery state for session ${JSON.stringify(sessionId)} is malformed; local recovery history is damaged`);
             }
             if (projection === 'idle' && state.kind === 'healthy' && state.lastUserAction !== 'rebind-blank')
                 return Promise.resolve(this.interruptedRequest(sessionId) ?? state);
@@ -1458,10 +1448,10 @@ class SidecarStore {
         assertSafeSessionId(state.dshSessionId);
         const validated = toRecoveryState(state);
         if (validated === undefined)
-            throw new TypeError(`dsh-acp sidecar: malformed recovery state for session ${JSON.stringify(state.dshSessionId)}`);
+            throw new TypeError(`dsh-agent-bridge sidecar: malformed recovery state for session ${JSON.stringify(state.dshSessionId)}`);
         if (options?.clearDispatch === true &&
             (validated.kind !== 'healthy' || validated.lastUserAction !== 'rebind-blank'))
-            throw new TypeError('dsh-acp sidecar: dispatch can only be cleared by an explicit blank rebind');
+            throw new TypeError('dsh-agent-bridge sidecar: dispatch can only be cleared by an explicit blank rebind');
         try {
             this.transaction(() => {
                 this.upsertRecoveryState(validated);
@@ -1507,7 +1497,7 @@ class SidecarStore {
                 bound.push({ dshSessionId: row.dsh_session_id, binding: record });
             }
             if (skipped > 0)
-                this.warn(`dsh-acp sidecar: skipped ${String(skipped)} outdated binding row(s) in the bindings index`);
+                this.warn(`dsh-agent-bridge sidecar: skipped ${String(skipped)} outdated binding row(s) in the bindings index`);
             return Promise.resolve(bound);
         }
         catch (error) {
@@ -1688,7 +1678,7 @@ class SidecarStore {
             (row.session_seq != null && (!Number.isSafeInteger(row.session_seq) || Number(row.session_seq) < 0)) ||
             (row.native_selection_key != null &&
                 (typeof row.native_selection_key !== 'string' || row.native_selection_key.length > ACP_MEMBER_BINDING_KEY_MAX))) {
-            this.warn(`dsh-acp sidecar: malformed member model selection row for session ${JSON.stringify(sessionId)}; ignoring it`);
+            this.warn(`dsh-agent-bridge sidecar: malformed member model selection row for session ${JSON.stringify(sessionId)}; ignoring it`);
             return undefined;
         }
         return {
@@ -1709,11 +1699,11 @@ class SidecarStore {
         assertSafeSessionId(sessionId);
         const validated = toOptionsSnapshotRecord(snapshot);
         if (validated === undefined) {
-            throw new TypeError(`dsh-acp sidecar: malformed option snapshot for session ${JSON.stringify(sessionId)}`);
+            throw new TypeError(`dsh-agent-bridge sidecar: malformed option snapshot for session ${JSON.stringify(sessionId)}`);
         }
         const payload = stableStringify(validated);
         if (payload.length > ACP_SNAPSHOT_TOTAL_CODE_UNITS) {
-            throw new TypeError(`dsh-acp sidecar: option snapshot for session ${JSON.stringify(sessionId)} exceeds the ${String(ACP_SNAPSHOT_TOTAL_CODE_UNITS)} UTF-16 code unit limit (received ${String(payload.length)}); pass it through acpOptionsSnapshotOf first`);
+            throw new TypeError(`dsh-agent-bridge sidecar: option snapshot for session ${JSON.stringify(sessionId)} exceeds the ${String(ACP_SNAPSHOT_TOTAL_CODE_UNITS)} UTF-16 code unit limit (received ${String(payload.length)}); pass it through acpOptionsSnapshotOf first`);
         }
         try {
             this.ensureDb();
@@ -1742,7 +1732,7 @@ class SidecarStore {
             }
             const record = toOptionsSnapshotRecord(payload);
             if (record === undefined) {
-                this.warn(`dsh-acp sidecar: option snapshot row for session ${JSON.stringify(sessionId)} is malformed; ignoring it`);
+                this.warn(`dsh-agent-bridge sidecar: option snapshot row for session ${JSON.stringify(sessionId)} is malformed; ignoring it`);
                 return Promise.resolve(undefined);
             }
             return Promise.resolve(record);
@@ -1773,7 +1763,7 @@ export function createAcpSidecar(options) {
     return new SidecarStore(options);
 }
 /**
- * 生产接线：从 `dshHomePath` slot 选址（`<dshHome>/dsh-acp`）。slot 缺席 →
+ * 生产接线：从 `dshHomePath` slot 选址（`<dshHome>/dsh-agent-bridge`）。slot 缺席 →
  * warn 并返回 `undefined`： sidecar 是 ACP 会话启动的强制前提——
  * provider runtime 拿到 undefined 即抛错，
  * ACP 会话拒绝启动（fail loud，不再「退化为纯窥测」）。widen-accessor 模式照抄
@@ -1783,21 +1773,20 @@ export function createAcpSidecar(options) {
 export function installAcpSidecar(ctx, uncommittedWithdrawals) {
     const holder = ctx;
     if (typeof holder.get !== 'function') {
-        ctx.logger.warn('dsh-acp: Context has no get() slot accessor; sidecar storage unavailable');
+        ctx.logger.warn('dsh-agent-bridge: Context has no get() slot accessor; sidecar storage unavailable');
         return undefined;
     }
     const dshHomePath = holder.get('dshHomePath');
     if (dshHomePath === undefined) {
-        ctx.logger.warn('dsh-acp: dshHomePath slot is absent; sidecar storage unavailable — ACP sessions will refuse to start (fail-closed to preserve binding and audit integrity)');
+        ctx.logger.warn('dsh-agent-bridge: dshHomePath slot is absent; sidecar storage unavailable — ACP sessions will refuse to start (fail-closed to preserve binding and audit integrity)');
         return undefined;
     }
     return createAcpSidecar({
         ...(uncommittedWithdrawals && { uncommittedWithdrawals }),
         // 数据目录命名空间同 ACP_SETTINGS_NS：不随 npm 包名改（改名会丢下既有 sidecar）。
-        root: dshHomePath('dsh-acp'),
+        root: dshHomePath('dsh-agent-bridge'),
         warn: (message) => {
             ctx.logger.warn(message);
         },
     });
 }
-//# sourceMappingURL=sidecar.js.map

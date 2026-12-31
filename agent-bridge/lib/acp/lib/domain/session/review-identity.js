@@ -1,9 +1,9 @@
 import { lstatSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { cliReviewer } from "../../contract/review-cli.js";
-import { profileLaunchIdentityHash } from "./launch-fingerprint.js";
-import { acpCanonicalHash16 } from "../../persistence/sidecar.js";
+import { cliReviewer } from '../../contract/review-cli.js';
+import { profileLaunchIdentityHash } from './launch-fingerprint.js';
+import { acpCanonicalHash16 } from '../../persistence/sidecar.js';
 /** Only review consent depends on CLI routing files. Do not open a credential file
  * during discovery or invalidate ordinary session bindings on a settings edit. */
 export function reviewIdentity(id, profile) {
@@ -30,4 +30,3 @@ export function reviewIdentity(id, profile) {
         return undefined;
     }
 }
-//# sourceMappingURL=review-identity.js.map

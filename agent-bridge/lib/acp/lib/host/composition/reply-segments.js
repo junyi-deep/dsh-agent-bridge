@@ -1,4 +1,4 @@
-import { nonTextContentFallback } from "../../domain/session/assistant-content.js";
+import { nonTextContentFallback } from '../../domain/session/assistant-content.js';
 /** Allocate native blocks in ACP delivery order for one prompt. */
 export class ReplySegments {
     nextIndex;
@@ -75,4 +75,3 @@ export class ReplySegments {
         };
     }
 }
-//# sourceMappingURL=reply-segments.js.map

@@ -1,5 +1,5 @@
-import { RequestError } from '@agentclientprotocol/sdk/unstable';
-import { plainToolRecord } from "../../agents/mcp-tool.js";
+import { acpSdk } from './sdk.js';
+import { plainToolRecord } from '../../agents/mcp-tool.js';
 // CodeBuddy 2.161/2.185 classifyErrorAsRequestError. A numeric code alone
 // is not enough: several agents reuse these codes with different meanings.
 const categories = new Map([
@@ -183,6 +183,7 @@ export function codeBuddyRefusalError(response) {
     if (quota)
         facts.quotaExceed = quota;
     // The original quota text may include the customer's department name.
+    const { RequestError } = acpSdk();
     if (hasQuotaScope(data))
         return new RequestError(code, 'Quota exceeded', facts);
     if (code === -32603)
@@ -191,4 +192,3 @@ export function codeBuddyRefusalError(response) {
         return new RequestError(code, 'Authentication required', facts);
     return new RequestError(code, message, facts);
 }
-//# sourceMappingURL=codebuddy-error.js.map

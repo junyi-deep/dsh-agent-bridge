@@ -9,4 +9,3 @@ export function qualifiedMcpTool(serverName, value) {
     const prefix = `mcp__${serverName}__`;
     return typeof value === 'string' && value.startsWith(prefix) ? value.slice(prefix.length) : undefined;
 }
-//# sourceMappingURL=mcp-tool.js.map

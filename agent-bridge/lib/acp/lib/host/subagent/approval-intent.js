@@ -1,7 +1,7 @@
-import { currentProjections } from "../composition/current-projections.js";
+import { currentProjections } from '../composition/current-projections.js';
 import { createHash } from 'node:crypto';
-import { redactSecretText } from "../../domain/policy/events.js";
-import { captureSubagentTree, localSubagentIdentity } from "./tree.js";
+import { redactSecretText } from '../../domain/policy/events.js';
+import { captureSubagentTree, localSubagentIdentity } from './tree.js';
 function messageText(message) {
     const text = [];
     for (const block of message.content) {
@@ -276,4 +276,3 @@ export class ApprovalReviewIntents {
         return { task: () => (current() ? task : undefined), current };
     }
 }
-//# sourceMappingURL=approval-intent.js.map

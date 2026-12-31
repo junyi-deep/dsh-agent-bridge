@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
-import { matchesAgentPeer } from "../contract/agent-peer.js";
-import { plainToolRecord } from "./mcp-tool.js";
+import { matchesAgentPeer } from '../contract/agent-peer.js';
+import { plainToolRecord } from './mcp-tool.js';
 // A child permission can arrive on the root session before Claude announces
 // the child. Keep the prompt manual after a delegation, even if it has ended.
 export function supportsClaudeApproval(info, snapshots) {
@@ -104,4 +104,3 @@ export function claudeReviewToolCall(params, previous) {
         return;
     return structuredClone(previous);
 }
-//# sourceMappingURL=review-claude.js.map

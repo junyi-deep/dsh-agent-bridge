@@ -50,10 +50,10 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { currentProjections } from "../composition/current-projections.js";
+import { currentProjections } from '../composition/current-projections.js';
 import { HarnessError } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
-import { hostLocale } from "../composition/host-locale.js";
+import { hostLocale } from '../composition/host-locale.js';
 function allowsLocal(hosts) {
     return hosts.some((host) => host.kind === 'local');
 }
@@ -153,4 +153,3 @@ export function transferHostError(ctx) {
         ? '未自动发送任务。请确认两个会话都允许使用本机并已选中本机。使用远程主机时，请在目标会话中手动发送。'
         : 'The task was not sent. Check that both sessions allow and select the local machine. For remote hosts, send the task manually in the destination.', 'ACP_SESSION_EXECUTION_HOST');
 }
-//# sourceMappingURL=execution-host.js.map

@@ -1,9 +1,9 @@
-import { validateSessionId } from "./access.js";
-import { acpRemoteFailure, badRequest, preserveAcpFailure } from "./errors.js";
+import { validateSessionId } from './access.js';
+import { acpRemoteFailure, badRequest, preserveAcpFailure } from './errors.js';
 import { principalOf } from '@deepseek-ai/dsh-typert-protocol';
-import { ACP_CONFIG_IDENTIFIER_MAX } from "../contract/config-options.js";
-import { isAcpModelRouteWithinBounds } from "../contract/model-selection.js";
-import { isDelegationInteraction } from "../contract/delegation.js";
+import { ACP_CONFIG_IDENTIFIER_MAX } from '../contract/config-options.js';
+import { isAcpModelRouteWithinBounds } from '../contract/model-selection.js';
+import { isDelegationInteraction } from '../contract/delegation.js';
 export class RemoteTeams {
     ctx;
     resolved;
@@ -55,7 +55,7 @@ export class RemoteTeams {
         const write = this.resolved.teamManagement?.setInteraction;
         if (!write)
             throw badRequest('Team interaction settings are unavailable');
-        if (!this.access.sessionActionAllowed(lead, principalOf(this.ctx.invocation), 'dshAcp/setTeamInteraction'))
+        if (!this.access.sessionActionAllowed(lead, principalOf(this.ctx.invocation), 'bridgeAcp/setTeamInteraction'))
             throw acpRemoteFailure('user-rejected', 'Changing team interaction requires write access to this session.');
         return await preserveAcpFailure(() => write(lead, interaction));
     }
@@ -91,8 +91,8 @@ export class RemoteTeams {
         const principal = principalOf(this.ctx.invocation);
         const authorize = () => {
             checkPath();
-            if (!this.access.sessionActionAllowed(lead, principal, 'dshAcp/setTeamMemberModel') ||
-                !this.access.sessionActionAllowed(sessionId, principal, 'dshAcp/setTeamMemberModel') ||
+            if (!this.access.sessionActionAllowed(lead, principal, 'bridgeAcp/setTeamMemberModel') ||
+                !this.access.sessionActionAllowed(sessionId, principal, 'bridgeAcp/setTeamMemberModel') ||
                 !this.access.sessionActionAllowed(sessionId, principal, 'subagents/selectModelByUser'))
                 throw acpRemoteFailure('user-rejected', 'Selecting a member model requires access to the member and its native model action.');
         };
@@ -117,4 +117,3 @@ export class RemoteTeams {
         return view;
     }
 }
-//# sourceMappingURL=teams.js.map

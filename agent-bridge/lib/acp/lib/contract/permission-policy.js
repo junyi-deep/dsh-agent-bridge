@@ -12,4 +12,3 @@ export function readExternalPolicyDecision(value) {
         return { decision: 'failed' };
     return reason === undefined ? { decision } : { decision, reason };
 }
-//# sourceMappingURL=permission-policy.js.map

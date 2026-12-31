@@ -2,8 +2,8 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ACP_SIDECAR_DB_FILENAME } from "./sidecar.js";
-import { compactSidecar } from "./sidecar-maintenance.js";
+import { ACP_SIDECAR_DB_FILENAME } from './sidecar.js';
+import { compactSidecar } from './sidecar-maintenance.js';
 const initial = { state: 'idle', reclaimedBytes: 0 };
 const failureStates = {
     SQLITE_BUSY: 'busy',
@@ -100,4 +100,3 @@ export class StoragePreference {
         }
     }
 }
-//# sourceMappingURL=storage-preference.js.map

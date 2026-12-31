@@ -1,6 +1,6 @@
-import { ACP_SUBPROCESS_UNAVAILABLE_MESSAGE } from "../runtime/process/subprocess.js";
-import { queryExecutableVersion } from "../runtime/process/executable-version.js";
-import { supportsLocalApprovalReview } from "../contract/approval-review.js";
+import { ACP_SUBPROCESS_UNAVAILABLE_MESSAGE } from '../runtime/process/subprocess.js';
+import { queryExecutableVersion } from '../runtime/process/executable-version.js';
+import { supportsLocalApprovalReview } from '../contract/approval-review.js';
 /** Resolve optional Host services once, before constructing the Remote readers. */
 export function resolveRemoteDependencies(deps) {
     const subprocess = deps.subprocess ?? { ok: false, message: ACP_SUBPROCESS_UNAVAILABLE_MESSAGE };
@@ -45,4 +45,3 @@ export function resolveRemoteDependencies(deps) {
         localAiReview: subprocess.ok && subprocess.seam.localExecution === true && supportsLocalApprovalReview(process.platform),
     };
 }
-//# sourceMappingURL=dependencies.js.map

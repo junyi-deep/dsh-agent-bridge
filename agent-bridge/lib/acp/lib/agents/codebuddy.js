@@ -1,5 +1,5 @@
-import { isAnonymousCodeBuddyLaunch } from "../contract/codebuddy-profile.js";
-import { plainToolRecord, qualifiedMcpTool } from "./mcp-tool.js";
+import { isAnonymousCodeBuddyLaunch } from '../contract/codebuddy-profile.js';
+import { plainToolRecord, qualifiedMcpTool } from './mcp-tool.js';
 /** CodeBuddy resets its remote session after cancelling a prompt. The shared
  * runtime still owns cancellation, replacement, and durable binding updates. */
 export function codebuddySessionOptions(runtime, profile) {
@@ -66,4 +66,3 @@ export function codeBuddyBashFailed(call) {
     const exitCode = plainToolRecord(call._meta['codebuddy.ai/rawResponse'])?.exitCode;
     return typeof exitCode === 'number' && Number.isSafeInteger(exitCode) && exitCode !== 0;
 }
-//# sourceMappingURL=codebuddy.js.map

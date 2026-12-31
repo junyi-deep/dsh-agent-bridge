@@ -1,19 +1,19 @@
-import { matchesAgentPeer } from "../../contract/agent-peer.js";
-import { withReviewSignal } from "./deadline.js";
-import { APPROVAL_REVIEW_POLICY_VERSION } from "./decision.js";
-import { DevinReviewer } from "./devin/reviewer.js";
-import { ClaudeReviewer } from "./claude/index.js";
-import { CodeBuddyReviewer } from "./codebuddy/index.js";
-import { CodexReviewer } from "./codex/index.js";
-import { cliReviewer, reviewModelValidators } from "../../contract/review-cli.js";
-import { OpenCodeReviewer } from "./opencode/reviewer.js";
-import { verifyOpenCodeActorOrigin } from "./opencode/review-config.js";
-import { isOpenCodeReviewTool } from "../../contract/opencode-review.js";
-import { acpDeclaredModelRoute } from "../../contract/model-selection.js";
-import { ApprovalReviewError, approvalActor, supportsLocalApprovalReview, } from "../../contract/approval-review.js";
-import { discardPermissionResponse, validatePermissionResponse, } from "../../domain/policy/permissions.js";
-import { reviewIdentity } from "../../domain/session/review-identity.js";
-import { profileLaunchIdentityHash } from "../../domain/session/launch-fingerprint.js";
+import { matchesAgentPeer } from '../../contract/agent-peer.js';
+import { withReviewSignal } from './deadline.js';
+import { APPROVAL_REVIEW_POLICY_VERSION } from './decision.js';
+import { DevinReviewer } from './devin/reviewer.js';
+import { ClaudeReviewer } from './claude/index.js';
+import { CodeBuddyReviewer } from './codebuddy/index.js';
+import { CodexReviewer } from './codex/index.js';
+import { cliReviewer, reviewModelValidators } from '../../contract/review-cli.js';
+import { OpenCodeReviewer } from './opencode/reviewer.js';
+import { verifyOpenCodeActorOrigin } from './opencode/review-config.js';
+import { isOpenCodeReviewTool } from '../../contract/opencode-review.js';
+import { acpDeclaredModelRoute } from '../../contract/model-selection.js';
+import { ApprovalReviewError, approvalActor, supportsLocalApprovalReview, } from '../../contract/approval-review.js';
+import { discardPermissionResponse, validatePermissionResponse, } from '../../domain/policy/permissions.js';
+import { reviewIdentity } from '../../domain/session/review-identity.js';
+import { profileLaunchIdentityHash } from '../../domain/session/launch-fingerprint.js';
 /** One business profile owns its permission lifetimes, even when another profile supplies the reviewer. */
 export class ApprovalReviewScope {
     id;
@@ -225,4 +225,3 @@ export class ApprovalReviewScope {
         return operation;
     }
 }
-//# sourceMappingURL=scope.js.map

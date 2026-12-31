@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
-import { assertSafeSessionId, errorMessage } from "./sidecar-values.js";
-import { activityPresentationSchema, boundedActivityPresentation, } from "../domain/policy/activity-presentation.js";
-import { decodeActivityPreview, readActivityDisplay, redactActivityDetail } from "./activity-preview.js";
-import { activityDetailPackingEnabled, decodeActivityDetails, encodeActivityDetails } from "./activity-detail-codec.js";
-import { EXTERNAL_SUBAGENT_ACTIVITY_ANCHOR } from "../contract/external-subagent.js";
-import { redactSecretText } from "../domain/observability/redaction.js";
+import { assertSafeSessionId, errorMessage } from './sidecar-values.js';
+import { activityPresentationSchema, boundedActivityPresentation, } from '../domain/policy/activity-presentation.js';
+import { decodeActivityPreview, readActivityDisplay, redactActivityDetail } from './activity-preview.js';
+import { activityDetailPackingEnabled, decodeActivityDetails, encodeActivityDetails } from './activity-detail-codec.js';
+import { EXTERNAL_SUBAGENT_ACTIVITY_ANCHOR } from '../contract/external-subagent.js';
+import { redactSecretText } from '../domain/observability/redaction.js';
 /** Activity presentation/detail bounds keep the journal safe to render and page. */
 const ACP_ACTIVITY_PRESENTATION_MAX = 2_048;
 export const ACP_ACTIVITY_RAW_MAX = 16_384;
@@ -529,6 +529,8 @@ const ACP_ACTIVITY_STATUSES = [
     'failed',
     'cancelled',
     'unfinished',
+    'rejected',
+    'unknown',
 ];
 function isActivityKind(value) {
     return typeof value === 'string' && ACP_ACTIVITY_KINDS.includes(value);
@@ -537,7 +539,7 @@ function isActivityStatus(value) {
     return typeof value === 'string' && ACP_ACTIVITY_STATUSES.includes(value);
 }
 function isTerminalActivityStatus(value) {
-    return value === 'completed' || value === 'failed' || value === 'cancelled' || value === 'unfinished';
+    return value !== 'running';
 }
 function validateActivityFilter(filter) {
     if (filter === null || typeof filter !== 'object')
@@ -630,4 +632,3 @@ function rowToActivity(row, detail = decodeActivityDetails(row)) {
         ...(row.raw_detail_ref === undefined || row.raw_detail_ref === null ? {} : { rawDetailRef: row.raw_detail_ref }),
     };
 }
-//# sourceMappingURL=activity-journal.js.map

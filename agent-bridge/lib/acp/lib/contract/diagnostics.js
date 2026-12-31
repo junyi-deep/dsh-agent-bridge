@@ -7,4 +7,3 @@ export function matchesDiagnosticView(entry, view) {
     const operation = entry.kind === 'permission' || entry.kind === 'filesystem' || entry.kind === 'terminal';
     return view === 'operations' ? operation : !operation && entry.severity === 'info';
 }
-//# sourceMappingURL=diagnostics.js.map

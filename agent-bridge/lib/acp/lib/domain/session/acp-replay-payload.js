@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { createAcpReplayReader, acpReplayMarkerSchema } from "../../contract/replay-marker.js";
-import { acpHistoryForkPointSchema } from "../../contract/fork-point.js";
+import { createAcpReplayReader, acpReplayMarkerSchema } from '../../contract/replay-marker.js';
+import { acpHistoryForkPointSchema } from '../../contract/fork-point.js';
 /** Small opaque marker carried by a DSH assistant ReplayEnvelope. Unknown response fields are not retained. */
 export const acpReplayPayloadSchema = acpReplayMarkerSchema.extend({
     imDelivery: z
@@ -17,4 +17,3 @@ export const acpReplayPayloadSchema = acpReplayMarkerSchema.extend({
     historyForkPoint: acpHistoryForkPointSchema.optional(),
 });
 export const acpReplayPayloadOf = createAcpReplayReader(acpReplayPayloadSchema);
-//# sourceMappingURL=acp-replay-payload.js.map

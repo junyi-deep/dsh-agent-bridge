@@ -53,13 +53,13 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
 import { isDeepStrictEqual } from 'node:util';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol';
-import { acpCanonicalHash16, modeIntentBindingKey, } from "../../persistence/sidecar.js";
-import { observedLength } from "./observation-events.js";
-import { serviceIdentity } from "./service-identity.js";
-import { managedModelRetryNotice, matchesRetryInput, readModelRetry } from "./managed-model-resend.js";
-import { permitsManagedModelScope, permitsOrdinaryModelScope } from "./managed-model.js";
-import { acpModelSelection } from "../../contract/model-selection.js";
-import { readSessionFacts } from "./session-facts.js";
+import { acpCanonicalHash16, modeIntentBindingKey, } from '../../persistence/sidecar.js';
+import { observedLength } from './observation-events.js';
+import { serviceIdentity } from './service-identity.js';
+import { managedModelRetryNotice, matchesRetryInput, readModelRetry } from './managed-model-resend.js';
+import { permitsManagedModelScope, permitsOrdinaryModelScope } from './managed-model.js';
+import { acpModelSelection } from '../../contract/model-selection.js';
+import { readSessionFacts } from './session-facts.js';
 // A log record identifies the input, but must never authorize a future model change.
 // Reopening the chat, changing the selection or restarting the Host requires another confirmation.
 const confirmedInputs = new WeakMap();
@@ -324,4 +324,3 @@ export async function retryModelSwitchInput(ctx, sidecar, sessionId, failureSeq,
         __disposeResources(env_1);
     }
 }
-//# sourceMappingURL=retry-model-switch-input.js.map

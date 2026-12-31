@@ -13,4 +13,3 @@ export function selectSessionModel(agent, selection) {
 export function isSessionOnlyModelSelection(session) {
     return selecting === session;
 }
-//# sourceMappingURL=session-model-selection.js.map

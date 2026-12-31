@@ -1,15 +1,15 @@
 /** Validated Agent configuration shared by Loader and the ACP settings editor. */
 import { createHmac, randomBytes } from 'node:crypto';
-import z from "./config-schema.js";
-import { ACP_AGENT_IDS, ACP_AGENT_ID_PATTERN, acpRouteId, effectiveRuntimeOf, } from "../../domain/session/agent-config.js";
-import { DEFAULT_DEVIN_REVIEW_MODEL, isDevinReviewModel } from "../../contract/devin-review.js";
-import { validExecutableCommand } from "../../contract/agent-config.js";
-import { accountUsageLinks, accountUsageProvider, supportsCustomAccountRefresh } from "../../contract/account-usage.js";
-import { ACP_CONFIG_IDENTIFIER_MAX, isReasoningModelId, isReasoningPreferenceId, } from "../../contract/config-options.js";
-import { isNativeFileWorkspace, isDelegationInteraction, nativeFileToolNames, } from "../../contract/delegation.js";
-import { isReviewModelId, nativeReviewProvider } from "../../contract/review-source.js";
-import { isOpenCodeReviewModel } from "../../contract/opencode-review.js";
-import { isOpenCodeProjectTool, supportsOpenCodeProjectTools } from "../../contract/opencode-project-tools.js";
+import z from './config-schema.js';
+import { ACP_AGENT_IDS, ACP_AGENT_ID_PATTERN, acpRouteId } from '../../domain/session/agent-config.js';
+import { DEFAULT_DEVIN_REVIEW_MODEL, isDevinReviewModel } from '../../contract/devin-review.js';
+import { validExecutableCommand } from '../../contract/agent-config.js';
+import { accountUsageLinks, accountUsageProvider, supportsCustomAccountRefresh } from '../../contract/account-usage.js';
+import { ACP_CONFIG_IDENTIFIER_MAX, isReasoningModelId, isReasoningPreferenceId, } from '../../contract/config-options.js';
+import { isNativeFileWorkspace, isDelegationInteraction, nativeFileToolNames, } from '../../contract/delegation.js';
+import { isReviewModelId, nativeReviewProvider } from '../../contract/review-source.js';
+import { isOpenCodeReviewModel } from '../../contract/opencode-review.js';
+import { isOpenCodeProjectTool, supportsOpenCodeProjectTools } from '../../contract/opencode-project-tools.js';
 function isPlainObject(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
         return false;
@@ -121,29 +121,6 @@ function agentConfigOf(id, raw) {
     return config;
 }
 /**
- * （ 内置 runtime 唯一性）内置 runtime singleton 的跨条目校验：每个内置 runtime
- * （devin/codex/claude/codebuddy/antigravity）至多一个 profile。生效绑定 = 显式 `runtime`
- * 字段优先，缺席时按 agent id 回退（与 effectiveRuntimeOf 同口径）。重复的
- * 内置 runtime 会让安装检查、模型目录与会话恢复无法稳定指向唯一配置，
- * 因此必须拒绝。
- * 无 runtime 身份的 generic profile 不受限（多实例靠稳定 profile id 区分）。
- * 错误点名已有 profile（id + 显示名），不自动覆盖/删除——绕过 UI 直写
- * settings 同样被本闸拒绝。
- */
-function assertSingletonRuntimes(agents) {
-    const bound = new Map();
-    for (const [id, config] of Object.entries(agents)) {
-        const runtime = effectiveRuntimeOf(id, config);
-        if (runtime === undefined)
-            continue;
-        const existing = bound.get(runtime);
-        if (existing !== undefined) {
-            throw new TypeError(`dsh-acp settings: agents.${id} duplicates the built-in runtime "${runtime}" already bound by agents.${existing} ("${agents[existing]?.name ?? existing}"); a built-in runtime is a singleton — edit the existing profile instead`);
-        }
-        bound.set(runtime, id);
-    }
-}
-/**
  * Validating resolver for the `dsh-acp` namespace: an absent section resolves
  * to zero agents; an invalid one throws, which is how the settings service
  * refuses the write (or keeps the last good value on an external edit).
@@ -200,10 +177,24 @@ export const acpSettingsSchema = Object.assign((value) => {
     if (!isPlainObject(rawAgents))
         throw new TypeError('dsh-acp settings: "agents" must be a map of agent id → config');
     const agents = {};
-    for (const [id, raw] of Object.entries(rawAgents))
-        agents[id] = agentConfigOf(id, raw);
-    assertSingletonRuntimes(agents);
+    // Keep malformed rows in the loader's source document. Only the runtime
+    // projection skips them, so sibling profiles remain usable and editable.
+    const invalidAgents = [];
+    for (const [id, raw] of Object.entries(rawAgents)) {
+        if (isPlainObject(raw) && raw.disabled === true)
+            continue;
+        try {
+            agents[id] = agentConfigOf(id, raw);
+        }
+        catch (error) {
+            if (!(error instanceof TypeError))
+                throw error;
+            invalidAgents.push(/^[a-z][a-z0-9-]{0,48}$/.test(id) ? id : 'ID');
+        }
+    }
     return {
+        kernels: value.kernels,
+        invalidAgents,
         agents,
         aiApproval,
         ...(delegationInteraction !== undefined && { delegationInteraction }),
@@ -271,6 +262,8 @@ const NativeConfig = z.object({
         .volatile(),
     delegationInteraction: DelegationInteractionSchema.volatile(),
     followParentMode: z.boolean().volatile(),
+    kernels: z.any().volatile(),
+    invalidAgents: z.array(z.string()).volatile(),
     agents: AgentsSchema.default({}).volatile(),
     reviewSelection: ReviewSelectionSchema.volatile(),
     aiApproval: z.boolean().default(false).volatile(),
@@ -321,4 +314,3 @@ export const Config = new Proxy(NativeConfig, {
         return Reflect.apply(target, thisArg, [validated, args[1]]);
     },
 });
-//# sourceMappingURL=config.js.map

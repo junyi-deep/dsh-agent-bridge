@@ -1,6 +1,6 @@
 /** Convert bounded sidecar facts into the client-facing ACP audit row. */
-import { reviewSourceVia } from "../../contract/review-source.js";
-import { redactSecretText } from "../../domain/policy/events.js";
+import { reviewSourceVia } from '../../contract/review-source.js';
+import { redactSecretText } from '../../domain/policy/events.js';
 function boundedAuditSubject(value) {
     if (typeof value !== 'string')
         return null;
@@ -208,4 +208,3 @@ export function auditTimelineRowOf(entry) {
         detail,
     };
 }
-//# sourceMappingURL=audit-row.js.map

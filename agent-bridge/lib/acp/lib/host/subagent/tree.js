@@ -50,10 +50,10 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { currentProjections } from "../composition/current-projections.js";
+import { currentProjections } from '../composition/current-projections.js';
 import { HarnessError } from '@deepseek-ai/dsh-llm';
 import { SessionQueryError } from '@deepseek-ai/dsh-session-query';
-import { serviceIdentity } from "../composition/service-identity.js";
+import { serviceIdentity } from '../composition/service-identity.js';
 /** A local descriptor is required in addition to the runtime's tree ownership. */
 export function localSubagentIdentity(ctx, agent) {
     return readMemberIdentity(ctx, agent)?.identity;
@@ -195,4 +195,3 @@ export function subagentPaths(ctx, root, rows, purpose = 'resource') {
         return path.length === 0 ? undefined : path.reverse();
     };
 }
-//# sourceMappingURL=tree.js.map

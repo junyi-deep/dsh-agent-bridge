@@ -5,4 +5,3 @@ export const acpHistoryForkPointSchema = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('cursor'), cursorId: identifier }),
     z.object({ kind: z.literal('codex-message'), messageId: identifier }),
 ]);
-//# sourceMappingURL=fork-point.js.map

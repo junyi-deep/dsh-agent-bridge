@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { ACP_MODEL_ROUTE_MAX } from "../../contract/model-selection.js";
-import { ACP_CONFIG_IDENTIFIER_MAX } from "../../contract/config-options.js";
+import { ACP_MODEL_ROUTE_MAX } from '../../contract/model-selection.js';
+import { ACP_CONFIG_IDENTIFIER_MAX } from '../../contract/config-options.js';
 /** The exact choices made by the user before this conversation's first Agent prompt. */
-export const firstTurnOptionsRecord = 'plugin:dsh-acp-adapter/first-turn-options';
+export const firstTurnOptionsRecord = 'plugin:dsh-agent-bridge/first-turn-options';
 const id = z.string().min(1).max(ACP_CONFIG_IDENTIFIER_MAX);
 export const firstTurnOptionsSchema = z.object({
     provider: z.string().min(1),
@@ -25,4 +25,3 @@ export function firstTurnOptionsForModel(draft, model) {
     const choices = draft.choices.filter((choice) => choice.kind !== 'config' || !choice.forModel || choice.forModel === model);
     return choices.length === draft.choices.length ? draft : { ...draft, choices };
 }
-//# sourceMappingURL=first-turn-options.js.map

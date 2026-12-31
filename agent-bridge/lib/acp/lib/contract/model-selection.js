@@ -1,4 +1,4 @@
-import { ACP_CONFIG_IDENTIFIER_MAX, acpSelectOption } from "./config-options.js";
+import { ACP_CONFIG_IDENTIFIER_MAX, acpSelectOption } from './config-options.js';
 const ROUTE_PREFIX = 'dsh-acp:';
 const DECLARED_PREFIX = `${ROUTE_PREFIX}model:`;
 /** An escaped route includes adapter framing around an otherwise bounded Agent value. */
@@ -38,4 +38,3 @@ export function isAcpModelRouteWithinBounds(model) {
     const selection = acpModelSelection(model);
     return selection.kind === 'current-config' || selection.value.length <= ACP_CONFIG_IDENTIFIER_MAX;
 }
-//# sourceMappingURL=model-selection.js.map

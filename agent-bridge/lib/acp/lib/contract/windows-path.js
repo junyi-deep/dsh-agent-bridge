@@ -2,4 +2,3 @@
 export function windowsPathForComparison(path) {
     return path.replaceAll('\\', '/').replace(/^[a-z]:(?=\/)/, (drive) => drive.toUpperCase());
 }
-//# sourceMappingURL=windows-path.js.map

@@ -50,13 +50,13 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { observedLength, readObservedEvents } from "../composition/observation-events.js";
-import { selectSessionModel } from "../composition/session-model-selection.js";
+import { observedLength, readObservedEvents } from '../composition/observation-events.js';
+import { selectSessionModel } from '../composition/session-model-selection.js';
 import { createHash } from 'node:crypto';
 import { LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol';
-import { sameTransferLocation } from "../../contract/handoff.js";
+import { sameTransferLocation } from '../../contract/handoff.js';
 export function handoffWorkspaces(ctx) {
     return ctx.get('workspaceRegistry', false);
 }
@@ -300,4 +300,3 @@ export async function createHandoffDestination(ctx, sourceSessionId, target, req
     });
     return id;
 }
-//# sourceMappingURL=destination.js.map

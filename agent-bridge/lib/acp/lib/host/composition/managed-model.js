@@ -1,13 +1,13 @@
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { supportsAcpSessionControls } from "../../contract/model-transition.js";
-import { isAcpAgentManagedModel } from "../../contract/model-selection.js";
-import { acpModelConfigOption } from "../../contract/model-selection.js";
-import { acpConfigOptionKind } from "../../contract/config-options.js";
-import { acpLaunchFingerprintsCompatible } from "../../domain/session/launch-fingerprint.js";
-import { sameSwitchableAgent, supportsAgentManagedModels } from "../../agents/compatibility.js";
-import { modeIntentBindingKey, } from "../../persistence/sidecar.js";
-import { AcpPromptNotDispatchedError } from "../../runtime/session/session-runtime.js";
-import { readManagedModelFeedback, matchedManagedContextUsage } from "./managed-model-feedback.js";
+import { supportsAcpSessionControls } from '../../contract/model-transition.js';
+import { isAcpAgentManagedModel } from '../../contract/model-selection.js';
+import { acpModelConfigOption } from '../../contract/model-selection.js';
+import { acpConfigOptionKind } from '../../contract/config-options.js';
+import { acpLaunchFingerprintsCompatible } from '../../domain/session/launch-fingerprint.js';
+import { sameSwitchableAgent, supportsAgentManagedModels } from '../../agents/compatibility.js';
+import { modeIntentBindingKey, } from '../../persistence/sidecar.js';
+import { AcpPromptNotDispatchedError } from '../../runtime/session/session-runtime.js';
+import { readManagedModelFeedback, matchedManagedContextUsage } from './managed-model-feedback.js';
 /** Current selection, session composition and main-conversation identity must all agree. */
 export function permitsManagedModelScope(ctx, agent, model) {
     return isAcpAgentManagedModel(model) && permitsOrdinaryModelScope(ctx, agent);
@@ -112,4 +112,3 @@ export async function verifyManagedDispatch({ sidecar, sessionId, profile, runti
     }
     return receipt;
 }
-//# sourceMappingURL=managed-model.js.map

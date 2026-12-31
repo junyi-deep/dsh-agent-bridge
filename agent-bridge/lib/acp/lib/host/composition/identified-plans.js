@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { IDENTIFIED_PLAN_PREFIX } from "../../contract/identified-plan.js";
-import { redactSecretText } from "../../domain/observability/redaction.js";
-import { identifiedPlanEntries, boundedActivityPresentation } from "../../domain/policy/activity-presentation.js";
+import { IDENTIFIED_PLAN_PREFIX } from '../../contract/identified-plan.js';
+import { redactSecretText } from '../../domain/observability/redaction.js';
+import { identifiedPlanEntries, boundedActivityPresentation } from '../../domain/policy/activity-presentation.js';
 /** Live updates and confirmed session/load replay both replace the same complete journal value. */
 export function identifiedPlanActivity(profileId, sessionId, notification, anchor) {
     const { update } = notification;
@@ -77,4 +77,3 @@ export function stagePlanReplay(sessionId, binding, storage, session) {
         },
     };
 }
-//# sourceMappingURL=identified-plans.js.map

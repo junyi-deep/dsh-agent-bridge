@@ -1,9 +1,9 @@
 /**
  * Shared ACP profile data: settings shape, `acp-<id>` routes, runtime binding rules and probe cache keys. Profile shapes and binding rules are
  * re-exported from the browser-safe contract. No host composition dependency.
- * @module @zaimokuza/dsh-acp-adapter/domain/session/agent-config
+ * @module dsh-agent-bridge/domain/session/agent-config
  */
-export * from "../../contract/agent-config.js";
+export * from '../../contract/agent-config.js';
 /**
  * 版本兼容状态派生（readiness 的纯函数核心；remote 层 probeRow 消费）：
  * 无版本参考（普通 profile，或快照无该 agent 的 version 事实）或对端握手
@@ -39,4 +39,3 @@ export function acpProbeFresh(entry, key, now) {
     const ttl = entry.result.kind === 'ok' ? ACP_PROBE_CACHE_OK_TTL_MS : ACP_PROBE_CACHE_ERROR_TTL_MS;
     return now - entry.at < ttl;
 }
-//# sourceMappingURL=agent-config.js.map

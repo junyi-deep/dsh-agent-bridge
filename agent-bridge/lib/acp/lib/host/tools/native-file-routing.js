@@ -1,10 +1,10 @@
 import { Context } from '@deepseek-ai/cordis';
 import { createRequire } from 'node:module';
-import { nativeFileToolNames } from "../../contract/delegation.js";
-import { plainToolRecord } from "../../agents/mcp-tool.js";
-import { hasLocalToolHost } from "../handoff/execution-host.js";
-import { currentTool } from "./current-tool.js";
-import { moduleOf, namedExport, service, providerAtScope, nativeToolScopes, nativeToolProvider, someToolEffect, } from "./native-tool-provider.js";
+import { nativeFileToolNames } from '../../contract/delegation.js';
+import { plainToolRecord } from '../../agents/mcp-tool.js';
+import { hasLocalToolHost } from '../handoff/execution-host.js';
+import { currentTool } from './current-tool.js';
+import { moduleOf, namedExport, service, providerAtScope, nativeToolScopes, nativeToolProvider, someToolEffect, } from './native-tool-provider.js';
 // Grants and local file substitution are decided before a concrete execution host is resolved.
 export function hasDynamicToolHost(tool) {
     return tool.host === 'explicit' || tool.resolveHost !== undefined;
@@ -237,4 +237,3 @@ export function nativeFileRoutes(ctx, agent, definitions, admission, selected) {
     }
     return routed;
 }
-//# sourceMappingURL=native-file-routing.js.map

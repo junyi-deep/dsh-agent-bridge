@@ -1,6 +1,6 @@
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { captureSubagentTree, localSubagentIdentity } from "../subagent/tree.js";
-import { hostLocale } from "./host-locale.js";
+import { captureSubagentTree, localSubagentIdentity } from '../subagent/tree.js';
+import { hostLocale } from './host-locale.js';
 const memberModeErrors = {
     unconfirmed: {
         code: 'ACP_CONFIG_UNSUPPORTED',
@@ -101,4 +101,3 @@ export function captureDelegatedMode(ctx, sessionId, session, profileId, confirm
         },
     };
 }
-//# sourceMappingURL=delegated-member-mode.js.map

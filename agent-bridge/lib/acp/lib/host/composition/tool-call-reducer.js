@@ -1,5 +1,5 @@
 /** Pure, prompt-scoped reducer for ACP tool_call patches. */
-const terminalStatuses = new Set(['completed', 'failed', 'cancelled']);
+const terminalStatuses = new Set(['completed', 'failed', 'cancelled', 'rejected', 'unknown']);
 function normalizedStatus(value) {
     if (value === undefined || value === null)
         return undefined;
@@ -38,4 +38,3 @@ export class AcpToolCallReducer {
         return next;
     }
 }
-//# sourceMappingURL=tool-call-reducer.js.map

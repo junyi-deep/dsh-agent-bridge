@@ -1,9 +1,9 @@
 /** Convert ACP notifications into the activity records presented by the Host. */
 import path from 'node:path';
-import { redactActivityValue, redactSecretText } from "../../domain/observability/redaction.js";
-import { activityPresentation } from "../../domain/policy/activity-presentation.js";
-import { ACP_ACTIVITY_RAW_MAX } from "../../persistence/sidecar.js";
-import { matchesFileInput } from "../tools/file-diff-receipts.js";
+import { redactActivityValue, redactSecretText } from '../../domain/observability/redaction.js';
+import { activityPresentation } from '../../domain/policy/activity-presentation.js';
+import { ACP_ACTIVITY_RAW_MAX } from '../../persistence/sidecar.js';
+import { matchesFileInput } from '../tools/file-diff-receipts.js';
 export function activityRawDetail(value) {
     if (value === undefined)
         return '';
@@ -15,6 +15,8 @@ export function activityRawDetail(value) {
     }
 }
 export function activityStatus(value) {
+    if (value === 'rejected' || value === 'unknown')
+        return value;
     if (value === 'completed')
         return 'completed';
     if (value === 'failed')
@@ -26,7 +28,7 @@ export function activityStatus(value) {
     return 'running';
 }
 export function isTerminalActivityStatus(value) {
-    return value === 'completed' || value === 'failed' || value === 'cancelled' || value === 'unfinished';
+    return value !== 'running';
 }
 function normalizeActivityContent(parentId, content, status) {
     if (typeof content !== 'object' || content === null)
@@ -175,7 +177,9 @@ export function activitiesForNotification(notification, fallbackId, toolCall, ex
                 rawDetail: activityRawDetail({ state: update.state }),
             },
         ];
-    if (type === 'compaction_update' || type === 'compaction_summary_chunk' || type === 'cursor_update' ||
+    if (type === 'compaction_update' ||
+        type === 'compaction_summary_chunk' ||
+        type === 'cursor_update' ||
         type === 'agent_message_chunk' ||
         type === 'agent_thought_chunk' ||
         type === 'user_message_chunk' ||
@@ -275,4 +279,3 @@ function boundedExternalPreview(value, maxCodePoints) {
 function isPlainRecord(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-//# sourceMappingURL=notification-activities.js.map

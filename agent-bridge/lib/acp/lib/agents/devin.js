@@ -1,4 +1,4 @@
-import { matchesAgentPeer } from "../contract/agent-peer.js";
+import { matchesAgentPeer } from '../contract/agent-peer.js';
 /** Devin's MCP notification identifies the operation. Its separate approval names the
  * permission rule. Neither the display title nor a standing server rule identifies a call. */
 export function devinPermissionIdentity(peer, previous, request) {
@@ -59,4 +59,3 @@ export function devinToolTitleHint(title) {
     const name = devinTitledTool(title);
     return name !== undefined && /^[a-zA-Z0-9_]+$/.test(name) ? name : undefined;
 }
-//# sourceMappingURL=devin.js.map

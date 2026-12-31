@@ -50,16 +50,16 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { observedLength, readObservedEvents } from "../composition/observation-events.js";
+import { observedLength, readObservedEvents } from '../composition/observation-events.js';
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import { HarnessError } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import { hasLocalToolHost } from "../handoff/execution-host.js";
-import { executionLocation, handoffPlacement, transferLocation, matchesTransferSource } from "../handoff/destination.js";
-import { sameTransferLocation } from "../../contract/handoff.js";
-import { sessionAudience } from "../composition/session-audience.js";
-import { handoffHistoryPage, handoffHistoryUnavailable as unavailable } from "./handoff-history-page.js";
+import { hasLocalToolHost } from '../handoff/execution-host.js';
+import { executionLocation, handoffPlacement, transferLocation, matchesTransferSource } from '../handoff/destination.js';
+import { sameTransferLocation } from '../../contract/handoff.js';
+import { sessionAudience } from '../composition/session-audience.js';
+import { handoffHistoryPage, handoffHistoryUnavailable as unavailable } from './handoff-history-page.js';
 /** Use the current placement without reading messages beyond the approved cut.
  * ACP tracks environment changes even without DSH's optional environment plugin. */
 function coldLocation(source) {
@@ -332,4 +332,3 @@ export function installHandoffHistory(ctx, currentActivation = () => true) {
         await Promise.all(scope.agents.list().map((agent) => refresh(agent)));
     });
 }
-//# sourceMappingURL=handoff-history.js.map

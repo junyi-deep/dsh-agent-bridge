@@ -1,4 +1,4 @@
-import { serviceIdentity } from "./service-identity.js";
+import { serviceIdentity } from './service-identity.js';
 // Distinguish an absent plugin from a failed lookup.
 function directoryOf(ctx) {
     try {
@@ -51,4 +51,3 @@ export function sessionAudience(ctx, destination, sources) {
     };
     return { canRead, current };
 }
-//# sourceMappingURL=session-audience.js.map

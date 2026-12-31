@@ -35,4 +35,3 @@ export function reviewDeadline(caller, lifetime, phaseMs) {
         close: () => clearTimeout(timer),
     };
 }
-//# sourceMappingURL=deadline.js.map

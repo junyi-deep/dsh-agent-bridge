@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { plainToolRecord } from "../../agents/mcp-tool.js";
-import { isToolFileLabel, maxToolFiles } from "../../contract/tool-files.js";
+import { plainToolRecord } from '../../agents/mcp-tool.js';
+import { isToolFileLabel, maxToolFiles } from '../../contract/tool-files.js';
 /** Never infer changed files from ACP titles, arguments or an unverified result body. */
 export function confirmedToolFiles(turn, workspace, name, result, hostCallId, events) {
     if (!path.isAbsolute(workspace))
@@ -82,4 +82,3 @@ export function confirmedToolFiles(turn, workspace, name, result, hostCallId, ev
     }
     return files.size === 0 ? undefined : { turn, files: [...files], ...(truncated ? { truncated: true } : {}) };
 }
-//# sourceMappingURL=tool-files.js.map

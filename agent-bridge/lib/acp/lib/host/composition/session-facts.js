@@ -50,27 +50,27 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { observedLength, readObservedEvents } from "./observation-events.js";
-import { currentProjections } from "./current-projections.js";
+import { observedLength, readObservedEvents } from './observation-events.js';
+import { currentProjections } from './current-projections.js';
 import { isDeepStrictEqual } from 'node:util';
 import { Service } from '@deepseek-ai/cordis';
 import { z } from 'zod';
-import { applySessionFact, initialSessionFacts, sessionFactsSchema, } from "../../domain/session/session-facts.js";
-import { acpReplayPayloadOf } from "../../domain/session/acp-replay-payload.js";
-import { acpCanonicalHash16 } from "../../persistence/sidecar.js";
+import { applySessionFact, initialSessionFacts, sessionFactsSchema, } from '../../domain/session/session-facts.js';
+import { acpReplayPayloadOf } from '../../domain/session/acp-replay-payload.js';
+import { acpCanonicalHash16 } from '../../persistence/sidecar.js';
 import { projectToolSchema, RUN_CODE_NAME } from '@deepseek-ai/dsh-tools';
-import { moduleOf } from "../tools/native-tool-provider.js";
-import { currentTool } from "../tools/current-tool.js";
-import { hasPtcSkillDeclaration, isSkillLoader } from "../../domain/session/host-system-prompt.js";
-import { currentModelContextSnapshots } from "../../domain/session/model-context-snapshots.js";
+import { moduleOf } from '../tools/native-tool-provider.js';
+import { currentTool } from '../tools/current-tool.js';
+import { hasPtcSkillDeclaration, isSkillLoader } from '../../domain/session/host-system-prompt.js';
+import { currentModelContextSnapshots } from '../../domain/session/model-context-snapshots.js';
 import { appendPluginRecord } from '@deepseek-ai/dsh-session-store';
-import { firstTurnOptionsRecord } from "../../domain/session/first-turn-options.js";
-import { modelConfirmationSchema, unsentModelSwitchRecord } from "../../domain/session/unsent-model-switch.js";
-import { readCommittedModelRetry } from "./managed-model-resend.js";
-import { permitsManagedModelScope, permitsOrdinaryModelScope } from "./managed-model.js";
-import { supportsAcpSessionControls } from "../../contract/model-transition.js";
-import { acpModelSelection } from "../../contract/model-selection.js";
-import { transferLocation } from "../handoff/destination.js";
+import { firstTurnOptionsRecord } from '../../domain/session/first-turn-options.js';
+import { modelConfirmationSchema, unsentModelSwitchRecord } from '../../domain/session/unsent-model-switch.js';
+import { readCommittedModelRetry } from './managed-model-resend.js';
+import { permitsManagedModelScope, permitsOrdinaryModelScope } from './managed-model.js';
+import { supportsAcpSessionControls } from '../../contract/model-transition.js';
+import { acpModelSelection } from '../../contract/model-selection.js';
+import { transferLocation } from '../handoff/destination.js';
 const planDockOwnerSchema = z
     .union([z.object({ activityId: z.string(), label: z.string() }), z.object({ legacy: z.literal(true) })])
     .nullable();
@@ -141,7 +141,7 @@ export class AcpSessionFacts extends Service {
                     return null;
                 if (event.type !== 'todo/write')
                     return state;
-                const owner = planDockOwnerSchema.safeParse(event.data.dshAcpPlan);
+                const owner = planDockOwnerSchema.safeParse(event.data.bridgeAcpPlan);
                 return event.data.todos.length > 0 && owner.success ? owner.data : null;
             },
             wire: { viewSchema: planDockOwnerSchema, view: (state) => state, summary: false },
@@ -384,9 +384,8 @@ export function acpSessionView(ctx, session, readFacts) {
             }
             if (sameOwner && isDeepStrictEqual(todos, current.todos))
                 return;
-            const snapshot = { todos: [...todos], ...(todos.length && { dshAcpPlan: owner ?? { legacy: true } }) };
+            const snapshot = { todos: [...todos], ...(todos.length && { bridgeAcpPlan: owner ?? { legacy: true } }) };
             session.append('todo/write', snapshot);
         },
     };
 }
-//# sourceMappingURL=session-facts.js.map

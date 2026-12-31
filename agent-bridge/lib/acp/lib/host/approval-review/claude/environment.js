@@ -3,8 +3,8 @@ import { open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
-import { ApprovalReviewError } from "../../../contract/approval-review.js";
-import { isReviewEnvironmentKey } from "../subprocess.js";
+import { ApprovalReviewError } from '../../../contract/approval-review.js';
+import { isReviewEnvironmentKey } from '../subprocess.js';
 const unavailable = () => new ApprovalReviewError('unverified-reviewer');
 const credential = /^(?:ANTHROPIC_(?:API_KEY|AUTH_TOKEN)|CLAUDE_CODE_OAUTH_TOKEN)$/;
 const transport = /^(?:ANTHROPIC_(?:BASE_URL|MODEL|DEFAULT_(?:OPUS|SONNET|HAIKU|FABLE)_MODEL)|NODE_EXTRA_CA_CERTS)$/;
@@ -84,4 +84,3 @@ export async function claudeEnvironment(profile) {
         throw unavailable();
     return env;
 }
-//# sourceMappingURL=environment.js.map

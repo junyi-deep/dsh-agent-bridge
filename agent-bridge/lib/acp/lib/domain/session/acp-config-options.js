@@ -1,5 +1,5 @@
-import { acpSelectOption } from "../../contract/config-options.js";
-import { acpModelSelection, isAcpAgentManagedModel } from "../../contract/model-selection.js";
+import { acpSelectOption } from '../../contract/config-options.js';
+import { acpModelSelection, isAcpAgentManagedModel } from '../../contract/model-selection.js';
 /** The picker and settings must never borrow another model's levels after a partial probe. */
 export function optionsForModel(catalog, route) {
     if (isAcpAgentManagedModel(route))
@@ -25,4 +25,3 @@ export function reasoningChoices(configOptions) {
     });
     return entries.length ? { entries, current: option.currentValue } : undefined;
 }
-//# sourceMappingURL=acp-config-options.js.map

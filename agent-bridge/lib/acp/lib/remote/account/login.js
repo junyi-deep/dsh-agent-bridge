@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, toNamespacedPath } from 'node:path';
-import { standardAccountEnvironment, usesDefaultDevinLogin, } from "../../contract/account-usage.js";
+import { standardAccountEnvironment, usesDefaultDevinLogin, } from '../../contract/account-usage.js';
 export function devinLoginFile(env) {
     if (!usesDefaultDevinLogin(env))
         return;
@@ -63,4 +63,3 @@ export async function loginRevision(provider, profile) {
     ]);
     return login && config ? login + '/' + config : undefined;
 }
-//# sourceMappingURL=login.js.map

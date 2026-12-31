@@ -1,4 +1,4 @@
-import { acpModelSelection, isAcpAgentManagedModel, isAcpModelRouteWithinBounds } from "./model-selection.js";
+import { acpModelSelection, isAcpAgentManagedModel, isAcpModelRouteWithinBounds } from './model-selection.js';
 export function supportsAcpSessionControls(preset) {
     return preset === 'standard' || preset === 'cordis' || preset === 'ptc' || preset === 'minimal';
 }
@@ -25,4 +25,3 @@ export function requiresAcpModelSwitchExit(previous, next, ownsProvider, preset,
 export function changesModelRoute(previous, target) {
     return previous.provider !== target.provider || previous.model !== target.model;
 }
-//# sourceMappingURL=model-transition.js.map

@@ -14,4 +14,3 @@ export function hostLocale(ctx) {
         return undefined;
     }
 }
-//# sourceMappingURL=host-locale.js.map

@@ -1,8 +1,8 @@
-import { EXTERNAL_SUBAGENT_ACTIVITY_ANCHOR } from "../contract/external-subagent.js";
-import { reviewHistoryIndexes } from "./review-history-reader.js";
-import { independentSessionSchema } from "./independent-session.js";
-import { sessionDeletionSchema } from "./session-deletion.js";
-import { activityDetailPackingEnabled, decodeActivityDetails, registerActivityCodec, setActivityPacking, } from "./activity-detail-codec.js";
+import { EXTERNAL_SUBAGENT_ACTIVITY_ANCHOR } from '../contract/external-subagent.js';
+import { reviewHistoryIndexes } from './review-history-reader.js';
+import { independentSessionSchema } from './independent-session.js';
+import { sessionDeletionSchema } from './session-deletion.js';
+import { activityDetailPackingEnabled, decodeActivityDetails, registerActivityCodec, setActivityPacking, } from './activity-detail-codec.js';
 const activityWindowIndex = `CREATE INDEX IF NOT EXISTS activity_window_seq_id_revision
   ON activity_journal(dsh_session_id, owner_dsh_session_id, prompt_anchor_message_id, activity_seq, activity_id, revision_seq DESC)`;
 const projectedActivityIndex = `CREATE INDEX IF NOT EXISTS activity_projected_subagents
@@ -375,4 +375,3 @@ export function migrateSidecarSchema(db, warn) {
     }
     return hasLegacyMemberSelections;
 }
-//# sourceMappingURL=sidecar-schema.js.map

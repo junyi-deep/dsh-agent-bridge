@@ -1,4 +1,4 @@
-import { deliveryPrompt } from "../../contract/handoff.js";
+import { deliveryPrompt } from '../../contract/handoff.js';
 export function ownsHandoffMessage(message, id, part) {
     return message.source.kind === 'acp-handoff' && message.source.operationId === id && message.source.part === part;
 }
@@ -72,4 +72,3 @@ export function summaryPrompt(locale, inputBudget) {
             ? ` 请尽量将文档控制在 ${remaining} 个 UTF-8 字节以内，优先保留目标和未完成事项。`
             : ` Aim for at most ${remaining} UTF-8 bytes. Prioritize the goal and outstanding work.`));
 }
-//# sourceMappingURL=messages.js.map

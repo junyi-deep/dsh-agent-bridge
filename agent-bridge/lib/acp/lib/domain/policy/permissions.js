@@ -1,14 +1,14 @@
 /** Native ACP permission bridge through DSH's user-question surface. */
 import { randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { readExternalPolicyDecision, } from "../../contract/permission-policy.js";
-import { devinChangesPermissionMode } from "../../contract/devin-review.js";
-import { antigravityPathConflict, isAntigravityInteractionCall } from "../../agents/antigravity.js";
-import { automaticOnceOption, reviewPermissionRisk } from "./permission-review.js";
-import { permissionQuestionTranslation } from "../../contract/permission-question.js";
-import { permissionCopy } from "./permission-copy.js";
-import { redactActivityValue } from "../observability/redaction.js";
-import { ACP_PERMISSION_AUDIT_KIND, createPermissionAskedAudit, createPermissionDecidedAudit, redactSecretText, } from "./events.js";
+import { readExternalPolicyDecision, } from '../../contract/permission-policy.js';
+import { devinChangesPermissionMode } from '../../contract/devin-review.js';
+import { antigravityPathConflict, isAntigravityInteractionCall } from '../../agents/antigravity.js';
+import { automaticOnceOption, reviewPermissionRisk } from './permission-review.js';
+import { permissionQuestionTranslation } from '../../contract/permission-question.js';
+import { permissionCopy } from './permission-copy.js';
+import { redactActivityValue } from '../observability/redaction.js';
+import { ACP_PERMISSION_AUDIT_KIND, createPermissionAskedAudit, createPermissionDecidedAudit, redactSecretText, } from './events.js';
 const ACP_PERMISSION_OPTIONS_MAX = 128;
 const ACP_PERMISSION_ID_MAX_BYTES = 512;
 const dshTeamPresentation = Symbol('dsh-team-permission-presentation');
@@ -1036,4 +1036,3 @@ export function createAcpNativePermissionHandler(deps) {
         }
     };
 }
-//# sourceMappingURL=permissions.js.map

@@ -1,5 +1,5 @@
-import { ACP_AGENT_ID_PATTERN, ACP_SETTINGS_NS } from "../contract/agent-config.js";
-import { acpRemoteFailure, badRequest } from "./errors.js";
+import { ACP_AGENT_ID_PATTERN, ACP_SETTINGS_NS } from '../contract/agent-config.js';
+import { acpRemoteFailure, badRequest } from './errors.js';
 function record(value) {
     return !!value && typeof value === 'object' && !Array.isArray(value) && !Object.hasOwn(value, '__jsExpr');
 }
@@ -19,7 +19,7 @@ export async function renameAgent(ctx, authorize, sourceId, targetId, expectedRe
     const editor = ctx.get('configEditor');
     const entry = editor
         ?.entries()
-        .find(({ options }) => options.id === ACP_SETTINGS_NS && options.name === 'dsh-agent-bridge/acp');
+        .find(({ options }) => options.id === ACP_SETTINGS_NS && options.name === 'dsh-agent-bridge');
     if (!settings?.writable || !editor || !entry)
         throw acpRemoteFailure('config', 'Agent settings are unavailable');
     try {
@@ -57,4 +57,3 @@ export async function renameAgent(ctx, authorize, sourceId, targetId, expectedRe
         throw acpRemoteFailure('config', 'Agent settings could not be saved');
     }
 }
-//# sourceMappingURL=rename-agent.js.map

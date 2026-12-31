@@ -51,16 +51,16 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
 import { SessionLogOffset } from '@deepseek-ai/dsh-session';
-import { observedLength, readObservedEvents } from "../composition/observation-events.js";
-import { currentProjections } from "../composition/current-projections.js";
-import { selectSessionModel } from "../composition/session-model-selection.js";
-import { modeIntentBindingKey } from "../../persistence/sidecar.js";
-import { acpSelectOption } from "../../contract/config-options.js";
-import { ACP_CURRENT_CONFIG_MODEL_ID, acpDeclaredModelRoute, isAcpAgentManagedModel, } from "../../contract/model-selection.js";
-import { localSubagentIdentity } from "../subagent/tree.js";
-import { requiresAcpModelSwitchExit } from "../../contract/model-transition.js";
+import { observedLength, readObservedEvents } from '../composition/observation-events.js';
+import { currentProjections } from '../composition/current-projections.js';
+import { selectSessionModel } from '../composition/session-model-selection.js';
+import { modeIntentBindingKey } from '../../persistence/sidecar.js';
+import { acpSelectOption } from '../../contract/config-options.js';
+import { ACP_CURRENT_CONFIG_MODEL_ID, acpDeclaredModelRoute, isAcpAgentManagedModel, } from '../../contract/model-selection.js';
+import { localSubagentIdentity } from '../subagent/tree.js';
+import { requiresAcpModelSwitchExit } from '../../contract/model-transition.js';
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { hasPersistedModelSelection } from "./persisted-model-selection.js";
+import { hasPersistedModelSelection } from './persisted-model-selection.js';
 /** Native selection owns all new choices; the sidecar only imports pending RC.5 intent. */
 export function createMemberModels(ctx, { sidecar, adapterFor }) {
     const llm = ctx.get('llm');
@@ -298,4 +298,3 @@ export function createMemberModels(ctx, { sidecar, adapterFor }) {
         },
     };
 }
-//# sourceMappingURL=member-models.js.map

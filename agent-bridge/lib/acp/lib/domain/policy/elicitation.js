@@ -5,9 +5,9 @@
  * 这部分协议标记为不稳定，因此未知或格式错误的变体会被拒绝，不做猜测性兼容。
  */
 import { randomUUID } from 'node:crypto';
-import { permissionQuestionTranslation } from "../../contract/permission-question.js";
-import { permissionCopy } from "./permission-copy.js";
-import { elicitationOperation } from "./permissions.js";
+import { permissionQuestionTranslation } from '../../contract/permission-question.js';
+import { permissionCopy } from './permission-copy.js';
+import { elicitationOperation } from './permissions.js';
 const SENSITIVE_FIELD = /(?:password|passwd|token|secret|credential|api[\s_-]*key|authorization|private[\s_-]*key|passphrase)/i;
 function plain(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -730,4 +730,3 @@ export function createAcpNativeElicitationHandler(deps) {
         }
     };
 }
-//# sourceMappingURL=elicitation.js.map

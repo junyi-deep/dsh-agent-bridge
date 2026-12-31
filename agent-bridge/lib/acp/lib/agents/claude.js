@@ -1,7 +1,6 @@
-/** Explicit runtime binding enables Claude's draft notification extension. */
+/** Executable override recognized by Claude Code. */
 export const claudeCompatibility = {
     executableOverrideEnv: 'CLAUDE_CODE_EXECUTABLE',
-    enableDraftSubagents: true,
 };
 function record(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -67,4 +66,3 @@ export function isClaudeQuestion(agentName, request, tool) {
     }
     return true;
 }
-//# sourceMappingURL=claude.js.map

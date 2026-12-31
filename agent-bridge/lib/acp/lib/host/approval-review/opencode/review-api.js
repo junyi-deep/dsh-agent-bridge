@@ -1,6 +1,6 @@
 import { request } from 'node:http';
 import { z } from 'zod';
-import { ApprovalReviewError } from "../../../contract/approval-review.js";
+import { ApprovalReviewError } from '../../../contract/approval-review.js';
 export const textGenerationPath = '/api/experimental/generate/text';
 function field(value, ...keys) {
     for (const key of keys) {
@@ -134,4 +134,3 @@ export function localReviewApi(origin, password, signal) {
         req.end(body === undefined ? undefined : JSON.stringify(body));
     });
 }
-//# sourceMappingURL=review-api.js.map

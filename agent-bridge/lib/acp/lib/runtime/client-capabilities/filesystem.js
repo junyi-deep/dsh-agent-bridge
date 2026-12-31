@@ -535,4 +535,3 @@ export function createAcpFileSystemHandlers(options) {
     };
     return { readTextFile, writeTextFile, dispose: () => lifecycle.abort() };
 }
-//# sourceMappingURL=filesystem.js.map

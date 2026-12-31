@@ -1,6 +1,6 @@
-import { redactLegacyPermissionInput } from "../domain/policy/events.js";
-import { readReviewFacts } from "./review-history-reader.js";
-import { assertSafeSessionId, errorMessage, isPlainObject } from "./sidecar-values.js";
+import { redactLegacyPermissionInput } from '../domain/policy/events.js';
+import { readReviewFacts } from './review-history-reader.js';
+import { assertSafeSessionId, errorMessage, isPlainObject } from './sidecar-values.js';
 /** sidecar 记录格式版本（envelope 的 `schemaVersion`）。 */
 export const ACP_SIDECAR_SCHEMA_VERSION = 2;
 /** 写/读路径共同承认的 v2 kind 全集（行校验用）。 */
@@ -122,4 +122,3 @@ function rowToEntry(row) {
         data: safePayload,
     };
 }
-//# sourceMappingURL=audit-reader.js.map

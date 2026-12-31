@@ -9,5 +9,4 @@ export function isNativeFileWorkspace(value) {
         /^(?:[/]|[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/iu.test(value) &&
         !/[\u0000-\u001f]/u.test(value));
 }
-export const delegationInteractionRecord = 'plugin:dsh-acp-adapter/delegation-interaction';
-//# sourceMappingURL=delegation.js.map
+export const delegationInteractionRecord = 'plugin:dsh-agent-bridge/delegation-interaction';

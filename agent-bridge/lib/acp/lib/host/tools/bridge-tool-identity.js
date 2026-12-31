@@ -1,9 +1,9 @@
-import { rejectPermissionOnce } from "../../domain/policy/permissions.js";
-import { antigravityFileTarget, antigravityDirectTool, antigravityTitledTool, antigravityToolIdentity, } from "../../agents/antigravity.js";
-import { codeBuddyConflictsWithTool, codeBuddyDeferredInput, exactCodeBuddyDeferredArguments, } from "../../agents/codebuddy.js";
-import { codexMcpInput, codexElicitationTool, codexConflictsWithTool } from "../../agents/codex.js";
-import { devinTitledTool, devinToolTitleHint } from "../../agents/devin.js";
-import { plainToolRecord, qualifiedMcpTool } from "../../agents/mcp-tool.js";
+import { rejectPermissionOnce } from '../../domain/policy/permissions.js';
+import { antigravityFileTarget, antigravityDirectTool, antigravityTitledTool, antigravityToolIdentity, } from '../../agents/antigravity.js';
+import { codeBuddyConflictsWithTool, codeBuddyDeferredInput, exactCodeBuddyDeferredArguments, } from '../../agents/codebuddy.js';
+import { codexMcpInput, codexElicitationTool, codexConflictsWithTool } from '../../agents/codex.js';
+import { devinTitledTool, devinToolTitleHint } from '../../agents/devin.js';
+import { plainToolRecord, qualifiedMcpTool } from '../../agents/mcp-tool.js';
 /** Resolve wire evidence against the advertised directory of this specific connection. */
 export function bridgeToolIdentity(wireProfile, serverName, definitions, directory) {
     const identityOf = (call, peerIdentity) => {
@@ -185,4 +185,3 @@ export function bridgeToolIdentity(wireProfile, serverName, definitions, directo
     };
     return { identityOf, definitionOf, elicitationTarget, inspectPermission };
 }
-//# sourceMappingURL=bridge-tool-identity.js.map

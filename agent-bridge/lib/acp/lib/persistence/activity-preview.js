@@ -1,9 +1,9 @@
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 import { z } from 'zod';
-import { deferredActivityDetails } from "../domain/policy/activity-summary.js";
-import { activityPresentationSchema, boundedActivityPresentation, } from "../domain/policy/activity-presentation.js";
-import { redactActivityValue, redactSecretText } from "../domain/observability/redaction.js";
-import { isPlainObject } from "./sidecar-values.js";
+import { deferredActivityDetails } from '../domain/policy/activity-summary.js';
+import { activityPresentationSchema, boundedActivityPresentation, } from '../domain/policy/activity-presentation.js';
+import { redactActivityValue, redactSecretText } from '../domain/observability/redaction.js';
+import { isPlainObject } from './sidecar-values.js';
 /** Defense in depth for callers other than the built-in adapter. */
 export function redactActivityDetail(value) {
     try {
@@ -117,4 +117,3 @@ export function decodeActivityPreview(frame) {
     }
     throw new Error('ACP_ACTIVITY_CORRUPT: invalid compressed activity preview');
 }
-//# sourceMappingURL=activity-preview.js.map

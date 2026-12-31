@@ -1,6 +1,6 @@
-import { createPreToolDenialAudit } from "../../domain/policy/events.js";
-import { permissionCopy } from "../../domain/policy/permission-copy.js";
-import { hostLocale } from "./host-locale.js";
+import { createPreToolDenialAudit } from '../../domain/policy/events.js';
+import { permissionCopy } from '../../domain/policy/permission-copy.js';
+import { hostLocale } from './host-locale.js';
 /** The pre-execution hook owns its own audit. Native cards and their options are created later by the CLI. */
 export function agyPreToolPolicy(ctx, dshSessionId, append) {
     const currentAgent = () => ctx.get('agents', false)?.get(dshSessionId);
@@ -47,4 +47,3 @@ export function agyPreToolPolicy(ctx, dshSessionId, append) {
         },
     };
 }
-//# sourceMappingURL=agy-pre-tool-policy.js.map

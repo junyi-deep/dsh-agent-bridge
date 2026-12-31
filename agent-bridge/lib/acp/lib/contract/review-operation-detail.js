@@ -1,4 +1,4 @@
-import { isSensitiveActivityField, redactSecretText } from "./redaction.js";
+import { isSensitiveActivityField, redactSecretText } from './redaction.js';
 const hidden = '<redacted>';
 const maxField = 4096;
 const maxArgs = 32;
@@ -258,4 +258,3 @@ export function reviewOperationDetail(toolCall) {
         paths: pathsOf(paths),
     });
 }
-//# sourceMappingURL=review-operation-detail.js.map

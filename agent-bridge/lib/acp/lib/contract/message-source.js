@@ -9,4 +9,3 @@ export function isAutoResumeMessage(message) {
 export function isShareViewerMessage({ source }) {
     return !!source && 'principal' in source && String(source.principal?.kind) === 'share-viewer';
 }
-//# sourceMappingURL=message-source.js.map

@@ -1,4 +1,4 @@
-import { currentProjections } from "../composition/current-projections.js";
+import { currentProjections } from '../composition/current-projections.js';
 export function installExternalChildCatalog(ctx, store, sidecar) {
     const pending = new Map();
     const publishing = new Map();
@@ -92,4 +92,3 @@ export function installExternalChildCatalog(ctx, store, sidecar) {
             await publish(parent);
     };
 }
-//# sourceMappingURL=catalog-publication.js.map

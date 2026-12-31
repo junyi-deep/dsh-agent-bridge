@@ -14,4 +14,3 @@ export async function readObservedEvents(cut, from = 0, to = observedLength(cut)
         throw new Error('Incomplete DSH observation range');
     return events;
 }
-//# sourceMappingURL=observation-events.js.map

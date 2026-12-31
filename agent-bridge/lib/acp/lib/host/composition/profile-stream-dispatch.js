@@ -1,8 +1,8 @@
-import { hostLocale } from "./host-locale.js";
+import { hostLocale } from './host-locale.js';
 import { isDeepStrictEqual } from 'node:util';
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { AcpLocalSettlementError } from "./local-settlement.js";
-import { StreamHandoff } from "./stream-handoff.js";
+import { AcpLocalSettlementError } from './local-settlement.js';
+import { StreamHandoff } from './stream-handoff.js';
 function auxiliaryGuidance(purpose, zh) {
     switch (purpose) {
         case 'auto-review':
@@ -252,4 +252,3 @@ export class ProfileStreamDispatch {
         }
     }
 }
-//# sourceMappingURL=profile-stream-dispatch.js.map

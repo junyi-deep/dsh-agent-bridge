@@ -1,6 +1,6 @@
 import { SessionId } from '@deepseek-ai/dsh-session/types';
 import { isDeepStrictEqual } from 'node:util';
-import { acpOptionsSnapshotOf } from "../../persistence/options-snapshot.js";
+import { acpOptionsSnapshotOf } from '../../persistence/options-snapshot.js';
 export function directoryForkSettlementKey(agentSessionId, generation) {
     return JSON.stringify(['directory-fork', agentSessionId, generation]);
 }
@@ -206,4 +206,3 @@ export function terminalBindingSettlement({ sessionKey, dispatchKey, session, bi
         committed: () => committedBindingAfterSettle,
     };
 }
-//# sourceMappingURL=profile-binding-settlement.js.map

@@ -1,5 +1,5 @@
-import { hasLocalToolHost } from "../handoff/execution-host.js";
-import { nativeToolProvider } from "./native-tool-provider.js";
+import { hasLocalToolHost } from '../handoff/execution-host.js';
+import { nativeToolProvider } from './native-tool-provider.js';
 // This is only a refresh hint. Never extract a ref, URL or repository from
 // Agent messages, shell arguments or output. DSH inspects the followed checkout,
 // coalesces inspections and owns upstream discovery and dismissed bindings.
@@ -37,4 +37,3 @@ export function revisitForgePanel(ctx, agent, definition, command, result, signa
         // The optional panel can disappear during settlement. Never retry a shell command for a UI failure.
     }
 }
-//# sourceMappingURL=forge-panel.js.map

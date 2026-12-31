@@ -108,4 +108,3 @@ export function acpCapabilityMatrix(caps, host = { imageInput: false }) {
         },
     ];
 }
-//# sourceMappingURL=capability-matrix.js.map

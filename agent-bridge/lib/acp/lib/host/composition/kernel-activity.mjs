@@ -3,14 +3,15 @@
 // Recognize a *previously committed* owner only at the journal read boundary.
 // Never substitute a live model selection, or alter admission/dispatch ownership.
 export async function journalOwner(sidecar, sid) {
-  if (!sidecar) return false
-  if (await sidecar.hasDurableActivityOwner(sid)) return true
-  const db = sidecar.openIfExists?.()
-  if (!db?.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='bridge_kernel_slots'").get())
-    return false
-  const saved = db
-    .prepare(
-      `
+    if (!sidecar)
+        return false;
+    if (await sidecar.hasDurableActivityOwner(sid))
+        return true;
+    const db = sidecar.openIfExists?.();
+    if (!db?.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='bridge_kernel_slots'").get())
+        return false;
+    const saved = db
+        .prepare(`
     SELECT parked.workspace, parked.provider, parked.native_id, audit.time, audit.payload
       FROM bridge_kernel_slots AS parked
       JOIN bridge_kernel_slots AS current_slot ON current_slot.sid = parked.sid
@@ -28,17 +29,15 @@ export async function journalOwner(sidecar, sid) {
        AND NOT EXISTS (SELECT 1 FROM bindings WHERE dsh_session_id = parked.sid)
        AND NOT EXISTS (SELECT 1 FROM deleted_sessions WHERE session_id = parked.sid)
      ORDER BY parked.left_at DESC LIMIT 1
-  `,
-    )
-    .get(sid)
-  // The new binding may have committed while the initial owner read yielded.
-  if (!saved) return sidecar.hasDurableActivityOwner(sid)
-  const binding = sidecar.parseBindingRow(saved)
-  return (
-    !!binding &&
-    binding.provider === saved.provider &&
-    'acp-' + binding.profileId === saved.provider &&
-    binding.agentSessionId === saved.native_id &&
-    (binding.workspaceId == null || binding.workspaceId === saved.workspace)
-  )
+  `)
+        .get(sid);
+    // The new binding may have committed while the initial owner read yielded.
+    if (!saved)
+        return sidecar.hasDurableActivityOwner(sid);
+    const binding = sidecar.parseBindingRow(saved);
+    return (!!binding &&
+        binding.provider === saved.provider &&
+        'acp-' + binding.profileId === saved.provider &&
+        binding.agentSessionId === saved.native_id &&
+        (binding.workspaceId == null || binding.workspaceId === saved.workspace));
 }

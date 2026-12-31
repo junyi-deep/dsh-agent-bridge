@@ -1,7 +1,7 @@
 import { lstat, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import { isReviewEnvironmentKey } from "../subprocess.js";
+import { isReviewEnvironmentKey } from '../subprocess.js';
 const importSources = [
     'agents_standard',
     'cursor',
@@ -100,4 +100,3 @@ export async function openReviewWorkspace(profileEnv) {
         throw error;
     }
 }
-//# sourceMappingURL=review-workspace.js.map

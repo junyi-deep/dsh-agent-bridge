@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { open, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ApprovalReviewError } from "../../../contract/approval-review.js";
+import { ApprovalReviewError } from '../../../contract/approval-review.js';
 /**
  * Devin 3000.14.30821 resolves governance plugins during session/new. Even with personal
  * imports disabled, a required plugin can change the reviewer's rules or register hooks/MCP.
@@ -47,4 +47,3 @@ async function checkRegistry(workspaceRoot) {
         }
     }
 }
-//# sourceMappingURL=review-extensions.js.map

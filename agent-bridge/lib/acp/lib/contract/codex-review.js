@@ -1,6 +1,6 @@
-import { isReviewEnvironmentKey } from "./review-source.js";
-import { validExecutableCommand } from "./agent-config.js";
-import { ACP_CONFIG_IDENTIFIER_MAX } from "./config-options.js";
+import { isReviewEnvironmentKey } from './review-source.js';
+import { validExecutableCommand } from './agent-config.js';
+import { ACP_CONFIG_IDENTIFIER_MAX } from './config-options.js';
 /** 2.17.0 bundles the first Codex CLI verified to acknowledge isolatedDynamicTools.
  * The App Server version and the actual thread are checked separately at runtime. */
 export function supportsIsolatedCodexReview(version) {
@@ -22,4 +22,3 @@ export function isCodexReviewModel(value) {
         value.length <= ACP_CONFIG_IDENTIFIER_MAX &&
         /^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]*$/.test(value));
 }
-//# sourceMappingURL=codex-review.js.map

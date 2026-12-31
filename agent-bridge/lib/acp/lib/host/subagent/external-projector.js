@@ -60,10 +60,10 @@ import { foldSubagentDescriptor, SUBAGENT_DESCRIPTOR_VERSION } from '@deepseek-a
 import { AssistantStreamAccumulator } from '@deepseek-ai/dsh-llm';
 import { MessageId } from '@deepseek-ai/dsh-llm';
 import { SessionAlreadyExistsError, SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence';
-import { EXTERNAL_CHILD_RESULT_PREVIEW_LIMIT, } from "../../domain/subagent/external-delegation.js";
-import { redactSecretText } from "../../domain/observability/redaction.js";
-import { EXTERNAL_SUBAGENT_DESCRIPTOR_PROVIDER, EXTERNAL_SUBAGENT_ACTIVITY_ANCHOR, } from "../../contract/external-subagent.js";
-export { EXTERNAL_SUBAGENT_ACTIVITY_ANCHOR, EXTERNAL_SUBAGENT_DESCRIPTOR_PROVIDER, } from "../../contract/external-subagent.js";
+import { EXTERNAL_CHILD_RESULT_PREVIEW_LIMIT, } from '../../domain/subagent/external-delegation.js';
+import { redactSecretText } from '../../domain/observability/redaction.js';
+import { EXTERNAL_SUBAGENT_DESCRIPTOR_PROVIDER, EXTERNAL_SUBAGENT_ACTIVITY_ANCHOR, } from '../../contract/external-subagent.js';
+export { EXTERNAL_SUBAGENT_ACTIVITY_ANCHOR, EXTERNAL_SUBAGENT_DESCRIPTOR_PROVIDER, } from '../../contract/external-subagent.js';
 function canonical(value) {
     if (Array.isArray(value))
         return `[${value.map(canonical).join(',')}]`;
@@ -244,12 +244,18 @@ function sameProjection(existing, expected) {
         return false;
     // The complete current projection must match, including the durable stream.
     const end = expected.events.length;
-    if (canonical(existing.events.slice(0, end)) !== canonical(expected.events)) return false;
-    if (existing.events.length === end) return true;
-    if (end !== 7 || expected.events[6]?.type !== 'turn/end') return false;
+    if (canonical(existing.events.slice(0, end)) !== canonical(expected.events))
+        return false;
+    if (existing.events.length === end)
+        return true;
+    if (end !== 7 || expected.events[6]?.type !== 'turn/end')
+        return false;
     validateSessionLog(expected.header, existing.events, SessionLogOffset(0));
-    return existing.events.slice(end).every(event => event.type === 'subagent/catalog' &&
-        event.data?.version === 0 && event.data.mode === 'one-shot' &&
+    return existing.events
+        .slice(end)
+        .every((event) => event.type === 'subagent/catalog' &&
+        event.data?.version === 0 &&
+        event.data.mode === 'one-shot' &&
         /^session-dsh-acp-[0-9a-f]{32}$/.test(event.data.childId));
 }
 function object(value) {
@@ -633,43 +639,48 @@ export class ExternalSubagentProjector {
         }
     }
 }
-//# sourceMappingURL=external-projector.js.map
 export async function publishColdChild(storage, persistence, header, label) {
-  const parentId = header.parentSession
-  const deleted = () => storage.isSessionDeleted(parentId) || storage.isSessionDeleted(header.id)
-  if (deleted()) return
-  const [record] = await storage.activitySnapshot(parentId, 1, {
-    ownerDshSessionId: parentId,
-    promptAnchorMessageId: EXTERNAL_SUBAGENT_ACTIVITY_ANCHOR,
-  })
-  if (deleted()) return
-  const expected = record && storedProjection(record)?.expected
-  if (
-    !expected ||
-    record.status !== 'completed' ||
-    expected.header.id !== parentId ||
-    header.cwd !== expected.header.cwd ||
-    header.delegationDepth !== expected.header.delegationDepth + 1
-  )
-    throw new Error('ACP_SUBAGENT_PARENT_NOT_DURABLE')
-  const writer = await persistence.open(parentId, 'write')
-  try {
-    const { events } = await writer.read()
-    // A deletion may have won while we were waiting for the cold parent writer.
-    if (deleted()) return
-    if (!sameProjection({ meta: writer.header, events }, expected))
-      throw new Error('ACP_SUBAGENT_PROJECTION_CONFLICT')
-    if (events.some((event) => event.type === 'subagent/catalog' && event.data.childId === header.id)) return
-    const catalog = {
-      type: 'subagent/catalog',
-      seq: SessionSeq(events.length),
-      time: Date.now(),
-      data: { version: 0, childId: header.id, childCreatedAt: header.createdAt, mode: 'one-shot', label },
+    if (!header.parentSession)
+        return;
+    const parentId = header.parentSession;
+    const deleted = () => storage.isSessionDeleted(parentId) || storage.isSessionDeleted(header.id);
+    if (deleted())
+        return;
+    const [record] = await storage.activitySnapshot(parentId, 1, {
+        ownerDshSessionId: parentId,
+        promptAnchorMessageId: EXTERNAL_SUBAGENT_ACTIVITY_ANCHOR,
+    });
+    if (deleted())
+        return;
+    const expected = record && storedProjection(record)?.expected;
+    if (!expected ||
+        record.status !== 'completed' ||
+        expected.header.id !== parentId ||
+        header.cwd !== expected.header.cwd ||
+        expected.header.delegationDepth === undefined ||
+        header.delegationDepth !== expected.header.delegationDepth + 1)
+        throw new Error('ACP_SUBAGENT_PARENT_NOT_DURABLE');
+    const writer = await persistence.open(parentId, 'write');
+    try {
+        const { events } = await writer.read();
+        // A deletion may have won while we were waiting for the cold parent writer.
+        if (deleted())
+            return;
+        if (!sameProjection({ meta: writer.header, events }, expected))
+            throw new Error('ACP_SUBAGENT_PROJECTION_CONFLICT');
+        if (events.some((event) => event.type === 'subagent/catalog' && event.data.childId === header.id))
+            return;
+        const catalog = {
+            type: 'subagent/catalog',
+            seq: SessionSeq(events.length),
+            time: Date.now(),
+            data: { version: 0, childId: header.id, childCreatedAt: header.createdAt, mode: 'one-shot', label },
+        };
+        validateSessionLog(writer.header, [...events, catalog], SessionLogOffset(0));
+        await writer.append([catalog]);
+        await writer.flush();
     }
-    validateSessionLog(writer.header, [...events, catalog], SessionLogOffset(0))
-    await writer.append([catalog])
-    await writer.flush()
-  } finally {
-    await writer[Symbol.asyncDispose]()
-  }
+    finally {
+        await writer[Symbol.asyncDispose]();
+    }
 }

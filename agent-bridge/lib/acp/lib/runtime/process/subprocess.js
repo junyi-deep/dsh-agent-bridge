@@ -14,7 +14,7 @@
  *
  * 本包 tsconfig 用 `types: []`；本文件需要 node stream 类型，经 triple-slash
  * reference 显式引入 @types/node（同层 agent-process.ts 同款先例）。
- * @module @zaimokuza/dsh-acp-adapter/runtime/process/subprocess
+ * @module dsh-agent-bridge/runtime/process/subprocess
  */
 /**
  * 结构化窄化：候选值必须具备 spawn/resolveExecutable 两个方法（其余上游成员
@@ -53,4 +53,3 @@ export function isSubprocessLaunchFailure(error) {
         typeof syscall === 'string' &&
         (syscall.startsWith('spawn ') || syscall === 'execve'));
 }
-//# sourceMappingURL=subprocess.js.map

@@ -27,4 +27,3 @@ server.onclose = () => {
     void client?.close();
 };
 await server.connect(new StdioServerTransport());
-//# sourceMappingURL=team-mcp-stdio.js.map

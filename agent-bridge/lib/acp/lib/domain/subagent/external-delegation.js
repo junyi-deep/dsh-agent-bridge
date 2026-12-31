@@ -1,5 +1,5 @@
 /** Provider-specific ACP delegation evidence normalized without creating UI or DSH sessions. */
-import { nonTextContentFallback } from "../session/assistant-content.js";
+import { nonTextContentFallback } from '../session/assistant-content.js';
 export const EXTERNAL_CHILD_RESULT_PREVIEW_LIMIT = 4_000;
 export const EXTERNAL_DELEGATION_PENDING_LIMIT = 64;
 const NATIVE_CHILD_OMITTED_RESULT = '[ACP child result omitted after exceeding the 4000-character preview limit.]';
@@ -126,13 +126,16 @@ export class ExternalDelegationNormalizer {
             // Discard the whole preview on overflow. Slicing unredacted text can
             // split a secret and defeat the redaction applied before persistence.
             // Suppress only the exact Claude tool handback of a streamed child reply.
-            if (update.content?.type === 'text') {
-                if (record(update._meta?.claudeCode))
+            if (record(update.content) && update.content.type === 'text') {
+                const metadata = record(update._meta) ? update._meta.claudeCode : undefined;
+                if (record(metadata))
                     pending.hasClaudeText = true;
-                else if (pending.hasClaudeText && update._meta?.claudeCode === undefined &&
+                else if (pending.hasClaudeText &&
+                    metadata === undefined &&
                     typeof update.messageId === 'string' &&
                     (/^toolu?_/.test(update.messageId) || update.messageId.endsWith(':handback')) &&
-                    pending.resultChars === chunk.length && pending.resultChunks?.join('') === chunk)
+                    pending.resultChars === chunk.length &&
+                    pending.resultChunks?.join('') === chunk)
                     return undefined;
             }
             const nextChars = (pending.resultChars ?? 0) + chunk.length;
@@ -313,4 +316,3 @@ export class ExternalDelegationNormalizer {
         };
     }
 }
-//# sourceMappingURL=external-delegation.js.map

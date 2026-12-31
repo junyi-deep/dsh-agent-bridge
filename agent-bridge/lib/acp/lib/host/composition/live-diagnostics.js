@@ -1,5 +1,5 @@
 import { Context } from '@deepseek-ai/cordis';
-import { createLiveDiagnosticTrace } from "../../contract/live-diagnostic-trace.js";
+import { createLiveDiagnosticTrace } from '../../contract/live-diagnostic-trace.js';
 /** A disabled observer owned by this Host, shared across adapter remounts. */
 export function ensureHostLiveDiagnostics(ctx) {
     const root = ctx[Context.root];
@@ -15,4 +15,3 @@ export function ensureHostLiveDiagnostics(ctx) {
     }, 'dsh-acp: Host live diagnostics');
     return trace;
 }
-//# sourceMappingURL=live-diagnostics.js.map

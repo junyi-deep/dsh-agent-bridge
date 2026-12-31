@@ -1,6 +1,6 @@
-import { Service } from '@deepseek-ai/cordis';
+import { Context, Service } from '@deepseek-ai/cordis';
 import { scopeTarget } from '@deepseek-ai/dsh-scope';
-import { readExternalPolicyDecision, } from "../../contract/permission-policy.js";
+import { readExternalPolicyDecision, } from '../../contract/permission-policy.js';
 function freezeFacts(value) {
     if (value === null || typeof value !== 'object' || Object.isFrozen(value))
         return;
@@ -143,4 +143,3 @@ export default class AcpPermissionPolicy extends Service {
         return result.promise;
     }
 }
-//# sourceMappingURL=external-permission-policy.js.map

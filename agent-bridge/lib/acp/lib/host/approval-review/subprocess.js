@@ -1,4 +1,4 @@
-import { isReviewEnvironmentKey } from "../../contract/review-source.js";
+import { isReviewEnvironmentKey } from '../../contract/review-source.js';
 export { isReviewEnvironmentKey };
 /** Host subprocess merges a scrubbed parent environment. Remove inherited CLI, loader and config overrides too. */
 export function privateReviewSubprocess(host) {
@@ -13,4 +13,3 @@ export function privateReviewSubprocess(host) {
         },
     };
 }
-//# sourceMappingURL=subprocess.js.map

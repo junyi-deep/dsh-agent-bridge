@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { queryExecutableVersion } from "../../runtime/process/executable-version.js";
-import { readAccountCli } from "./cli.js";
-import { windowsAgentCommand } from "../../runtime/process/windows-npm-launch.js";
-import { readHookJson } from "../../runtime/process/agy-hook-wire.js";
-import { agyFields, record } from "./fields.js";
+import { queryExecutableVersion } from '../../runtime/process/executable-version.js';
+import { readAccountCli } from './cli.js';
+import { windowsAgentCommand } from '../../runtime/process/windows-npm-launch.js';
+import { readHookJson } from '../../runtime/process/agy-hook-wire.js';
+import { agyFields, record } from './fields.js';
 const PLAN_AFTER_QUOTA_MS = 400;
 const noAccount = { plan: null, credits: null, windows: [] };
 // agy normally opens the system browser if its saved login expires. Keep local keychain
@@ -164,4 +164,3 @@ export async function readAntigravityAccount(seam, profile, signal, platform = p
         return usage;
     }
 }
-//# sourceMappingURL=antigravity.js.map

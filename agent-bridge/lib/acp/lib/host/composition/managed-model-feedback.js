@@ -1,9 +1,9 @@
 import { LlmError } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
-import { isOpenCodePeer, openCodeInlineModelFacts } from "../../agents/opencode.js";
-import { acpLaunchFingerprint, acpLaunchFingerprintsCompatible } from "../../domain/session/launch-fingerprint.js";
-import { ACP_SNAPSHOT_FIELD_MAX } from "../../persistence/options-snapshot.js";
-import { acpCanonicalHash16, modeIntentBindingKey, } from "../../persistence/sidecar.js";
+import { isOpenCodePeer, openCodeInlineModelFacts } from '../../agents/opencode.js';
+import { acpLaunchFingerprint, acpLaunchFingerprintsCompatible } from '../../domain/session/launch-fingerprint.js';
+import { ACP_SNAPSHOT_FIELD_MAX } from '../../persistence/options-snapshot.js';
+import { acpCanonicalHash16, modeIntentBindingKey, } from '../../persistence/sidecar.js';
 /** Observe only updates delivered to this prompt on the original ACP session.
  * A model change within a turn makes its attribution ambiguous. */
 export class ManagedModelTurnObservation {
@@ -147,4 +147,3 @@ export function assertManagedModelImageInput(binding, profile, model, agentSuppo
         });
     }
 }
-//# sourceMappingURL=managed-model-feedback.js.map

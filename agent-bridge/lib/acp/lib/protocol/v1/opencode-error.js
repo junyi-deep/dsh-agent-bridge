@@ -1,4 +1,4 @@
-import { plainToolRecord } from "../../agents/mcp-tool.js";
+import { plainToolRecord } from '../../agents/mcp-tool.js';
 // OpenCode 2.6.7 moved just provider.quota to -32003. Older versions
 // use -32603 for both hard quotas and request throttling (HTTP 429).
 function sessionFailure(error) {
@@ -99,4 +99,3 @@ export function openCodeFailureHint(error, zh) {
                 return zh ? '模型服务的额度已用完，请检查账户用量。' : 'You’ve used your quota. Check usage with your provider.';
     }
 }
-//# sourceMappingURL=opencode-error.js.map

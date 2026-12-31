@@ -1,11 +1,11 @@
 /** ACP protocol streams, command outcomes and bounded host-managed process cleanup. */
 /// <reference types="node" />
 import { PassThrough } from 'node:stream';
-import { DEFAULT_STDERR_MAX_BYTES, DEFAULT_STDERR_MAX_LINES, StderrPrivateKeyScanner, StderrRing, defaultRedactStderrLine, } from "./stderr.js";
-import { observeSubprocessExit, stopSubprocess } from "./cleanup.js";
-import { processWarningReporter } from "./warnings.js";
-import { isSubprocessLaunchFailure } from "./subprocess.js";
-import { waitWithin } from "./timeout.js";
+import { DEFAULT_STDERR_MAX_BYTES, DEFAULT_STDERR_MAX_LINES, StderrPrivateKeyScanner, StderrRing, defaultRedactStderrLine, } from './stderr.js';
+import { observeSubprocessExit, stopSubprocess } from './cleanup.js';
+import { processWarningReporter } from './warnings.js';
+import { isSubprocessLaunchFailure } from './subprocess.js';
+import { waitWithin } from './timeout.js';
 /** 拆除梯子第 1 级缺省：stdin EOF 后的等待窗口（毫秒）。 */
 export const DEFAULT_EOF_GRACE_MS = 500;
 /** 拆除梯子第 2 级缺省：provider 的终止宽限（spawn spec 的 graceMs，毫秒）。 */
@@ -323,4 +323,3 @@ export class AcpAgentProcess {
         this.stderrLineActive = false;
     }
 }
-//# sourceMappingURL=agent-process.js.map

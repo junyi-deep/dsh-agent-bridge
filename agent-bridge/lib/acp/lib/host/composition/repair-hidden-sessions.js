@@ -55,11 +55,11 @@ import { checkSessionLog, SessionId, SessionLogOffset, } from '@deepseek-ai/dsh-
 import { ArraySessionData, ReadonlyArraySessionData } from '@deepseek-ai/dsh-session-data';
 import { pluginRecordOf, Session as StoredSession } from '@deepseek-ai/dsh-session-store';
 import { SessionAlreadyOwnedError, SessionFormatUnsupportedError, SessionPersistenceCorruptionError, SessionPersistenceNotFoundError, } from '@deepseek-ai/dsh-session-persistence';
-import { currentProjections } from "./current-projections.js";
-import { handoffWorkspaces } from "../handoff/destination.js";
-import { firstTurnOptionsRecord } from "../../domain/session/first-turn-options.js";
-import { unsentModelSwitchRecord } from "../../domain/session/unsent-model-switch.js";
-import { acpCanonicalHash16 } from "../../persistence/sidecar-values.js";
+import { currentProjections } from './current-projections.js';
+import { handoffWorkspaces } from '../handoff/destination.js';
+import { firstTurnOptionsRecord } from '../../domain/session/first-turn-options.js';
+import { unsentModelSwitchRecord } from '../../domain/session/unsent-model-switch.js';
+import { acpCanonicalHash16 } from '../../persistence/sidecar-values.js';
 /**
  * Cache.write needs a Session. Its readonlyView and every state must end at the
  * physical log, even for an interrupted turn. Replay the surface in a separate
@@ -327,4 +327,3 @@ export async function repairHiddenAcpSessions(ctx, sidecar, signal) {
         }
     }
 }
-//# sourceMappingURL=repair-hidden-sessions.js.map

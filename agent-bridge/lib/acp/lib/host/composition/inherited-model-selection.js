@@ -1,7 +1,7 @@
-import { currentProjections } from "./current-projections.js";
-import { selectSessionModel } from "./session-model-selection.js";
-import { acpDeclaredModelRoute, acpModelConfigOption, isAcpAgentManagedModel } from "../../contract/model-selection.js";
-import { localSubagentIdentity } from "../subagent/tree.js";
+import { currentProjections } from './current-projections.js';
+import { selectSessionModel } from './session-model-selection.js';
+import { acpDeclaredModelRoute, acpModelConfigOption, isAcpAgentManagedModel } from '../../contract/model-selection.js';
+import { localSubagentIdentity } from '../subagent/tree.js';
 /** Keep the native picker usable for defaults and conversations saved before it listed only named models. */
 export function installInheritedModelSelection(ctx, adapterFor) {
     ctx.inject(['agents', 'sessionProjections', 'acpSessionFacts'], async (child) => {
@@ -59,4 +59,3 @@ export function installInheritedModelSelection(ctx, adapterFor) {
         await Promise.all(child.agents.list().map((agent) => apply(agent)));
     });
 }
-//# sourceMappingURL=inherited-model-selection.js.map

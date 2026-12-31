@@ -1,8 +1,8 @@
-import { reviewSources, reviewSourceVia } from "../../contract/review-source.js";
-import { isApprovalReviewFailureCode } from "../../contract/approval-review.js";
-import { readReviewOperationDetail, reviewOperationDetail, safeReviewExplanation, } from "../../contract/review-operation-detail.js";
-import { reviewOperation, REVIEW_HISTORY_PAGE_SIZE, } from "../../contract/review-history.js";
-import { redactSecretText } from "../../domain/policy/events.js";
+import { reviewSources, reviewSourceVia } from '../../contract/review-source.js';
+import { isApprovalReviewFailureCode } from '../../contract/approval-review.js';
+import { readReviewOperationDetail, reviewOperationDetail, safeReviewExplanation, } from '../../contract/review-operation-detail.js';
+import { reviewOperation, REVIEW_HISTORY_PAGE_SIZE, } from '../../contract/review-history.js';
+import { redactSecretText } from '../../domain/policy/events.js';
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value
@@ -129,4 +129,3 @@ export function projectApprovalReviewPage(entries) {
     const reviews = records.slice(0, REVIEW_HISTORY_PAGE_SIZE);
     return { reviews, nextBeforeSeq: reviews[reviews.length - 1].reviewSeq };
 }
-//# sourceMappingURL=review-history.js.map

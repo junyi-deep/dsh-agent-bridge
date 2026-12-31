@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { ApprovalReviewError } from "../../../contract/approval-review.js";
-import { MAX_REVIEW_OUTPUT_BYTES, readReviewDecision } from "../decision.js";
-import { ReviewRouting } from "./routing.js";
+import { ApprovalReviewError } from '../../../contract/approval-review.js';
+import { MAX_REVIEW_OUTPUT_BYTES, readReviewDecision } from '../decision.js';
+import { ReviewRouting } from './routing.js';
 const unavailable = () => new ApprovalReviewError('unverified-reviewer');
 // Keep an isolated review failure separate from the conversation's quota.
 // Server messages, retry hints and arbitrary nested fields stay private.
@@ -217,4 +217,3 @@ export async function reviewConversation(frames, stdin, cwd, model, prompt, befo
             throw unavailable();
     }
 }
-//# sourceMappingURL=protocol.js.map

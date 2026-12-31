@@ -1,9 +1,9 @@
-import { isReviewModelId, nativeReviewProvider } from "../../contract/review-source.js";
-import { ApprovalReviewError } from "../../contract/approval-review.js";
-import { redactSecretText } from "../../domain/policy/events.js";
-import { acpCanonicalHash16 } from "../../persistence/sidecar.js";
-import { waitWithin } from "../../runtime/process/timeout.js";
-import { reviewNativeText } from "../approval-review/native.js";
+import { isReviewModelId, nativeReviewProvider } from '../../contract/review-source.js';
+import { ApprovalReviewError } from '../../contract/approval-review.js';
+import { redactSecretText } from '../../domain/policy/events.js';
+import { acpCanonicalHash16 } from '../../persistence/sidecar.js';
+import { waitWithin } from '../../runtime/process/timeout.js';
+import { reviewNativeText } from '../approval-review/native.js';
 /** Intersect the active registry with the native settings directory. Never probe an ACP route. */
 function routes(ctx, only) {
     const active = new Map(ctx.llm.listProviders().map((p) => [p.id, p.name]));
@@ -96,4 +96,3 @@ export function bindNativeReview(ctx, selection) {
         },
     };
 }
-//# sourceMappingURL=native-review.js.map

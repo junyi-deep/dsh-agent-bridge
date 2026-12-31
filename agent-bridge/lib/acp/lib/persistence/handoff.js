@@ -27,4 +27,3 @@ export const handoffRecordSchema = z.object({
     locale: z.enum(['en', 'zh']),
     revision: z.number().int().nonnegative(),
 });
-//# sourceMappingURL=handoff.js.map

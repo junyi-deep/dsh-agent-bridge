@@ -1,10 +1,4 @@
-/**
- * Settings namespace storing the ACP agent list.
- * 当前设置区段与包名一致。旧 `dsh-acp` settings 由
- * `src/host/composition/legacy-settings.ts` 导入；sidecar 根目录仍使用
- * `src/persistence/sidecar.ts` 中的 `dshHomePath('dsh-acp')`。
- */
-export const ACP_SETTINGS_NS = 'sat-acp';
+export const ACP_SETTINGS_NS = 'dsh-agent-bridge';
 /** LLM route id prefix; agent `<id>` routes as `acp-<id>`. */
 const ACP_ROUTE_PREFIX = 'acp-';
 /**
@@ -32,6 +26,10 @@ export function acpAgentIdFromRoute(provider) {
     const id = provider.slice(ACP_ROUTE_PREFIX.length);
     return ACP_AGENT_ID_PATTERN.test(id) ? id : undefined;
 }
+export function profileDisplayName({ name, nativeKernel }) {
+    const protocol = nativeKernel === 'claude' ? 'Stream JSON' : nativeKernel === 'codex' ? 'App Server' : 'ACP';
+    return name + ' · ' + protocol;
+}
 /** Identity of a probe result. Labels, login guidance and environment ordering do not change the launch. */
 export function acpProbeConfigKey(config) {
     const envKeys = Object.keys(config.env).sort();
@@ -55,8 +53,6 @@ function shortSecretHash(value) {
 }
 /** 所有可显式绑定的合法 runtime（settings schema 使用）。 */
 export const ACP_AGENT_IDS = ['devin', 'codex', 'claude', 'codebuddy', 'antigravity'];
-/** Profile-ID fallback predates explicit runtime bindings and is limited to the original supported IDs. */
-const LEGACY_RUNTIME_IDS = ['devin', 'codex', 'claude'];
 const RUNTIME_REGISTRY_IDS = {
     devin: 'devin',
     codex: 'codex-acp',
@@ -64,12 +60,11 @@ const RUNTIME_REGISTRY_IDS = {
     codebuddy: 'codebuddy-code',
     antigravity: 'antigravity-acp',
 };
-/** Explicit binding wins; only the original built-in profile IDs retain legacy fallback. */
+// Profile IDs are opaque. A custom launch can share a product name.
 export function effectiveRuntimeOf(id, config) {
     if (retiredAgentReason(id, config) !== undefined)
         return undefined;
-    return (config?.runtime ??
-        (LEGACY_RUNTIME_IDS.includes(id) ? id : undefined));
+    return config?.runtime;
 }
 /** Retained settings are never silently rebound to generic ACP or launched. */
 export function retiredAgentReason(id, config) {
@@ -86,4 +81,3 @@ export function catalogIdOf(id, config) {
 export function runtimeForCatalogId(id) {
     return ACP_AGENT_IDS.find((runtime) => RUNTIME_REGISTRY_IDS[runtime] === id);
 }
-//# sourceMappingURL=agent-config.js.map

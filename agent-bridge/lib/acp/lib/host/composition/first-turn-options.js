@@ -1,6 +1,6 @@
 import { LlmError } from '@deepseek-ai/dsh-llm';
-import { acpModelSelection } from "../../contract/model-selection.js";
-import { acpSelectOption, isAcpModelOrReasoningOption } from "../../contract/config-options.js";
+import { acpModelSelection } from '../../contract/model-selection.js';
+import { acpSelectOption, isAcpModelOrReasoningOption } from '../../contract/config-options.js';
 /** Probe sessions are disposable. An explicitly probed model may withdraw any option,
  * including the canonical mode. Never revive it from the initial legacy mode list. */
 export function discoveredSessionOptions(source, model) {
@@ -103,4 +103,3 @@ export function withPreselection(snapshot, pending) {
             : {}),
     };
 }
-//# sourceMappingURL=first-turn-options.js.map

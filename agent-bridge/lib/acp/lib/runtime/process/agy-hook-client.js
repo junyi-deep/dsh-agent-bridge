@@ -1,6 +1,6 @@
 /** Google PreToolUse command. Forward only the tool facts, never the user's prompt or transcript. */
 import { request } from 'node:http';
-import { HOOK_DEADLINE_MS, HOOK_KEY_ENV, HOOK_SOCKET_ENV, HOOK_UNAVAILABLE, isAgyHookInput, readHookJson, } from "./agy-hook-wire.js";
+import { HOOK_DEADLINE_MS, HOOK_KEY_ENV, HOOK_SOCKET_ENV, HOOK_UNAVAILABLE, isAgyHookInput, readHookJson, } from './agy-hook-wire.js';
 async function decision() {
     const socketPath = process.env[HOOK_SOCKET_ENV];
     const key = process.env[HOOK_KEY_ENV];
@@ -46,4 +46,3 @@ async function decision() {
     return HOOK_UNAVAILABLE;
 }
 process.stdout.write(JSON.stringify(await decision().catch(() => HOOK_UNAVAILABLE)) + '\n');
-//# sourceMappingURL=agy-hook-client.js.map

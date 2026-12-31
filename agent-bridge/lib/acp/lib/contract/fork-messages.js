@@ -142,4 +142,3 @@ export function acpDirectoryForkMessage(locale, action, unsupported) {
         return acpForkMessage(locale, action);
     return acpForkMessage(locale, action === 'keepDirectory' ? 'unverifiedKeepDirectory' : 'unverifiedRestoreDirectory');
 }
-//# sourceMappingURL=fork-messages.js.map

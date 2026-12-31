@@ -20,4 +20,3 @@ export function watchSessionTool(owner, scope, enabled, mount) {
     scope.effect(() => owner.on('loader/volatile-update', refresh));
     return refresh();
 }
-//# sourceMappingURL=optional-session-tool.js.map

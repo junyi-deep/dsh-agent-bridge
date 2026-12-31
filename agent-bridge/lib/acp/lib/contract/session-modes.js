@@ -1,4 +1,4 @@
-import { acpSelectOption } from "./config-options.js";
+import { acpSelectOption } from './config-options.js';
 export function teamModeChoices(snapshot) {
     const option = acpSelectOption(snapshot.configOptions, 'mode');
     if (option !== undefined) {
@@ -33,4 +33,3 @@ export function teamModeLabel(snapshot, fallback) {
         return modeOption.currentValue;
     return snapshot.currentModeId ?? fallback;
 }
-//# sourceMappingURL=session-modes.js.map

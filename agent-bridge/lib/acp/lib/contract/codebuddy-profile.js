@@ -17,4 +17,3 @@ export function isAnonymousCodeBuddyLaunch(profile) {
         /^@tencent-ai\/codebuddy-code(?:@[\w.+-]+)?$/u.test(args[index] ?? '') &&
         args[index + 1] === '--acp');
 }
-//# sourceMappingURL=codebuddy-profile.js.map

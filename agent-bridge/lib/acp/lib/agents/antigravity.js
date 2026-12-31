@@ -1,4 +1,4 @@
-import { plainToolRecord, qualifiedMcpTool } from "./mcp-tool.js";
+import { plainToolRecord, qualifiedMcpTool } from './mcp-tool.js';
 // agy 1.5.30 can terminate successfully with only this notice. Match the entire
 // assistant reply, never a fragment inside a normal response or tool output.
 export function antigravityVerificationNotice() {
@@ -229,4 +229,3 @@ export function antigravityPresentationTool(call, serverName) {
         ? name
         : undefined;
 }
-//# sourceMappingURL=antigravity.js.map

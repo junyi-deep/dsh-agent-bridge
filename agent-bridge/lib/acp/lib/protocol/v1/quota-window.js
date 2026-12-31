@@ -50,4 +50,3 @@ export class PromptQuotaWindows {
         return this.meters?.find((m) => m.poolId === poolId && m.meterId === meterId && m.resetsAt === resetsAt)?.window;
     }
 }
-//# sourceMappingURL=quota-window.js.map

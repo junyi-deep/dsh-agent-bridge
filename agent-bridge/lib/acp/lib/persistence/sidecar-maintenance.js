@@ -17,4 +17,3 @@ export function compactSidecar(dbPath, mode = 'compact') {
         worker.once('exit', (code) => reject(new Error(`Sidecar maintenance worker exited before reporting a result (${code})`)));
     });
 }
-//# sourceMappingURL=sidecar-maintenance.js.map

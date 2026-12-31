@@ -50,13 +50,13 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
-import { observedLength, readObservedEvents } from "./observation-events.js";
+import { observedLength, readObservedEvents } from './observation-events.js';
 import { isDeepStrictEqual } from 'node:util';
 import { buildForkSeed, SessionId, SessionSeq } from '@deepseek-ai/dsh-session';
-import { acpCanonicalHash16 } from "../../persistence/sidecar.js";
-import { acpReplayPayloadOf } from "../../domain/session/acp-replay-payload.js";
-import { AcpNativeForkError } from "../../domain/session/native-fork-error.js";
-import { acpForkMessage } from "../../contract/fork-messages.js";
+import { acpCanonicalHash16 } from '../../persistence/sidecar.js';
+import { acpReplayPayloadOf } from '../../domain/session/acp-replay-payload.js';
+import { AcpNativeForkError } from '../../domain/session/native-fork-error.js';
+import { acpForkMessage } from '../../contract/fork-messages.js';
 export function forkSourceHint(locale) {
     return acpForkMessage(locale, 'source');
 }
@@ -248,4 +248,3 @@ export async function registerNativeFork(ctx, sidecar, source) {
         throw new AcpNativeForkError('child-changed', 'ACP fork child changed while its source was being verified');
     await sidecar.recordNativeFork(source);
 }
-//# sourceMappingURL=native-fork.js.map

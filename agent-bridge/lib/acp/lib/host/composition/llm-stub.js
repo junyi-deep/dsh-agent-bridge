@@ -5,20 +5,20 @@
 /// <reference types="node" />
 import os from 'node:os';
 import { errorMessage } from '@deepseek-ai/dsh-error';
-import { acpRouteNames, disambiguateModelLabels } from "../../contract/model-labels.js";
+import { acpRouteNames, disambiguateModelLabels } from '../../contract/model-labels.js';
 import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
-import { acpProbeConfigKey, acpProbeFresh } from "../../domain/session/agent-config.js";
-import { effectiveRuntimeOf, retiredAgentReason } from "../../contract/agent-config.js";
-import { matchesReviewer } from "../../contract/review-cli.js";
-import { modelProbeOptions, supportsAgentManagedModels } from "../../agents/compatibility.js";
-import { acpConfigOptionsSnapshot } from "../../protocol/v1/config-options.js";
-import { optionsForModel, reasoningChoices } from "../../domain/session/acp-config-options.js";
-import { acpCanonicalHash16 } from "../../persistence/sidecar.js";
-import { AcpClientConnection } from "../../protocol/v1/connection.js";
-import { AcpClientError } from "../../protocol/v1/errors.js";
-import { providerFailureHint } from "../../protocol/v1/request-error.js";
-import { ACP_CURRENT_CONFIG_MODEL_ID, acpDeclaredModelRoute, acpModelConfigOption, acpModelSelection, } from "../../contract/model-selection.js";
-import { redactSecretText } from "../../domain/observability/redaction.js";
+import { acpProbeConfigKey, acpProbeFresh } from '../../domain/session/agent-config.js';
+import { effectiveRuntimeOf, profileDisplayName, retiredAgentReason } from '../../contract/agent-config.js';
+import { matchesReviewer } from '../../contract/review-cli.js';
+import { modelProbeOptions, supportsAgentManagedModels } from '../../agents/compatibility.js';
+import { acpConfigOptionsSnapshot } from '../../protocol/v1/config-options.js';
+import { optionsForModel, reasoningChoices } from '../../domain/session/acp-config-options.js';
+import { acpCanonicalHash16 } from '../../persistence/sidecar.js';
+import { AcpClientConnection } from '../../protocol/v1/connection.js';
+import { AcpClientError } from '../../protocol/v1/errors.js';
+import { providerFailureHint } from '../../protocol/v1/request-error.js';
+import { ACP_CURRENT_CONFIG_MODEL_ID, acpDeclaredModelRoute, acpModelConfigOption, acpModelSelection, } from '../../contract/model-selection.js';
+import { redactSecretText } from '../../domain/observability/redaction.js';
 /** Resolve ACP thought-level metadata into DSH's adapter-owned reasoning shape. */
 export function reasoningInfoFromConfigOptions(configOptions) {
     const choices = reasoningChoices(configOptions);
@@ -102,19 +102,19 @@ function acpProbeFailure(error, config) {
             return wrap(error.providerCode, providerFailureHint(error.providerCode, false) + ref);
         switch (error.kind) {
             case 'spawn-failure':
-                return wrap(error.kind, `Cannot start ACP agent command "${config.command}" (not found or not executable). Check its command and arguments in ACP settings${ref}`);
+                return wrap(error.kind, `Cannot start ACP agent command "${config.command}" (not found or not executable). Check its command and arguments in Agent Bridge settings${ref}`);
             case 'auth_required': {
                 const hint = config.loginHint === undefined ? 'sign in with the agent CLI' : `run \`${config.loginHint}\``;
-                return wrap(error.kind, `ACP agent "${config.command}" requires authentication. ${hint}, then re-check it in ACP settings${ref}`);
+                return wrap(error.kind, `ACP agent "${config.command}" requires authentication. ${hint}, then re-check it in Agent Bridge settings${ref}`);
             }
             case 'resource-exhausted':
                 return wrap(error.kind, `ACP agent "${config.command}" reported resource or usage quota exhaustion: ${boundedProbeDiagnostic(error.message) || 'resource exhausted'}${ref}`);
             case 'timeout':
-                return wrap(error.kind, `ACP agent "${config.command}" did not answer initialization or session configuration discovery before the probe timeout. Verify the command, then re-check it in ACP settings${ref}`);
+                return wrap(error.kind, `ACP agent "${config.command}" did not answer initialization or session configuration discovery before the probe timeout. Verify the command, then re-check it in Agent Bridge settings${ref}`);
             case 'aborted':
                 return wrap(error.kind, `ACP agent probe for "${config.command}" was cancelled${ref}`);
             case 'crash':
-                return wrap(error.kind, `The Agent disconnected during model discovery. Check its connection in ACP settings.${ref}`);
+                return wrap(error.kind, `The Agent disconnected during model discovery. Check its connection in Agent Bridge settings.${ref}`);
             case 'protocol-error':
                 return wrap(error.kind, `ACP agent probe protocol error: ${boundedProbeDiagnostic(error.message) || 'invalid ACP response'}${ref}`);
         }
@@ -211,7 +211,7 @@ export class AcpStubAdapter extends LlmAdapter {
         const config = this.options.agents().get(provider);
         // Unknown route (a stale registration mid-swap) degrades to the bare id —
         // LlmRuntime refuses an empty name, and the registry's facts guard real swaps.
-        return { id: provider, name: config === undefined ? provider : `${config.name} · ACP` };
+        return { id: provider, name: config === undefined ? provider : profileDisplayName(config) };
     }
     async listModels(provider, onProgress) {
         const config = this.options.agents().get(provider);
@@ -357,10 +357,13 @@ export class AcpStubAdapter extends LlmAdapter {
             };
             this.cache.set(provider, entry);
             const probed = probe.agentInfo?.name === 'OpenCode' && entry.result.modelConfigOptions === undefined
-                ? acpModelConfigOption(entry.result.configOptions)?.currentValue : undefined;
+                ? acpModelConfigOption(entry.result.configOptions)?.currentValue
+                : undefined;
             this.lastGoodCatalog.set(provider, {
                 key,
-                ...(probed ? { modelConfigOptions: { [probed]: entry.result.configOptions } } : {}),
+                ...(probed && entry.result.configOptions
+                    ? { modelConfigOptions: { [probed]: entry.result.configOptions } }
+                    : {}),
                 models,
                 configOptions: entry.result.configOptions,
                 ...(entry.result.modelConfigOptions === undefined
@@ -385,7 +388,7 @@ export class AcpStubAdapter extends LlmAdapter {
             const preparer = this.options.prepareProbe;
             preparation = preparer === undefined ? undefined : await preparer({ provider, config, argv });
             signal.throwIfAborted();
-            const runtimeId = effectiveRuntimeOf(provider.replace(/^acp-/, ''), config);
+            const runtimeId = config.acpKernel ?? effectiveRuntimeOf(provider.replace(/^acp-/, ''), config);
             // Resolve reasoning choices on the selected model before offering them to the user.
             const modelDiscovery = modelProbeOptions(runtimeId, config);
             const onProcessWarn = this.probeOptions.onProcessWarn ??
@@ -393,8 +396,9 @@ export class AcpStubAdapter extends LlmAdapter {
                     ? undefined
                     : (message) => this.options.onProcessWarn(provider, message));
             const probe = await AcpClientConnection.probe(preparation === undefined
-                ? { argv, cwd: os.tmpdir(), env: { ...config.env }, subprocess: resolution.seam }
+                ? { nativeKernel: config.nativeKernel, argv, cwd: os.tmpdir(), env: { ...config.env }, subprocess: resolution.seam }
                 : {
+                    nativeKernel: config.nativeKernel,
                     argv,
                     cwd: preparation.cwd ?? os.tmpdir(),
                     env: {},
@@ -463,4 +467,3 @@ export class AcpStubAdapter extends LlmAdapter {
         }
     }
 }
-//# sourceMappingURL=llm-stub.js.map

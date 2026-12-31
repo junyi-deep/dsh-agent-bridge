@@ -82,4 +82,3 @@ export function purgeSessionRows(db, sessions) {
     }
     db.prepare(`DELETE FROM retired_session_requests WHERE source_id IN ${gone}`).run(batch);
 }
-//# sourceMappingURL=session-deletion.js.map

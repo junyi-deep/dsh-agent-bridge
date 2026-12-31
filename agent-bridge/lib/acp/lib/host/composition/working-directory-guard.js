@@ -1,9 +1,9 @@
-import { registerNonFileGuard } from "../tools/native-file-routing.js";
+import { registerNonFileGuard } from '../tools/native-file-routing.js';
 import { HarnessError } from '@deepseek-ai/dsh-llm';
-import { acpForkMessage } from "../../contract/fork-messages.js";
-import { hostLocale } from "./host-locale.js";
-import { acpAgentIdFromRoute } from "../../domain/session/agent-config.js";
-import { serviceIdentity } from "./service-identity.js";
+import { acpForkMessage } from '../../contract/fork-messages.js';
+import { hostLocale } from './host-locale.js';
+import { acpAgentIdFromRoute } from '../../domain/session/agent-config.js';
+import { serviceIdentity } from './service-identity.js';
 /** Guard Git effects early and use native directory admission for every direct caller. */
 export function installWorkingDirectoryGuard(ctx, adapterFor, isForeignProvider, readBinding) {
     const profileOf = (agent) => {
@@ -128,4 +128,3 @@ export function installWorkingDirectoryGuard(ctx, adapterFor, isForeignProvider,
         });
     });
 }
-//# sourceMappingURL=working-directory-guard.js.map

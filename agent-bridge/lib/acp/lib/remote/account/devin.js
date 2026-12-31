@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
-import { devinLoginFile } from "./login.js";
+import { devinLoginFile } from './login.js';
 import { stripVTControlCharacters } from 'node:util';
-import { queryExecutableVersion } from "../../runtime/process/executable-version.js";
-import { devinPlan, record } from "./fields.js";
+import { queryExecutableVersion } from '../../runtime/process/executable-version.js';
+import { devinPlan, record } from './fields.js';
 const server = 'https://server.codeium.com';
 const endpoint = server + '/exa.seat_management_pb.SeatManagementService/GetUserStatus';
 const isOfficial = (value) => value === server || value === server + '/';
@@ -212,4 +212,3 @@ export async function readDevinQuota(seam, profile, output, signal, request) {
         return failed;
     }
 }
-//# sourceMappingURL=devin.js.map

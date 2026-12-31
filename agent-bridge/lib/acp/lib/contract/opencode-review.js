@@ -1,4 +1,4 @@
-import { ACP_CONFIG_IDENTIFIER_MAX } from "./config-options.js";
+import { ACP_CONFIG_IDENTIFIER_MAX } from './config-options.js';
 // Interactive forms, delegation and extension-defined tools have different decision owners.
 const reviewTools = new Set(['read', 'write', 'edit', 'patch', 'shell', 'glob', 'grep', 'webfetch', 'websearch']);
 export function isOpenCodeReviewTool(name) {
@@ -18,4 +18,3 @@ export function isOpenCodeReviewModel(value) {
         !value.endsWith('/') &&
         !value.includes('//'));
 }
-//# sourceMappingURL=opencode-review.js.map

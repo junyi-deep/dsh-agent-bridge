@@ -1,7 +1,7 @@
-import { plainToolRecord } from "../../agents/mcp-tool.js";
-import { FileObservationStore, reserveLocalFileMutation, } from "../../runtime/client-capabilities/filesystem.js";
-import { isProgramTool } from "./program-call-receipts.js";
-import { captureFileReadText } from "./native-file-routing.js";
+import { plainToolRecord } from '../../agents/mcp-tool.js';
+import { FileObservationStore, reserveLocalFileMutation, } from '../../runtime/client-capabilities/filesystem.js';
+import { isProgramTool } from './program-call-receipts.js';
+import { captureFileReadText } from './native-file-routing.js';
 class SessionFiles extends FileObservationStore {
     restored;
     sameVersion(left, right) {
@@ -222,4 +222,3 @@ export async function withFileObservations(ctx, session, callId, name, args, exe
             dispose();
     }
 }
-//# sourceMappingURL=file-observations.js.map

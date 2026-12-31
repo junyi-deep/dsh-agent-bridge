@@ -2,11 +2,11 @@
  * ACP errors carry stable codes and categories for recovery decisions, plus an
  * opaque correlation ID for matching logs and RemoteError details. Display
  * copy belongs to the Host/client presentation layers.
- * @module @zaimokuza/dsh-acp-adapter/protocol/v1/errors
+ * @module dsh-agent-bridge/protocol/v1/errors
  */
 /// <reference types="node" />
 import { randomBytes } from 'node:crypto';
-import { redactSecretText } from "../../contract/redaction.js";
+import { redactSecretText } from '../../contract/redaction.js';
 /** Stable codes shared by turn failures, provider diagnostics and Remote errors. */
 export const ACP_ERROR_CODES = {
     'spawn-failure': 'ACP_SPAWN_FAILURE',
@@ -78,4 +78,3 @@ export class AcpDisconnectedError extends AcpClientError {
         super('crash', 'The Agent disconnected.', details);
     }
 }
-//# sourceMappingURL=errors.js.map

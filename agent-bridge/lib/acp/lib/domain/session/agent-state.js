@@ -8,4 +8,3 @@ export function deriveAcpAgentState(hostCompatible, result) {
         return result.failureKind === 'auth_required' ? 'auth-required' : 'unavailable';
     return 'ready';
 }
-//# sourceMappingURL=agent-state.js.map

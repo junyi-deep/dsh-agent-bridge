@@ -1,59 +1,26 @@
-function turnOutcome(dispatched, response) {
-  if (!dispatched) return 'idle'
-  if (response?.stopReason === 'cancelled') return 'cancelled'
-  return response?.stopReason ? 'finished' : 'unknown'
-}
-function compactionStatus(previous, update) {
-  if (update.sessionUpdate !== 'compaction_update') return previous
-  if (update.status === 'in_progress') return 'running'
-  if (update.status === 'completed') return 'completed'
-  if (update.status === 'cancelled' || update.status === 'failed') return 'failed'
-  return previous
-}
-function commandBlocks(text, content, directory, NotDispatched = Error) {
-  // A normal Error can leave a persisted "remote outcome unknown" guard even
-  // though the local check ran before connection.prompt. Use ACP's rollback.
-  const reject = (message) => {
-    throw Object.assign(new NotDispatched(), { message })
-  }
-  const token = text.split(/\s/, 1)[0]
-  const offered = directory?.commands.some(
-    (c) => (c.name.startsWith('$') || c.name.startsWith('/') ? c.name : '/' + c.name) === token,
-  )
-  if (!offered) reject('内核未加载此命令，请检查项目权限和当前连接的命令目录。')
-  const command = content.find((p) => p.type === 'text' && p.text === text)
-  if (!command) reject('命令内容已变化，请重新选择。')
-  return [command, ...content.filter((p) => p.type === 'image')]
-}
-/**
- * Minimal ACP session owner used by the provider adapter.
- *
- * This is deliberately not a DSH Agent or AgentLoop.  It owns one ACP
- * connection and one ACP session for one DSH model route, while the stock DSH
- * loop remains responsible for turns, history, cancellation and UI.
- */
-/// <reference types="node" />
-import { isOpenCodePeer } from "../../agents/opencode.js";
-import { codexElicitationMatchesCall, codexElicitationPolicyAvailable } from "../../agents/codex.js";
-import { codexOnceApproval } from "../../domain/policy/elicitation.js";
-import { mergeToolCallSnapshot, raceAbort, resolvePromptPermission, } from "./prompt-permission.js";
-import { AcpPromptForkPoints, AcpSessionForkCursors } from "./fork-point.js";
-import { CodexForkReplay } from "./codex-fork-replay.js";
-import { isCodexMessageForkPeer } from "../../agents/codex.js";
-import { AcpClientConnection, supportsFork } from "../../protocol/v1/connection.js";
-import { AgyPreToolCalls } from "./agy-pre-tool.js";
-import { HOOK_UNAVAILABLE } from "../process/agy-hook-wire.js";
+import { turnOutcome, compactionStatus } from '../../contract/runtime.mjs';
+import { commandBlocks } from '../../contract/commands.mjs';
+import { isOpenCodePeer } from '../../agents/opencode.js';
+import { codexElicitationMatchesCall, codexElicitationPolicyAvailable } from '../../agents/codex.js';
+import { codexOnceApproval } from '../../domain/policy/elicitation.js';
+import { mergeToolCallSnapshot, raceAbort, resolvePromptPermission, } from './prompt-permission.js';
+import { AcpPromptForkPoints, AcpSessionForkCursors } from './fork-point.js';
+import { CodexForkReplay } from './codex-fork-replay.js';
+import { isCodexMessageForkPeer } from '../../agents/codex.js';
+import { openKernelConnection, supportsFork } from '../../protocol/v1/connection.js';
+import { AgyPreToolCalls } from './agy-pre-tool.js';
+import { HOOK_UNAVAILABLE } from '../process/agy-hook-wire.js';
 import { realpath } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { processWarningReporter } from "../process/warnings.js";
-import { acpConfigOptionsSnapshot } from "../../protocol/v1/config-options.js";
-import { waitWithin } from "../process/timeout.js";
-import { AcpHostSettlementError } from "./mcp-lease.js";
-import { AcpClientError } from "../../protocol/v1/errors.js";
-import { startPromptTrace, watchPromptCancellation } from "./prompt-lifecycle.js";
-import { generatedContextBlock } from "../text-block-boundary.js";
-import { ACP_CONFIG_IDENTIFIER_MAX } from "../../contract/config-options.js";
+import { processWarningReporter } from '../process/warnings.js';
+import { acpConfigOptionsSnapshot } from '../../protocol/v1/config-options.js';
+import { waitWithin } from '../process/timeout.js';
+import { AcpHostSettlementError } from './mcp-lease.js';
+import { AcpClientError } from '../../protocol/v1/errors.js';
+import { startPromptTrace, watchPromptCancellation } from './prompt-lifecycle.js';
+import { generatedContextBlock } from '../text-block-boundary.js';
+import { ACP_CONFIG_IDENTIFIER_MAX } from '../../contract/config-options.js';
 export class AcpRestoreUnsupportedError extends Error {
     constructor() {
         super('ACP agent does not advertise session/resume or session/load');
@@ -219,10 +186,18 @@ export class AcpSessionRuntime {
     refreshBeforeRestore = false;
     refreshBindingSessionId;
     lastRestoreRefreshedCancelledSessionValue = false;
+    get bridgeChildren() {
+        return this.options.bridgeChildren;
+    }
+    bridgeFollowup = 'none';
+    bridgeTurn = 'idle';
+    bridgeManualCompaction;
+    bridgeCompaction;
     promptActive = false;
     activeReview;
     /** One map per active prompt. Tool call ids are only meaningful inside this
      * lifetime for permission enrichment and must never leak into another turn. */
+    promptRejections = new Set();
     promptToolSnapshots;
     reviewedOperations = new WeakMap();
     preToolCalls = new AgyPreToolCalls();
@@ -419,12 +394,14 @@ export class AcpSessionRuntime {
             return 'promptRequired';
         const candidate = this.beginModelProjection(content, projection);
         let result;
-        this.satFollowup = 'injecting';
+        this.bridgeFollowup = 'injecting';
         try {
             result = await this.connection.steer(this.sessionId, candidate.content, onDispatch);
-            this.satFollowup = result;
-        } catch (error) {
-            this.satFollowup = error?.remoteRequestSent === false ? 'none' : 'unknown';
+            this.bridgeFollowup = result;
+        }
+        catch (error) {
+            this.bridgeFollowup =
+                error instanceof Error && 'remoteRequestSent' in error && error.remoteRequestSent === false ? 'none' : 'unknown';
             throw error;
         }
         if (result === 'injected')
@@ -820,8 +797,8 @@ export class AcpSessionRuntime {
                 throw new Error('ACP session is not started');
             if (isAborted(signal))
                 throw new AcpPromptNotDispatchedError(true);
-            if (connection.satClaudeSignedOut && !connection.satCheckedAuth) {
-                const signedOut = await connection.satClaudeSignedOut(setupSignal).catch(() => {
+            if (connection.bridgeClaudeSignedOut && !connection.bridgeCheckedAuth) {
+                const signedOut = await connection.bridgeClaudeSignedOut(setupSignal).catch(() => {
                     throw new AcpPromptNotDispatchedError(setupSignal.aborted);
                 });
                 if (setupSignal.aborted || this.connection !== connection || connection.isClosed)
@@ -831,16 +808,18 @@ export class AcpSessionRuntime {
                         code: 'ACP_CLAUDE_SIGN_IN_REQUIRED',
                         message: 'Claude Code 未登录，本条消息未发送。请运行 claude auth login 或配置 Claude Code 的 API，然后重新发送。',
                     });
-                connection.satCheckedAuth = true;
+                connection.bridgeCheckedAuth = true;
             }
             const promptToolSnapshots = new Map();
+            this.promptRejections.clear();
             this.promptToolSnapshots = promptToolSnapshots;
             this.options.bridgeChildren?.startPrompt(connection, sessionId, this.promptOrdinal);
             this.activeReview = promptOptions;
-            this.satFollowup = 'none';
-            this.satTurn = 'idle';
-            this.satManualCompaction = undefined;
-            if (this.satCompaction !== 'running') this.satCompaction = undefined;
+            this.bridgeFollowup = 'none';
+            this.bridgeTurn = 'idle';
+            this.bridgeManualCompaction = undefined;
+            if (this.bridgeCompaction !== 'running')
+                this.bridgeCompaction = undefined;
             this.promptActive = true;
             this.promptAbort = promptAbort;
             this.promptSignal = signal;
@@ -864,9 +843,20 @@ export class AcpSessionRuntime {
                     (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update')
                     ? this.mcpLease?.presentTool?.(update)
                     : undefined;
-                onUpdate(presented === undefined
-                    ? notification
-                    : { ...notification, update: { ...update, ...presented } });
+                // A rejected approval and a matching failure are both required.
+                // Cancelling a dialog or stopping a turn alone proves no tool result.
+                const rejected = notification.sessionId === sessionId &&
+                    (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
+                    update.status === 'failed' && this.promptRejections.has(update.toolCallId);
+                if (!presented && !rejected)
+                    return onUpdate(notification);
+                onUpdate({
+                    ...notification,
+                    update: {
+                        ...update, ...presented,
+                        ...(rejected && { _meta: { ...update._meta, 'dsh/outcome': 'rejected' } }),
+                    },
+                });
             };
             let remoteTurnMayHaveStarted = false;
             const prompting = (async () => {
@@ -882,14 +872,16 @@ export class AcpSessionRuntime {
                                 'Discard earlier DSH tool connection instructions. There are no current DSH connection instructions.'),
                         });
                     const candidate = this.beginModelProjection(content, promptOptions.projection);
-                    const command = promptOptions.satCommand;
+                    const command = promptOptions.bridgeCommand;
                     // Pi and some other clients publish after session/new resolves.
                     for (let wait = 0; command && !this.nativeCommands && wait < 40; wait++) {
                         if (setupSignal.aborted || connection.isClosed || this.connection !== connection)
                             throw new AcpPromptNotDispatchedError();
-                        await new Promise(resolve => setTimeout(resolve, 25));
+                        await new Promise((resolve) => setTimeout(resolve, 25));
                     }
-                    const blocks = command ? commandBlocks(command, content, this.nativeCommands, AcpPromptNotDispatchedError) : [...context, ...candidate.content];
+                    const blocks = command
+                        ? commandBlocks(command, content, this.nativeCommands, AcpPromptNotDispatchedError)
+                        : [...context, ...candidate.content];
                     const recheck = promptOptions.recheckAccess;
                     const response = await connection.prompt(sessionId, blocks, (notification) => {
                         if (notification.sessionId === sessionId)
@@ -913,7 +905,10 @@ export class AcpSessionRuntime {
                                 type: 'text',
                                 text: generatedContextBlock(note.feedback.text),
                             }));
-                            if (command && reasons.length) throw Object.assign(new AcpPromptNotDispatchedError(), { message: '请先在普通对话处理上次的权限反馈。' });
+                            if (command && reasons.length)
+                                throw Object.assign(new AcpPromptNotDispatchedError(), {
+                                    message: '请先在普通对话处理上次的权限反馈。',
+                                });
                             blocks.splice(context.length, 0, ...reasons);
                             this.clearPermissionFeedback();
                             remoteTurnMayHaveStarted = true;
@@ -922,10 +917,13 @@ export class AcpSessionRuntime {
                         },
                     });
                     if (response.stopReason === 'end_turn' && !setupSignal.aborted && this.connection === connection) {
-                        if (command) this.modelProjection = undefined;
-                        else candidate.confirm();
+                        if (command)
+                            this.modelProjection = undefined;
+                        else
+                            candidate.confirm();
                         this.completedForkPoint = forkPoints.completed(connection.agentInfo);
-                        if (!command) this.deliveredMcpInstructions = instructions;
+                        if (!command)
+                            this.deliveredMcpInstructions = instructions;
                     }
                     else
                         this.modelProjection = undefined;
@@ -951,9 +949,9 @@ export class AcpSessionRuntime {
             }
             finally {
                 stopWatching();
-                this.satTurn = turnOutcome(remoteTurnMayHaveStarted, promptResponse);
-                if (this.satCompaction === 'running' && this.satTurn !== 'finished')
-                    this.satCompaction = 'failed';
+                this.bridgeTurn = turnOutcome(remoteTurnMayHaveStarted, promptResponse);
+                if (this.bridgeCompaction === 'running' && this.bridgeTurn !== 'finished')
+                    this.bridgeCompaction = 'failed';
                 // Permission requests are scoped to this prompt, not merely to the
                 // process connection. Natural completion must cancel an unresolved host
                 // question just as Stop does, before another turn can begin.
@@ -1312,6 +1310,7 @@ export class AcpSessionRuntime {
     async startPreparedConnection(starting, setupSignal, launch) {
         const connectionAbort = starting.controller;
         const spec = {
+            nativeKernel: this.options.config?.nativeKernel,
             argv: [...launch.argv],
             cwd: this.options.cwd,
             env: launch.env,
@@ -1321,17 +1320,14 @@ export class AcpSessionRuntime {
         // Enabling review mid-session cannot certify capabilities that an earlier process may have loaded.
         const verifiedOrigin = await this.options.verifyReviewOrigin?.().catch(() => false);
         setupSignal.throwIfAborted();
-        const fileSystemHandlers = this.options.createFileSystemHandlers?.({ cwd: this.options.cwd, env: launch.env });
-        const terminalHandlers = this.options.createTerminalHandlers?.({ cwd: this.options.cwd, env: launch.env });
-        const connection = new AcpClientConnection(spec, {
+        const fileSystemHandlers = spec.nativeKernel ? undefined : this.options.createFileSystemHandlers?.({ cwd: this.options.cwd, env: launch.env });
+        const terminalHandlers = spec.nativeKernel ? undefined : this.options.createTerminalHandlers?.({ cwd: this.options.cwd, env: launch.env });
+        const connection = openKernelConnection(spec, {
             enableSessionCursors: true,
             hostOperationsAllowed: () => this.launchRestore === undefined && !this.forkReplayRead && !connectionAbort.signal.aborted,
             ...(this.options.onProcessWarn === undefined ? {} : { onProcessWarn: this.options.onProcessWarn }),
             ...(this.options.enablePlanUpdates === true ? { enablePlanUpdates: true } : {}),
             bridgeChildren: this.options.bridgeChildren,
-            ...(this.options.onCapabilityDegraded === undefined
-                ? {}
-                : { onCapabilityDegraded: this.options.onCapabilityDegraded }),
             ...(fileSystemHandlers === undefined ? {} : { fileSystemHandlers }),
             ...(terminalHandlers === undefined ? {} : { terminalHandlers }),
             ...(this.options.onPermissionRequest === undefined
@@ -1353,7 +1349,8 @@ export class AcpSessionRuntime {
                 ? {}
                 : {
                     onElicitationRequest: async (params, transportSignal) => {
-                        const child = this.options.bridgeChildren?.child(params.sessionId);
+                        const childId = 'sessionId' in params ? params.sessionId : undefined;
+                        const child = this.options.bridgeChildren?.child(childId);
                         let signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal].filter(Boolean));
                         if (!this.promptActive || isAborted(signal))
                             return { action: 'cancel' };
@@ -1376,8 +1373,7 @@ export class AcpSessionRuntime {
                                 return { action: 'cancel' };
                             const decisionCurrent = () => !isAborted(signal) &&
                                 lease === this.mcpLease &&
-                                (!captured ||
-                                    (toolCall !== undefined && snapshots?.get(toolCall.toolCallId) === toolCall)) &&
+                                (!captured || (toolCall !== undefined && snapshots?.get(toolCall.toolCallId) === toolCall)) &&
                                 lease?.signal.aborted !== true &&
                                 lease?.validateElicitationDecision?.(params, toolCall) !== false;
                             if (!decisionCurrent())
@@ -1410,7 +1406,7 @@ export class AcpSessionRuntime {
                             connection.agentInfo != null && this.sessionId !== undefined && scope.sessionId === this.sessionId
                                 ? { agentName: connection.agentInfo.name, ...(toolCall && { toolCall }) }
                                 : undefined, policyForm ? () => !this.declineUnattendedQuestion(hostToolName) : undefined), signal, () => ({ action: 'cancel' }));
-                            const response = await (child ? this.options.bridgeChildren.requesting(params.sessionId, check) : check());
+                            const response = await (child ? this.options.bridgeChildren.requesting(childId, check) : check());
                             return decisionCurrent() ? response : { action: 'cancel' };
                         }
                         finally {
@@ -1532,26 +1528,28 @@ export class AcpSessionRuntime {
         }
     }
     observeBridgeTool(snapshots, update) {
-            if (snapshots !== undefined) {
-                const prior = snapshots.get(update.toolCallId);
-                const next = mergeToolCallSnapshot(prior, update);
-                snapshots.set(update.toolCallId, next);
-                const pending = prior && this.reviewedOperations.get(prior);
-                if (pending) {
-                    // Compare to the permission payload, which can override an earlier
-                    // snapshot. Once invalidated, even an identical update cannot revive it.
-                    const patched = mergeToolCallSnapshot(pending.call, update);
-                    const changed = ['kind', 'name', 'title', 'rawInput', 'content', 'locations', '_meta'].some((key) => !isDeepStrictEqual(pending.call[key], patched[key]));
-                    if (changed || patched.status === 'completed' || patched.status === 'failed')
-                        pending.controller.abort();
-                    else
-                        this.reviewedOperations.set(next, pending);
-                }
+        if (snapshots !== undefined) {
+            const prior = snapshots.get(update.toolCallId);
+            const next = mergeToolCallSnapshot(prior, update);
+            snapshots.set(update.toolCallId, next);
+            const pending = prior && this.reviewedOperations.get(prior);
+            if (pending) {
+                // Compare to the permission payload, which can override an earlier
+                // snapshot. Once invalidated, even an identical update cannot revive it.
+                const patched = mergeToolCallSnapshot(pending.call, update);
+                const changed = ['kind', 'name', 'title', 'rawInput', 'content', 'locations', '_meta'].some((key) => !isDeepStrictEqual(pending.call[key], patched[key]));
+                if (changed || patched.status === 'completed' || patched.status === 'failed')
+                    pending.controller.abort();
+                else
+                    this.reviewedOperations.set(next, pending);
             }
+        }
     }
     applyUpdate(notification) {
         const child = this.options.bridgeChildren?.child(notification.sessionId);
-        if (child && this.promptActive && (notification.update.sessionUpdate === 'tool_call' || notification.update.sessionUpdate === 'tool_call_update'))
+        if (child &&
+            this.promptActive &&
+            (notification.update.sessionUpdate === 'tool_call' || notification.update.sessionUpdate === 'tool_call_update'))
             this.observeBridgeTool(child.snapshots, notification.update);
         // Claude's negotiated child-session updates share this connection. They
         // are forwarded to the external-subagent projector, but never own the
@@ -1622,9 +1620,9 @@ export class AcpSessionRuntime {
                     this.modeSnapshot = { ...this.modeSnapshot, currentModeId: update.currentModeId };
             }
         }
-        this.satCompaction = compactionStatus(this.satCompaction, update);
-        if (this.promptActive && this.activeReview?.satCommand)
-            this.satManualCompaction = compactionStatus(this.satManualCompaction, update);
+        this.bridgeCompaction = compactionStatus(this.bridgeCompaction, update);
+        if (this.promptActive && this.activeReview?.bridgeCommand)
+            this.bridgeManualCompaction = compactionStatus(this.bridgeManualCompaction, update);
         if (update.sessionUpdate === 'usage_update') {
             const cost = update.cost;
             this.usageSnapshot = {
@@ -1704,7 +1702,7 @@ export class AcpSessionRuntime {
         if (isAborted(signal))
             return cancelled();
         const snapshots = child?.snapshots ?? this.promptToolSnapshots;
-        return resolvePromptPermission(params, {
+        const reply = await resolvePromptPermission(params, {
             bridgeChild: child !== undefined,
             snapshots,
             signal,
@@ -1718,9 +1716,20 @@ export class AcpSessionRuntime {
             verifiedCwd: () => this.verifiedReviewConnection && this.connection === this.verifiedReviewConnection
                 ? this.options.cwd
                 : undefined,
-            isCurrent: (input) => this.promptActive && (child ? !signal.aborted : this.promptToolSnapshots === snapshots) && this.activeReview?.reviewInput?.() === input,
+            isCurrent: (input) => this.promptActive &&
+                (child ? !signal.aborted : this.promptToolSnapshots === snapshots) &&
+                this.activeReview?.reviewInput?.() === input,
             rememberFeedback: (feedback) => this.rememberFeedback(params.sessionId, feedback),
         });
+        const { outcome } = reply;
+        if (!child && !signal.aborted && snapshots === this.promptToolSnapshots && outcome.outcome === 'selected') {
+            const selected = params.options.filter(o => o.optionId === outcome.optionId);
+            const kind = selected.length === 1 && selected[0]?.kind;
+            if (kind === 'reject_once' || kind === 'reject_always')
+                this.promptRejections.add(params.toolCall.toolCallId);
+            else
+                this.promptRejections.delete(params.toolCall.toolCallId);
+        }
+        return reply;
     }
 }
-//# sourceMappingURL=session-runtime.js.map

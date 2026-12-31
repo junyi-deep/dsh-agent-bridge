@@ -1,10 +1,10 @@
 /** Public provider status and the additional diagnostics visible to Host settings managers. */
-import { optionsForModel, reasoningChoices } from "../domain/session/acp-config-options.js";
-import { isReasoningModelId, isReasoningPreferenceId } from "../contract/config-options.js";
-import { acpModelSelection } from "../contract/model-selection.js";
-import { acpCapabilityMatrix } from "../domain/policy/capability-matrix.js";
-import { acpVersionCompatibility } from "../domain/session/agent-config.js";
-import { publicAcpErrorMessage } from "../protocol/v1/errors.js";
+import { optionsForModel, reasoningChoices } from '../domain/session/acp-config-options.js';
+import { isReasoningModelId, isReasoningPreferenceId } from '../contract/config-options.js';
+import { acpModelSelection } from '../contract/model-selection.js';
+import { acpCapabilityMatrix } from '../domain/policy/capability-matrix.js';
+import { acpVersionCompatibility } from '../domain/session/agent-config.js';
+import { publicAcpErrorMessage } from '../protocol/v1/errors.js';
 // A session-wide list can apply to thousands of models. Project it only once.
 export function reasoningGroups(result) {
     const groups = new Map();
@@ -122,4 +122,3 @@ export function probeRow(snapshot, referenceVersion, imageInputAvailable) {
         phase: result.probePhase ?? null,
     };
 }
-//# sourceMappingURL=provider-health.js.map

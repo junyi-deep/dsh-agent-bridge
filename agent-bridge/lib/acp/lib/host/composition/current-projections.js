@@ -11,4 +11,3 @@ export function currentProjections(registry, session, keys) {
     }
     return snapshot.values;
 }
-//# sourceMappingURL=current-projections.js.map

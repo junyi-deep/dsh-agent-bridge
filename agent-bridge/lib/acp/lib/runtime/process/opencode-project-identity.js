@@ -20,4 +20,3 @@ export function openCodeProjectIdentity() {
         return undefined;
     }
 }
-//# sourceMappingURL=opencode-project-identity.js.map

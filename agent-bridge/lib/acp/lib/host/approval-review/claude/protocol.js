@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { ApprovalReviewError } from "../../../contract/approval-review.js";
-import { MAX_REVIEW_OUTPUT_BYTES, readReviewDecision } from "../decision.js";
+import { ApprovalReviewError } from '../../../contract/approval-review.js';
+import { MAX_REVIEW_OUTPUT_BYTES, readReviewDecision } from '../decision.js';
 const unavailable = () => new ApprovalReviewError('unverified-reviewer');
 const empty = z.array(z.never()).length(0);
 const ok = z.object({
@@ -178,4 +178,3 @@ export async function reviewConversation(lines, stdin, sessionId, model, prompt,
         throw new ApprovalReviewError('invalid-response');
     return readReviewDecision(final);
 }
-//# sourceMappingURL=protocol.js.map

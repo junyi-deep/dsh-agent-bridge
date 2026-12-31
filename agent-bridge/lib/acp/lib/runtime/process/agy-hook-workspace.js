@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HOOK_DEADLINE_MS, HOOK_KEY_ENV, HOOK_SOCKET_ENV, HOOK_UNAVAILABLE, isAgyHookInput, readHookJson, } from "./agy-hook-wire.js";
+import { HOOK_DEADLINE_MS, HOOK_KEY_ENV, HOOK_SOCKET_ENV, HOOK_UNAVAILABLE, isAgyHookInput, readHookJson, } from './agy-hook-wire.js';
 function shellQuote(path) {
     return "'" + path.replaceAll("'", "'\\''") + "'";
 }
@@ -64,7 +64,7 @@ export async function openAgyHookWorkspace(argv, env, evaluate) {
         const hookClient = fileURLToPath(new URL('./agy-hook-client.js', import.meta.url));
         const command = '/usr/bin/env ELECTRON_RUN_AS_NODE=1 ' + shellQuote(process.execPath) + ' ' + shellQuote(hookClient);
         const hooks = {
-            dshAcpAdapterPolicy: {
+            bridgeAcpAdapterPolicy: {
                 enabled: true,
                 PreToolUse: [{ matcher: '^run_command$', hooks: [{ type: 'command', command, timeout: 12 }] }],
             },
@@ -89,4 +89,3 @@ export async function openAgyHookWorkspace(argv, env, evaluate) {
         throw error;
     }
 }
-//# sourceMappingURL=agy-hook-workspace.js.map

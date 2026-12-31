@@ -1,5 +1,5 @@
-import { permissionQuestionTranslation, questionTextIn, } from "../../contract/permission-question.js";
-import { captureSubagentTree, subagentPaths } from "../subagent/tree.js";
+import { permissionQuestionTranslation, questionTextIn, } from '../../contract/permission-question.js';
+import { captureSubagentTree, subagentPaths } from '../subagent/tree.js';
 class ExternalPermissionQuestionError extends Error {
     code;
     constructor(code) {
@@ -125,4 +125,3 @@ export function externalAgentPermissionQuestions(ctx, getAgent, native, locale) 
         },
     };
 }
-//# sourceMappingURL=external-agent-questions.js.map

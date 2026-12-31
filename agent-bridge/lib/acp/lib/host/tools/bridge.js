@@ -1,85 +1,47 @@
-function teamMcpNames(serverName, definitions) {
-  // Claude Code qualifies even tools whose DSH names already start with mcp__.
-  const budget = 64 - `mcp__${serverName}__`.length
-  if (budget < 18) throw Error('ACP MCP server name exceeds the tool name budget')
-  const aliases = new Map()
-  // Accept exact legacy names, but never add a second entry to tools/list.
-  const byName = new Map(definitions)
-  // Reserve all native names first, including normalizations used by OpenCode
-  // on Windows. A collision must never redirect an old call or project grant.
-  const reserved = new Set(
-    [...definitions.keys()].map((name) => name.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase()),
-  )
-  for (const name of [...definitions.keys()].sort()) {
-    if (name.length <= budget && /^[a-zA-Z0-9_-]+$/.test(name)) continue
-    const stem = name
-      .replace(/^mcp__([a-zA-Z0-9-]+)__\1_/, '$1_')
-      .replace(/^mcp__/, '')
-      .replace(/[^a-zA-Z0-9-]+/g, '_')
-      .slice(0, budget - 17)
-    let alias
-    for (let attempt = 0; ; attempt++) {
-      const hash = createHash('sha256')
-        .update(JSON.stringify([name, attempt]))
-        .digest('hex')
-      alias = `${stem}_${hash.slice(0, 16)}`
-      if (!reserved.has(alias.toLowerCase())) break
-    }
-    reserved.add(alias.toLowerCase())
-    aliases.set(name, alias)
-    byName.set(alias, definitions.get(name))
-  }
-  return {
-    byName,
-    advertise: (name) => aliases.get(name) ?? name,
-    // Keep the original searchable when tool discovery is deferred. Only
-    // advertise names in this lease, never another session's qualified name.
-    describe: (name, description) =>
-      aliases.has(name) ? `DSH tool ${JSON.stringify(name)}. ${description ?? ''}` : description,
-  }
-}
+import { teamMcpNames } from './mcp-names.mjs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { Context } from '@deepseek-ai/cordis';
 import { TOOL_ABORTED_BEFORE_DISPATCH, ToolBatchExecutionError, ToolRegistryUnavailableError, } from '@deepseek-ai/dsh-tools';
 import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline';
-import { currentTool } from "./current-tool.js";
-import { revisitForgePanel } from "./forge-panel.js";
-import { nativeToolProvider } from "./native-tool-provider.js";
-import { acpWorktreeUnsupported } from "../../contract/fork-messages.js";
-import { inspectDshPatch, hasDynamicToolHost, registersFileTool, } from "./native-file-routing.js";
-import { nativeFileToolNames } from "../../contract/delegation.js";
-import { ToolDirectoryOwner } from "./tool-directory-owner.js";
+import { currentTool } from './current-tool.js';
+import { revisitForgePanel } from './forge-panel.js';
+import { nativeToolProvider } from './native-tool-provider.js';
+import { acpWorktreeUnsupported } from '../../contract/fork-messages.js';
+import { inspectDshPatch, hasDynamicToolHost, registersFileTool, } from './native-file-routing.js';
+import { nativeFileToolNames } from '../../contract/delegation.js';
+import { ToolDirectoryOwner } from './tool-directory-owner.js';
 import { Server } from '@modelcontextprotocol/server';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
-import { AcpHostSettlementError } from "../../runtime/session/mcp-lease.js";
-import { bridgeToolIdentity } from "./bridge-tool-identity.js";
-import { withDshTeamPermissionPresentation } from "../../domain/policy/permissions.js";
-import { isAntigravityInteractionCall, antigravityCompatibility, antigravityPresentationTool, antigravityToolIdentity, } from "../../agents/antigravity.js";
-import { codeBuddyConflictsWithTool, codeBuddyDeferredInput, exactCodeBuddyDeferredArguments, } from "../../agents/codebuddy.js";
-import { codexConflictsWithTool, exactCodexMcpArguments } from "../../agents/codex.js";
-import { plainToolRecord } from "../../agents/mcp-tool.js";
+import { AcpHostSettlementError } from '../../runtime/session/mcp-lease.js';
+import { bridgeToolIdentity } from './bridge-tool-identity.js';
+import { withDshTeamPermissionPresentation } from '../../domain/policy/permissions.js';
+import { isAntigravityInteractionCall, antigravityCompatibility, antigravityPresentationTool, antigravityToolIdentity, } from '../../agents/antigravity.js';
+import { codeBuddyConflictsWithTool, codeBuddyDeferredInput, exactCodeBuddyDeferredArguments, } from '../../agents/codebuddy.js';
+import { codexConflictsWithTool, exactCodexMcpArguments } from '../../agents/codex.js';
+import { plainToolRecord } from '../../agents/mcp-tool.js';
 import { SessionLogOffset } from '@deepseek-ai/dsh-session';
 import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store';
-import { toolFilesRecord } from "../../contract/tool-files.js";
-import { confirmedToolFiles } from "./tool-files.js";
-import { FileDiffReceipts, hostFileDiff } from "./file-diff-receipts.js";
-import { hostProgramCalls, isProgramTool, ProgramCallReceipts } from "./program-call-receipts.js";
-import { toolContent } from "./tool-content.js";
-import { generatedContextBlock } from "../../runtime/text-block-boundary.js";
-import { ToolExecutionScheduler } from "./tool-execution-scheduler.js";
-import { withFileObservations } from "./file-observations.js";
-import { waitWithin } from "../../runtime/process/timeout.js";
+import { toolFilesRecord } from '../../contract/tool-files.js';
+import { confirmedToolFiles } from './tool-files.js';
+import { FileDiffReceipts, hostFileDiff } from './file-diff-receipts.js';
+import { observedMcp, ToolReceipts } from './tool-receipts.js';
+import { hostProgramCalls, isProgramTool, ProgramCallReceipts } from './program-call-receipts.js';
+import { toolContent } from './tool-content.js';
+import { generatedContextBlock } from '../../runtime/text-block-boundary.js';
+import { ToolExecutionScheduler } from './tool-execution-scheduler.js';
+import { withFileObservations } from './file-observations.js';
+import { waitWithin } from '../../runtime/process/timeout.js';
 import { performance } from 'node:perf_hooks';
-import { normalizeAntigravityPresentation, resolveAntigravityNativeTool } from "./antigravity.js";
-import { bridgeDefinitions, bridgeInstructions } from "./bridge-catalog.js";
-export { createDshToolBridgeKey } from "./bridge-catalog.js";
-import { DEFERRED_WAIT_TEXT, DeferredWaitReceipts } from "./deferred-wait-receipts.js";
-import { redactSecretText } from "../../contract/redaction.js";
-import { createAcpLogger } from "../../domain/observability/logging.js";
-import { uniqueOpenCodeProjectTools } from "../../runtime/process/opencode-project-permissions.js";
-import { toolDiscoveryInstructions } from "../../agents/compatibility.js";
+import { normalizeAntigravityPresentation, resolveAntigravityNativeTool } from './antigravity.js';
+import { bridgeDefinitions, bridgeInstructions } from './bridge-catalog.js';
+export { createDshToolBridgeKey } from './bridge-catalog.js';
+import { DEFERRED_WAIT_TEXT, DeferredWaitReceipts } from './deferred-wait-receipts.js';
+import { redactSecretText } from '../../contract/redaction.js';
+import { createAcpLogger } from '../../domain/observability/logging.js';
+import { uniqueOpenCodeProjectTools } from '../../runtime/process/opencode-project-permissions.js';
+import { toolDiscoveryInstructions } from '../../agents/compatibility.js';
 const TEAM_TOOLS = [
     'subagent',
     'subagent_fork',
@@ -432,6 +394,7 @@ export async function createDshToolBridge(ctx, sessionId, capabilities, wireProf
             (teamContext?.isLive() ?? true),
     });
     const programCallReceipts = new ProgramCallReceipts();
+    const toolReceipts = new ToolReceipts();
     const deferredWaitReceipts = new DeferredWaitReceipts(sessionId);
     const identifiedWaitCalls = new Set();
     const waitCallsWithOtherContent = new Set();
@@ -1190,8 +1153,12 @@ export async function createDshToolBridge(ctx, sessionId, capabilities, wireProf
                     const programMeta = programTool && programEvents && directory.prompt === executedPrompt && sameAdmission()
                         ? programCallReceipts.issue(programTool, hostCallId, programEvents)
                         : undefined;
-                    const responseMeta = programMeta ?? fileMeta;
-                    return { content, isError: result.isError, ...(responseMeta && { _meta: responseMeta }) };
+                    const responseMeta = {
+                        ...(programMeta ?? fileMeta),
+                        ...(directory.prompt === executedPrompt && sameAdmission() && !bodySignal.aborted &&
+                            toolReceipts.issue(definition.name, hostCallId)),
+                    };
+                    return { content, isError: result.isError, _meta: responseMeta };
                 }
                 finally {
                     releaseExecution?.();
@@ -1278,7 +1245,9 @@ export async function createDshToolBridge(ctx, sessionId, capabilities, wireProf
     const lease = {
         signal: lifetime.signal,
         ...(projectGrants.size > 0 && {
-            openCodeProjectToolNames: () => [...projectGrants].filter((name) => directory.isDefinitionLive(definitions.get(name), false)).map(wire.advertise),
+            openCodeProjectToolNames: () => [...projectGrants]
+                .filter((name) => directory.isDefinitionLive(definitions.get(name), false))
+                .map(wire.advertise),
         }),
         needsRefresh: () => {
             if (directory.needsRefresh())
@@ -1304,6 +1273,7 @@ export async function createDshToolBridge(ctx, sessionId, capabilities, wireProf
                 leasePromptOrdinal++;
             adapterPromptOrdinal = promptOrdinal;
             presented.clear();
+            toolReceipts.clear();
             programCallReceipts.clear();
             fileDiffReceipts.clear();
             deferredWaitReceipts.clear();
@@ -1341,6 +1311,7 @@ export async function createDshToolBridge(ctx, sessionId, capabilities, wireProf
             onSuccessfulToolResult = undefined;
             adapterPromptOrdinal = undefined;
             presented.clear();
+            toolReceipts.clear();
             programCallReceipts.clear();
             fileDiffReceipts.clear();
         },
@@ -1405,6 +1376,13 @@ export async function createDshToolBridge(ctx, sessionId, capabilities, wireProf
                 (identity.source !== undefined && !reportedTool) ||
                 (previousName !== undefined && reportedTool !== undefined && reportedTool !== previousName);
             if ('sessionUpdate' in call) {
+                const resolved = identity.tool === undefined ? undefined : wire.byName.get(identity.tool)?.name;
+                const mcp = toolReceipts.observe(call.toolCallId, (identity.source !== undefined && !resolved) ||
+                    (displayed !== undefined && (input?.server !== serverName ||
+                        (reportedTool !== undefined && displayed !== reportedTool)))
+                    ? null : resolved, call.rawOutput);
+                if (mcp)
+                    call = Object.assign({ ...call }, { [observedMcp]: mcp });
                 const file = fileDiffReceipts.claim(call.toolCallId, call.rawOutput, conflict ? null : (reportedTool ?? displayed ?? previousName), (name) => {
                     const definition = definitions.get(name);
                     return (!!definition &&
@@ -1475,7 +1453,7 @@ export async function createDshToolBridge(ctx, sessionId, capabilities, wireProf
             let name = definition?.name ?? (wrapperCall ? undefined : presented.get(call.toolCallId));
             if (name === undefined && wireProfile === 'antigravity') {
                 const tool = antigravityPresentationTool(call, serverName);
-                name = (wire.byName.get(tool)?.name) ?? resolveAntigravityNativeTool(call);
+                name = wire.byName.get(tool)?.name ?? resolveAntigravityNativeTool(call);
             }
             if (name === undefined)
                 return call;
@@ -1610,6 +1588,8 @@ export async function createDshToolBridge(ctx, sessionId, capabilities, wireProf
             if (definition === undefined || !directory.isDefinitionLive(definition))
                 return undefined;
             // Only the plain, exact Agent question can be relabelled without losing extra context.
+            if (!toolCall || !toolCall.rawInput || typeof toolCall.rawInput !== 'object' || !('tool' in toolCall.rawInput))
+                return undefined;
             return request.message === `Allow the ${serverName} MCP server to run tool "${toolCall.rawInput.tool}"?`
                 ? definition.name
                 : undefined;
@@ -1629,6 +1609,7 @@ export async function createDshToolBridge(ctx, sessionId, capabilities, wireProf
                 }
                 directory.endPrompt();
                 presented.clear();
+                toolReceipts.clear();
                 programCallReceipts.clear();
                 fileDiffReceipts.clear();
                 // Revoke execution and stop admission immediately, but keep admitted
@@ -1698,4 +1679,3 @@ export async function createDshToolBridge(ctx, sessionId, capabilities, wireProf
     }));
     return lease;
 }
-//# sourceMappingURL=bridge.js.map
