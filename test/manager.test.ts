@@ -705,3 +705,27 @@ test('first discovery verifies a native handshake, falls back to verified ACP on
   await manager.discover()
   assert.deepEqual(attempts, [])
 })
+
+test('the management page can refresh an initial list captured before handshake completion', async (t) => {
+  const { manager, dir } = fixture(t)
+  command(join(dir, binary('pi')), 'console.log("pi 1.2.3")')
+  const started = Promise.withResolvers<void>()
+  const connected = Promise.withResolvers<void>()
+  manager.verifyConnection = async () => {
+    started.resolve()
+    await connected.promise
+  }
+  const discovery = manager.discover()
+  await started.promise
+  try {
+    const pending = await manager.request({ action: 'list' })
+    assert.equal(pending.discovering, true)
+    assert.equal(row(pending, 'pi').profileId, undefined)
+  } finally {
+    connected.resolve()
+    await discovery
+  }
+  const ready = await manager.request({ action: 'list' })
+  assert.ok(!ready.discovering)
+  assert.ok(row(ready, 'pi').profileId)
+})
