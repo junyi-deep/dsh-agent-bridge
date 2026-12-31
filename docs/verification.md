@@ -1,6 +1,6 @@
-# 0.3.0 验证范围
+# 验证范围
 
-## 实测与边界
+## 0.3.0 的实测与边界
 
 | 入口 | 已验证 | 尚需独立验证 |
 | --- | --- | --- |
@@ -10,13 +10,13 @@
 | 账号与服务商 | 临时 Codex App Server 返回 Kimi 模型目录。合成凭据验证账号隔离、CC Switch 环境继承、过期请求拒绝 | 真实 Kimi 订阅、CC Switch 桌面应用切换 |
 | 线程与权限 | [双适配器](../test/kernel-switch.test.ts)使用内存端点与临时 SQLite，验证切换、原线程恢复、事务回滚、审批与分支。另用[原生协议夹具](../test/native-direct.test.ts)测试取消和子代理 | 多个真实付费内核在同一生产项目的长对话 |
 
-测试命令见[管理页](manager.md)、[原生直连](native-protocols.md)与[发布说明](releases.md)。常规测试不要求登录。公开索引升级验证使用独立目录，保留旧来源指针。
+测试命令见[管理页](manager.md)、[原生直连](native-protocols.md)与[发布说明](releases.md)。常规测试不要求登录。市场安装验证使用独立目录，并核对完整来源指针。
 
 ## 默认协议与能力对照
 
 以 [dsh-third-kernel 0.5.1](https://github.com/hairyf/dsh-third-kernel) 的本机内核管理体验、[T3 Code 的跨内核接续](https://github.com/pingdotgg/t3code/blob/main/docs/user/portable-handoffs.md)为参照。Bridge 把安装、账号和诊断放在同一页，在会话中选择不同的提供方。每个提供方保留自己的线程。新提供方只在用户勾选后收到可见文字摘录。返回原线程时优先恢复原 ID。具体限制见[线程说明](threads.md)与[T3 会话能力对照](t3-session-comparison.md)。
 
-Claude Code 和 Codex 的原生直连已通过真实 CLI 回环测试。子代理、部分审批与取消组合仍依赖协议夹具覆盖。现有配置默认继续走 ACP，使用者可在管理页单独添加原生提供方。Antigravity 直接使用 [Google 提供的 ACP 子命令](https://antigravity.google/docs/ide/extensions/acp/)。没有向不支持恢复或压缩的内核假定这些能力。
+Claude Code 和 Codex 的原生直连已通过真实 CLI 回环测试。子代理、部分审批与取消组合仍依赖协议夹具覆盖。首次配置优先使用通过检查的原生连接，已有会话保留原协议。Antigravity 直接使用 [Google 提供的 ACP 子命令](https://antigravity.google/docs/ide/extensions/acp/)。没有向不支持恢复或压缩的内核假定这些能力。
 
 ## 重跑浏览器检查
 
