@@ -209,10 +209,10 @@ test('Bridge owns the command, history, delegation and session binding paths wit
 
 test('native commands and one-shot delegation', async (t) => {
   const { ctx, enter, childCount } = await fixture(t, ['bridge'])
-  const native = await enter('/acp-claude:run 编排：仅编队', 'sat-command-id', { provider: 'acp-claude' })
+  const native = await enter('/acp-claude:run 编排：仅编队', 'bridge-command-id', { provider: 'acp-claude' })
   assert.equal(native.length, 1)
   assert.deepEqual(native[0]?.content, [{ type: 'text', text: '/run 编排：仅编队' }])
-  assert.equal((await enter('/acp-codex:run', 'sat-command-id', { provider: 'acp-claude' })).length, 0)
+  assert.equal((await enter('/acp-codex:run', 'bridge-command-id', { provider: 'acp-claude' })).length, 0)
   assert.equal((await enter('@review hello', 'wrong-route', { previous: 'acp-codex' })).length, 0)
   await enter('@review 普通引用', 'citation', { resolved: true })
   await enter(mention('lead', 'review') + ' 核对')

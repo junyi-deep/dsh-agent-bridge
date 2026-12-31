@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const root = process.argv[2]
-if (!root) throw Error('Pass the path to the installed @zaimokuza/dsh-acp-adapter')
+if (!root) throw Error('Pass the installed Agent Bridge lib/acp directory')
 const policy = (name) => import(pathToFileURL(resolve(root, 'lib/domain/policy', name + '.js')))
 const { createAcpNativeElicitationHandler } = await policy('elicitation')
 const { rejectPermissionOnce } = await policy('permissions')

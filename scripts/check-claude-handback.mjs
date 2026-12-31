@@ -10,7 +10,7 @@ const load = (name) => import(pathToFileURL(resolve(root, 'lib', name)))
 const { ChildSessions, childService } = await load('host/subagent/bridge-children.mjs')
 // Use the development host only for peer dependencies that DSH injects at
 // runtime. All ACP modules and its SDK below come from the package under test.
-const peers = import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')
+const peers = import.meta.url
 const adapter = pathToFileURL(realpathSync(resolve(root, 'lib'))).href + '/'
 const hooks = registerHooks({
   resolve(name, context, next) {

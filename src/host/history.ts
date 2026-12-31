@@ -200,7 +200,7 @@ export class SessionHistory {
             (m.source.principal && m.source.principal.kind !== 'owner')
           )
             return false
-          if (typeof m.source.rpcId === 'string' && m.source.rpcId.startsWith('sat-command-')) return false
+          if (typeof m.source.rpcId === 'string' && m.source.rpcId.startsWith('bridge-command-')) return false
           return !m.content.some((c) => c.type === 'text' && c.text.trimStart().startsWith('/'))
         })
         if (!accepted) return decision

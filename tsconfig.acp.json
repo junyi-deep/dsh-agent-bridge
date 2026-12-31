@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "vendor/acp/src",
+    "outDir": "lib/acp/lib",
+    "allowJs": true,
+    "types": [],
+    "exactOptionalPropertyTypes": true,
+    "paths": {
+      "dsh-agent-bridge.protocol/client": ["./vendor/acp/src/contract/remote.ts"],
+      "@deepseek-ai/dsh-session-projection/types": [
+        "./node_modules/@deepseek-ai/dsh-session-projection/lib/types/types.d.ts"
+      ]
+    },
+    "declaration": true,
+    "declarationDir": "lib/acp-types"
+  },
+  "include": ["vendor/acp/src/**/*.ts", "vendor/acp/src/**/*.mjs"]
+}

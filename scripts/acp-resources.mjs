@@ -91,23 +91,3 @@ export async function installBridgeResources(dest) {
   await writeFile(codex, src)
 }
 
-// Observe only after the profile adapter has checked both the live runtime
-// identity and native session id, including during connection replacement.
-export async function installResourceCapture(dest) {
-  const profile = join(dest, 'lib/host/composition/profile-adapter.js')
-  const src = await readFile(profile, 'utf8')
-  const marker = 'recordCodeBuddyReview?.(runtime.agentInfo?.name, notification);'
-  await writeFile(
-    profile,
-    patch(
-      src,
-      marker,
-      `${marker}
-  if (notification.update?._meta?.['dsh/resources'] || ['available_commands_update','tool_call','tool_call_update'].includes(notification.update?.sessionUpdate)) {
-    const ref = new WeakRef(runtime), native = notification.sessionId, profileRef = new WeakRef(this);
-    this.hostRoot?.get?.('agentBridgeResources', false)?.observe(sessionId, 'acp-' + this.profileId, runtime,
-      () => profileRef.deref()?.runtimeForSession(sessionId) === ref.deref() && ref.deref()?.acpSessionId === native, notification.update);
-  }`,
-    ),
-  )
-}

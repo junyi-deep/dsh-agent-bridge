@@ -1,13 +1,10 @@
-import { test, before, after, type TestContext } from 'node:test'
+import { test, after, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { cp, mkdtemp, realpath, rm } from 'node:fs/promises'
-import { execFileSync } from 'node:child_process'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { PassThrough } from 'node:stream'
 import { createInterface } from 'node:readline'
-import { registerHooks } from 'node:module'
-import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentModel, modelSelectionProjectionDefinition, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -18,39 +15,7 @@ import { boundNativeIds } from '../src/host/live.ts'
 import { threadsRequest, threadsResult } from '../src/shared/threads.ts'
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'bridge-kernel-')))
-const reference = import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')
-const compiled = join(root, 'lib/acp')
-const mod = (name: string) => import(pathToFileURL(join(compiled, 'lib', name)).href)
-before(async () => {
-  // Exercise the packaged adapter including its command, MCP and recovery hooks.
-  // Relative build outputs are confined to a temporary installation.
-  await cp(new URL('../scripts', import.meta.url), join(root, 'scripts'), { recursive: true })
-  execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/build-adapter.mjs', import.meta.url))], {
-    cwd: root,
-    env: { ...process.env, HOME: root, USERPROFILE: root },
-  })
-  const base = pathToFileURL(compiled).href + '/'
-  const hooks = registerHooks({
-    resolve(name, meta, next) {
-      return meta.parentURL?.startsWith(base) &&
-        !name.startsWith('.') &&
-        !name.startsWith('node:') &&
-        !name.startsWith('file:')
-        ? next(name, { ...meta, parentURL: reference })
-        : next(name, meta)
-    },
-  })
-  try {
-    await Promise.all([
-      mod('host/composition/installed-profile-registry.js'),
-      mod('host/composition/kernel-switch.mjs'),
-      mod('host/composition/backend-guard.js'),
-      mod('persistence/sidecar.js'),
-    ])
-  } finally {
-    hooks.deregister()
-  }
-})
+const mod = (name: string) => import(new URL('../lib/acp/lib/' + name, import.meta.url).href)
 after(() => rm(root, { recursive: true, force: true }))
 
 const claude = { provider: 'acp-claude', model: 'sonnet' }

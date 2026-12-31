@@ -8,7 +8,7 @@ import { parse } from 'yaml'
 import { test } from 'node:test'
 import { launchAgent } from '../src/host/acp-defaults.ts'
 
-const { claudeSignedOut } = await import(new URL('../scripts/acp-command-bridge.mjs', import.meta.url).href)
+const { claudeSignedOut } = await import(new URL('../lib/acp/lib/contract/commands.mjs', import.meta.url).href)
 
 test('only an explicit signed-out Claude status blocks the advertised model route', async () => {
   const signal = new AbortController().signal
@@ -126,7 +126,7 @@ test('native OpenCode uses the exact configured path even outside PATH', async (
 
 test('only structured Codex setup rejections can mark a new prompt unsent, never leaking the backend', async () => {
   const { codexRestoreIssue, codexRestoreMessage } = await import(
-    new URL('../scripts/acp-recovery.mjs', import.meta.url).href
+    new URL('../lib/acp/lib/contract/recovery.mjs', import.meta.url).href
   )
   for (const [reason, keyword] of [
     ['thread_active_writer', '客户端'],

@@ -11,5 +11,3 @@ overrides:
   '@agentclientprotocol/codex-acp>@openai/codex': '-'
 ignoredOptionalDependencies:
   - '@anthropic-ai/claude-agent-sdk-*'
-minimumReleaseAgeExclude:
-  - '@zaimokuza/dsh-acp-adapter@0.4.0-rc.1.4'
