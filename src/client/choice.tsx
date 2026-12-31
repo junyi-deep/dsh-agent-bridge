@@ -2,7 +2,8 @@ import { ui } from './client-state.ts'
 import { groupedModels } from './kernels.ts'
 import { Action } from './action.tsx'
 import { AgentIcon } from './icons.tsx'
-import { engine, type Engine } from '../shared/schema.ts'
+import { engine, profiles } from './profile-directory.ts'
+import type { Engine } from '../shared/schema.ts'
 import { createPortal } from 'react-dom'
 import { Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useState, useLayoutEffect, useEffect, useRef, useId } from 'react'
@@ -49,6 +50,7 @@ export function Choice({
   placeholder,
   onChange,
 }: Props) {
+  profiles.useValue()
   const menuId = 'sab-choice-' + useId().replace(/[^a-z0-9_-]/gi, '')
   const [local, setLocal] = useState(defaultValue ?? (placeholder ? undefined : items[0]?.id))
   const [open, setOpen] = useState(false)
@@ -70,18 +72,12 @@ export function Choice({
   const searchable = grouped || items.length >= 6
   const shown = searchable && term ? items.filter((x) => x.label.toLowerCase().includes(term)) : items
   const render = (x: Option) =>
-    x.provider ? (
+    x.provider || x.engine ? (
       <>
-        <AgentIcon agent={x.engine ?? engine(x.provider)} />
+        <AgentIcon agent={x.engine ?? engine(x.provider!)} />
         {(x.caption ?? x.label) && (
           <span>
-            {grouped &&
-            x.group &&
-            (x.group.id.includes('-account-') ||
-              x.group.id.endsWith('-native') ||
-              engine(x.group.id) === 'external')
-              ? x.group.label + ' · '
-              : ''}
+            {grouped && x.group && x.group.id !== 'dsh' ? x.group.label + ' · ' : ''}
             {x.caption ?? x.label}
           </span>
         )}

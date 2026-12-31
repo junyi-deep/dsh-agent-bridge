@@ -1,3 +1,6 @@
+import { acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
+import { profileID } from '../shared/manager.ts'
+import { isBridgeProvider, profiles } from './profile-directory.ts'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import { SessionAccount } from './session-account.tsx'
 import { NativeSession } from './native-session.tsx'
@@ -29,13 +32,17 @@ export function KernelPicker({ session, directory, sid, blank, locked, adapter, 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const current = state.current?.provider ?? ''
-  const choices = useMemo(() => kernelChoices(state.groups, state.failures), [state.groups, state.failures])
+  const known = profiles.useValue()
+  const choices = useMemo(
+    () => kernelChoices(state.groups, state.failures),
+    [state.groups, state.failures, known],
+  )
   const currentKey = JSON.stringify([current, state.current?.model])
   const selected = choices.find((x) => x.id === currentKey)
   const delegated = agentModelLabel(current, state.current?.model ?? '')
   const online = state.groups.some((g) => g.id === current && g.models.length)
   const scanning = state.status === 'loading' || state.status === 'idle'
-  const offline = !scanning && ((current.startsWith('acp-') && !online) || !choices.some((x) => 'model' in x))
+  const offline = !scanning && ((isBridgeProvider(current) && !online) || !choices.some((x) => 'model' in x))
   const switching = pending || state.status === 'selecting'
   async function change(id: string) {
     const choice = choices.find((x) => x.id === id)
@@ -49,7 +56,7 @@ export function KernelPicker({ session, directory, sid, blank, locked, adapter, 
       reasoningEffort: model?.reasoning?.defaultEffort,
     })
     if (!target || pending || locked) return
-    const kernel = (id: string) => (id.startsWith('acp-') ? id : 'dsh')
+    const kernel = (id: string) => (isBridgeProvider(id) ? id : 'dsh')
     if (!blank && current && kernel(current) !== kernel(choice.provider)) {
       setDestination({ provider: choice.provider, model: choice.model })
       return
@@ -90,7 +97,7 @@ export function KernelPicker({ session, directory, sid, blank, locked, adapter, 
               ? '正在切换…'
               : offline && !current
                 ? '暂无可用模型'
-                : !current || (blank && !current.startsWith('acp-') && !online && !offline)
+                : !current || (blank && !isBridgeProvider(current) && !online && !offline)
                   ? '选择内核'
                   : kernelName(current) + (delegated && online ? ' · ' + delegated : '（不可用）')
         }
@@ -100,7 +107,7 @@ export function KernelPicker({ session, directory, sid, blank, locked, adapter, 
       {(offline || error) && !switching && (
         <IconAction name="设置" label="检查内核连接或重新扫描" onClick={settings} />
       )}
-      {session && /^acp-p-[0-9a-f-]{36}$/.test(current) && (
+      {session && profileID.safeParse(acpAgentIdFromRoute(current)).success && (
         <SessionAccount session={session} remote={actions.remote} provider={current} settings={settings} />
       )}
       <ThreadPicker
@@ -114,7 +121,7 @@ export function KernelPicker({ session, directory, sid, blank, locked, adapter, 
         requestSwitch={setDestination}
         reset={() => setDestination(undefined)}
       />
-      {!blank && current.startsWith('acp-') && (
+      {!blank && isBridgeProvider(current) && (
         <NativeSession
           key={sid + ':' + current}
           sid={sid}

@@ -1,8 +1,10 @@
+import type { AgentForm } from './custom-agents.tsx'
 import { Management } from './management.tsx'
 import { Action } from './action.tsx'
 import { Glyph } from './glyph.tsx'
 import { AgentIcon } from './icons.tsx'
-import { engine } from '../shared/schema.ts'
+import { acpRouteId, acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
+import { engine } from './profile-directory.ts'
 import { Choice } from './choice.tsx'
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
@@ -21,6 +23,7 @@ import {
 } from './kernels.ts'
 
 export type SettingsProps = {
+  form?: AgentForm
   revision: number
   remote: BridgeRemote
   adapter: () => Adapter | undefined
@@ -28,7 +31,7 @@ export type SettingsProps = {
   catalog: () => Promise<RemoteResult<ModelCatalog>>
 }
 
-export function Settings({ remote, adapter, subscribe, catalog, revision }: SettingsProps) {
+export function Settings({ form, remote, adapter, subscribe, catalog, revision }: SettingsProps) {
   const acp = useSyncExternalStore(subscribe, adapter)
   const [data, setData] = useState<ModelCatalog>()
   const [agents, setAgents] = useState<Health[]>()
@@ -121,7 +124,7 @@ export function Settings({ remote, adapter, subscribe, catalog, revision }: Sett
         }
       }
       if (!active()) return
-      if (!acp) setNote('正在等待 ACP 服务。若持续未连接，请检查独立适配器是否兼容并重启 DSH。')
+      if (!acp) setNote('正在等待内核服务，请检查插件是否已启用。')
       else if (!health) setNote('无法读取 Agent 状态，请检查适配器和设置权限。')
       else if (!catalogOk) setNote('无法读取模型目录，请重新扫描。')
       else setNote(health.note ?? '')
@@ -227,17 +230,14 @@ export function Settings({ remote, adapter, subscribe, catalog, revision }: Sett
       <div role="status" className="sat-settings-note">
         {note}
       </div>
-      <Management remote={remote} agents={agents} refresh={load} revision={revision + changes} />
+      <Management form={form} remote={remote} agents={agents} refresh={load} revision={revision + changes} />
       <h3>宿主与已注册配置</h3>
       {agentRows(data?.groups ?? [], agents, !!acp, version)
         .filter(
-          (row) =>
-            !agents?.find((a) => 'acp-' + a.id === row.id)?.local?.standard ||
-            row.id.includes('-account-') ||
-            row.id.endsWith('-native'),
+          (row) => row.id === 'dsh' || agents?.some((a) => acpRouteId(a.id) === row.id && !a.local?.standard),
         )
         .map((row) => {
-          const info = agents?.find((a) => 'acp-' + a.id === row.id)
+          const info = agents?.find((a) => acpRouteId(a.id) === row.id)
           const details = info && diagnostics(info)
           const open = expanded === row.id && !!details?.length
           const label = (
@@ -274,9 +274,9 @@ export function Settings({ remote, adapter, subscribe, catalog, revision }: Sett
                 <Action
                   disabled={busy}
                   title={row.name + ' · ' + row.action}
-                  onClick={() => void load(row.id.slice(4))}
+                  onClick={() => void load(acpAgentIdFromRoute(row.id))}
                 >
-                  {row.id === 'acp-' + target ? '检查中…' : row.action}
+                  {target && row.id === acpRouteId(target) ? '检查中…' : row.action}
                 </Action>
               )}
               {open && (

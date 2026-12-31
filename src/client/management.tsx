@@ -1,3 +1,4 @@
+import { CustomAgents, type AgentForm } from './custom-agents.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { BridgeRemote, Manage } from '../shared/bridge-remote.ts'
 import type { Account, KernelId, ManagerRow } from '../shared/manager.ts'
@@ -35,6 +36,9 @@ type Run = (request: Manage) => Promise<boolean>
 function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
   const { kernel, accounts, active, route } = row
   const [adding, add] = useState(false)
+  const [advanced, toggle] = useState(false)
+  const [editing, edit] = useState<Account>()
+  const [deleting, confirm] = useState<Account>()
   const [provider, choose] = useState<Exclude<Account['provider'], 'default'>>('isolated')
   const selected = accounts.find((a) => a.id === active)
   const kimi = provider.startsWith('kimi')
@@ -43,24 +47,9 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
     <>
       <div className="sab-options">
         <label>
-          连接协议
+          默认账号
           <Choice
-            label={'为' + names[kernel] + '选择连接协议'}
-            disabled={!!row.busy}
-            value={route}
-            items={[
-              { id: 'acp', label: 'ACP · 兼容' },
-              { id: 'native', label: kernel === 'codex' ? '原生 · App Server' : '原生 · Stream JSON' },
-            ]}
-            onChange={(id) =>
-              void run({ action: 'route', kernel, route: id === 'native' ? 'native' : 'acp' })
-            }
-          />
-        </label>
-        <label>
-          管理账号
-          <Choice
-            label="选择登录、诊断和添加到模型列表的账号"
+            label="选择默认账号，未固定账号的会话将在下次发送时跟随"
             value={active}
             disabled={!!row.busy}
             items={accounts.map((a) => ({ id: a.id, label: a.label }))}
@@ -78,12 +67,115 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
           {adding ? '收起' : '添加账号'}
         </Action>
       </div>
-      {selected && (
-        <p>
-          选中后在模型列表使用「{names[kernel]}
-          {route === 'native' ? ' · 原生' : active !== 'default' ? ' · ACP' : ''}
-          {active === 'default' ? '' : ' · ' + selected.label}」。原会话继续使用原账号。
-        </p>
+      <p>未固定账号的会话从下次发送开始跟随默认账号。正在运行的任务继续使用原账号。</p>
+      <div className="sab-inline">
+        <Action
+          type="button"
+          title="查看连接协议和管理账号名称"
+          aria-expanded={advanced}
+          onClick={() => toggle(!advanced)}
+        >
+          高级设置
+          <Glyph name="down" />
+        </Action>
+      </div>
+      {advanced && (
+        <>
+          <div className="sab-options">
+            <label>
+              连接协议
+              <Choice
+                label={'为' + names[kernel] + '选择连接协议'}
+                disabled={!!row.busy}
+                value={route}
+                items={[
+                  { id: 'acp', label: 'ACP · 兼容' },
+                  { id: 'native', label: kernel === 'codex' ? '原生 · App Server' : '原生 · Stream JSON' },
+                ]}
+                onChange={(id) =>
+                  void run({ action: 'route', kernel, route: id === 'native' ? 'native' : 'acp' })
+                }
+              />
+            </label>
+          </div>
+          <p>适用于新配置。已有会话保留原协议。</p>
+          {accounts
+            .filter((a) => a.id !== 'default')
+            .map((account) => (
+              <div key={account.id} className="sab-inline">
+                {editing?.id === account.id ? (
+                  <form
+                    className="sab-options"
+                    onSubmit={async (e) => {
+                      e.preventDefault()
+                      const label = String(new FormData(e.currentTarget).get('label') ?? '').trim()
+                      if (await run({ action: 'rename', kernel, id: account.id, label })) edit(undefined)
+                    }}
+                  >
+                    <label>
+                      账号名称
+                      <input name="label" maxLength={32} required defaultValue={account.label} />
+                    </label>
+                    <Action type="submit" title="保存账号名称，保留会话绑定" disabled={!!row.busy}>
+                      保存名称
+                    </Action>
+                    <Action type="button" title="放弃改名" onClick={() => edit(undefined)}>
+                      取消
+                    </Action>
+                  </form>
+                ) : deleting?.id === account.id ? (
+                  <>
+                    <span>移除「{account.label}」及其所有协议配置，保留本机登录目录与会话历史。</span>
+                    <Action
+                      type="button"
+                      className="danger"
+                      title="删除此账号的所有配置"
+                      disabled={!!row.busy || active === account.id}
+                      onClick={async () => {
+                        if (await run({ action: 'deleteAccount', kernel, id: account.id })) confirm(undefined)
+                      }}
+                    >
+                      确认移除账号
+                    </Action>
+                    <Action type="button" title="保留账号" onClick={() => confirm(undefined)}>
+                      取消
+                    </Action>
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      {account.label}
+                      {account.id === active ? ' · 默认' : ''}
+                    </span>
+                    <span className="sab-spacer" />
+                    <Action
+                      type="button"
+                      title={'修改' + account.label + '的显示名称'}
+                      onClick={() => {
+                        edit(account)
+                        confirm(undefined)
+                      }}
+                    >
+                      改名
+                    </Action>
+                    {account.id !== active && (
+                      <Action
+                        type="button"
+                        className="danger"
+                        title={'查看移除' + account.label + '的影响'}
+                        onClick={() => {
+                          confirm(account)
+                          edit(undefined)
+                        }}
+                      >
+                        移除账号
+                      </Action>
+                    )}
+                  </>
+                )}
+              </div>
+            ))}
+        </>
       )}
       {selected?.keyEnv && (
         <p>
@@ -156,14 +248,71 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
   )
 }
 
+function ProfileActions({ row, run }: { row: ManagerRow; run: Run }) {
+  const { kernel, active, route, busy } = row
+  const profile = row.profiles?.find((p) => p.account === active && p.route === route)
+  const [removing, confirm] = useState<string>()
+  if (!profile) return null
+  const protocol = route === 'acp' ? 'ACP' : kernel === 'claude' ? 'Stream JSON' : 'App Server'
+  return (
+    <div className="sab-inline">
+      <span>
+        {row.accounts.find((a) => a.id === active)?.label} · {protocol}
+        {profile.disabled ? ' · 已禁用' : ''}
+      </span>
+      <span className="sab-spacer" />
+      {removing === profile.id ? (
+        <>
+          <span>将移除该配置的绑定身份。保留账号、程序和 DSH 会话历史。</span>
+          <Action
+            type="button"
+            disabled={!!busy}
+            className="danger"
+            title="移除当前配置，不再自动发现"
+            onClick={() => void run({ action: 'remove', kernel, profileId: profile.id })}
+          >
+            确认移除配置
+          </Action>
+          <Action type="button" title="保留当前配置" onClick={() => confirm(undefined)}>
+            取消
+          </Action>
+        </>
+      ) : (
+        <>
+          {!profile.disabled && (
+            <Action
+              type="button"
+              title="从可选模型中隐藏，保留配置以便重新启用"
+              disabled={!!busy}
+              onClick={() => void run({ action: 'disable', kernel, profileId: profile.id })}
+            >
+              禁用配置
+            </Action>
+          )}
+          <Action
+            type="button"
+            title="查看移除此协议配置的影响"
+            className="danger"
+            disabled={!!busy}
+            onClick={() => confirm(profile.id)}
+          >
+            移除配置
+          </Action>
+        </>
+      )}
+    </div>
+  )
+}
+
 type ManagementProps = {
+  form?: AgentForm
   remote: BridgeRemote
   agents?: Health[]
   refresh: (id?: string | true) => void
   revision: number
 }
 
-export function Management({ remote, agents, refresh, revision }: ManagementProps) {
+export function Management({ form, remote, agents, refresh, revision }: ManagementProps) {
   const [rows, show] = useState<ManagerRow[]>([])
   const [open, expand] = useState<KernelId>()
   const [confirm, setConfirm] = useState<KernelId>()
@@ -216,7 +365,12 @@ export function Management({ remote, agents, refresh, revision }: ManagementProp
                 : profileId(finished[0]!),
           )
       }
-      if (!failure && 'kernel' in request && ['route', 'add', 'select', 'attach'].includes(request.action)) {
+      if (
+        'kernel' in request &&
+        ['rename', 'deleteAccount', 'disable', 'remove', 'select'].includes(request.action)
+      )
+        refreshRef.current()
+      if (!failure && 'kernel' in request && ['route', 'add', 'attach'].includes(request.action)) {
         const row = next.find((r) => r.kernel === request.kernel)
         refreshRef.current(row && row.installation !== 'missing' ? profileId(row) : undefined)
       }
@@ -258,24 +412,25 @@ export function Management({ remote, agents, refresh, revision }: ManagementProp
         const { kernel, installation, busy, auth, route, version } = row
         const name = names[kernel]
         const id = profileId(row)
-        const existing = agents?.find((a) => a.id === id)
-        const snapshot = existing?.local?.standard ? existing : undefined
+        const snapshot = agents?.find((a) => a.id === id)
         const account = row.accounts.find((a) => a.id === row.active)
         const visible = kernel === open
         const missing = installation === 'missing'
         const ready = snapshot?.state === 'ready'
         const state = busy
           ? actionLabel[busy]
-          : existing && !snapshot
-            ? '自定义'
-            : missing
-              ? '未安装'
-              : auth === 'signed-out'
-                ? '待登录'
-                : snapshot?.checking
-                  ? '连接中'
+          : missing
+            ? '未安装'
+            : auth === 'signed-out'
+              ? '待登录'
+              : snapshot?.checking
+                ? '连接中'
+                : !id
+                  ? row.profiles?.some((p) => p.account === row.active && p.route === route && p.disabled)
+                    ? '已禁用'
+                    : '未启用'
                   : !snapshot
-                    ? '未启用'
+                    ? '未连接'
                     : ready
                       ? '可用'
                       : snapshot.state === 'auth-required'
@@ -287,15 +442,13 @@ export function Management({ remote, agents, refresh, revision }: ManagementProp
           ? 'cancel'
           : missing
             ? 'install'
-            : existing && !snapshot
-              ? 'status'
-              : !snapshot
-                ? 'attach'
-                : login
-                  ? 'login'
-                  : ready
-                    ? 'status'
-                    : 'diagnose'
+            : !id
+              ? 'attach'
+              : login
+                ? 'login'
+                : ready
+                  ? 'status'
+                  : 'diagnose'
         const label = {
           cancel: busy === 'uninstall' ? '卸载中' : '取消',
           install: '安装',
@@ -411,7 +564,7 @@ export function Management({ remote, agents, refresh, revision }: ManagementProp
                   {row.detail ||
                     (busy === 'login' ? '请在本机完成登录。' : busy ? actionLabel[busy] + '…' : '')}
                 </div>
-                {existing && !snapshot && <p>同名配置由原适配器管理，请在下方已注册配置中查看与重试。</p>}
+                <ProfileActions row={row} run={run} />
                 {snapshot && diagnostics(snapshot).map((d, i) => <p key={i}>{d}</p>)}
                 {(kernel === 'claude' || kernel === 'codex') && <Accounts row={row} run={run} />}
                 {installation === 'external' && <p>由外部安装管理。更新或卸载请使用原安装工具。</p>}
@@ -464,6 +617,7 @@ export function Management({ remote, agents, refresh, revision }: ManagementProp
           </article>
         )
       })}
+      {form && rows.length > 0 && <CustomAgents form={form} rows={rows} refresh={refresh} />}
     </section>
   )
 }

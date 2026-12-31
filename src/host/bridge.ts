@@ -129,7 +129,12 @@ class BridgeService extends TypertRemoteService {
   }
   async manage(request: Manage): Promise<ManagerView> {
     this.owner()
-    if (request.action === 'uninstall' || request.action === 'update' || 'profileId' in request) {
+    if (
+      request.action === 'deleteAccount' ||
+      request.action === 'uninstall' ||
+      request.action === 'update' ||
+      'profileId' in request
+    ) {
       if (hasActiveKernel(this.ctx, request.kernel, 'profileId' in request ? request.profileId : undefined))
         return { rows: [], error: '请等待正在运行的会话和审批结束后再操作。' }
     }

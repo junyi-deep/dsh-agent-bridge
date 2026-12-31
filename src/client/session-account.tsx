@@ -1,3 +1,4 @@
+import { acpRouteId } from '../../vendor/acp/src/contract/agent-config.ts'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -223,8 +224,8 @@ export function SessionAccount({ session, remote, settings, provider }: Props) {
                         <Action
                           key={p.id}
                           title="仅固定这个会话，下次发送时生效"
-                          disabled={busy || account.pinned === 'acp-' + p.id}
-                          onClick={() => void update({ action: 'pin', sid, provider: 'acp-' + p.id })}
+                          disabled={busy || account.pinned === acpRouteId(p.id)}
+                          onClick={() => void update({ action: 'pin', sid, provider: acpRouteId(p.id) })}
                         >
                           固定 · {row.accounts.find((a) => a.id === p.account)?.label || p.account.slice(-8)}
                         </Action>

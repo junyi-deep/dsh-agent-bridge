@@ -1,3 +1,6 @@
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import { Action } from './action.tsx'
+import { Glyph } from './glyph.tsx'
 import { marketBridge } from './market.ts'
 import { commandToken } from '../shared/native-command.ts'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -26,7 +29,8 @@ import { installAcpLocale } from './acp-locale.tsx'
 import { installEffortLocale } from './effort-locale.tsx'
 import { installNativeCommands } from './native-commands.tsx'
 import { bundleName, contribution } from '../shared/bridge-remote.ts'
-import { names, engine, type Engine } from '../shared/schema.ts'
+import { engine, followProfiles, profiles } from './profile-directory.ts'
+import { names, type Engine } from '../shared/schema.ts'
 import { Navigation, SidebarTip } from './navigation.tsx'
 import { AgentIcon } from './icons.tsx'
 import { HistoryImport } from './history.tsx'
@@ -67,6 +71,7 @@ export const name = bundleName
 export const inject = ['slots', 'remote', 'uiWorkspace', 'sessions', 'layout']
 export async function apply(ctx: Context) {
   await ctx.remote.$mount(contribution)
+  followProfiles(ctx)
   installAcpLocale(ctx)
   installEffortLocale(ctx)
   ctx.inject(['configForms'], (scope) => {
@@ -144,6 +149,7 @@ export async function apply(ctx: Context) {
                   <div className="sab sab-home">
                     {tab === 0 && (
                       <Settings
+                        form={child.get('configForms', false)?.get(bundleName)}
                         revision={revision}
                         remote={remote}
                         adapter={adapter.read}
@@ -176,6 +182,23 @@ export async function apply(ctx: Context) {
         },
       }
       child.provide('agentBridgeNavigation', navigation)
+      child.slots.inject('plugins.bundle.config', () =>
+        child.slots.register({ name: 'plugins.bundle.config', key: bundleName }, function PluginSettings() {
+          return (
+            <div className="sab sab-plugin-settings">
+              <Action
+                title="管理本机内核、账号和默认模型，或导入历史会话"
+                className="main"
+                type="button"
+                onClick={() => navigation.open('settings')}
+              >
+                <Glyph name="设置" />
+                打开 Agent 内核
+              </Action>
+            </div>
+          )
+        }),
+      )
       child.provide(
         'agentBridgeMarketV1',
         marketBridge(remote, navigation, () => {
@@ -201,7 +224,9 @@ export async function apply(ctx: Context) {
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection,
           )
           const running = useSession((s: SessionSnapshot) => s.running)
-          if ((selection?.lastUsed?.provider ?? selection?.next?.provider) !== 'acp-claude') return null
+          profiles.useValue()
+          if (engine(selection?.lastUsed?.provider ?? selection?.next?.provider ?? '') !== 'claude')
+            return null
           return <ClaudeUsagePanel key={sessionId} remote={remote} sid={sessionId} running={running} />
         },
       ),
@@ -292,6 +317,7 @@ export async function apply(ctx: Context) {
           const provider = useSessions(
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection?.next?.provider,
           )
+          profiles.useValue()
           return <SidebarAgent sessionId={sessionId} agent={engine(provider ?? '')} />
         },
       ),
@@ -300,6 +326,7 @@ export async function apply(ctx: Context) {
       scope.slots.register(
         { name: 'sidebar.session.row.hover', id: 'agent-bridge-label', order: 10 },
         function Label({ sessionId, useSessions }: PropsRuntime<'sidebar.session.row.hover'>) {
+          profiles.useValue()
           const m = useSessions(
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection?.next,
           )
