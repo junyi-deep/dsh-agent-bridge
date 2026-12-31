@@ -61,15 +61,18 @@ export class ToolTimeline {
   private seq = 0
   prompt(scope: ToolScope, publish: (event: ToolEvent) => void) {
     const calls = new Map<string, ToolEvent>()
-    const observe = (update: RecordValue) => {
+    const observe = (update: RecordValue, mcp?: { hostCallId?: string }) => {
       const id = update.toolCallId
       if (typeof id !== 'string' || !id || id.length > 512) return
       const prior = calls.get(id)
-      if (prior && terminal(prior.state)) return
+      const hostCallId = mcp?.hostCallId ?? prior?.hostCallId
+      const origin = hostCallId ? 'dsh' : mcp ? 'mcp' : prior?.origin ?? 'kernel'
+      if (prior && terminal(prior.state) && prior.origin === origin) return
       const callId = prior?.callId ?? randomUUID()
-      const row = this.observe({ ...update, toolCallId: callId })
-      if (!row || (prior?.state === row.state && prior.kind === row.kind)) return
-      const event = Object.freeze({ ...scope, callId, kind: row.kind, state: row.state, origin: 'kernel' as const })
+      const row = this.observe({ ...update, toolCallId: callId }, Date.now(), origin)
+      if (!row || (prior?.state === row.state && prior.kind === row.kind && prior.origin === origin)) return
+      const event = Object.freeze({ ...scope, callId, kind: row.kind, state: row.state, origin,
+        ...(hostCallId && { hostCallId }) })
       calls.set(id, event)
       publish(event)
     }
@@ -84,11 +87,18 @@ export class ToolTimeline {
       },
     }
   }
-  observe(update: RecordValue, now = Date.now()) {
+  observe(update: RecordValue, now = Date.now(), origin?: ToolEvent['origin']) {
     const id = update.toolCallId
     if (typeof id !== 'string' || !id || id.length > 512) return
     const previous = this.rows.get(id)
-    if (previous && terminal(previous.state)) return
+    if (previous && terminal(previous.state)) {
+      if (origin && previous.origin !== origin) {
+        const row = { ...previous, origin }
+        this.rows.set(id, row)
+        return row
+      }
+      return
+    }
     if (!previous && update.sessionUpdate !== 'tool_call') return
     const input = object(update.rawInput),
       output = object(update.rawOutput)
@@ -127,6 +137,7 @@ export class ToolTimeline {
     const code = integer(output.exitCode)
     const row: ToolActivity = {
       ...previous,
+      ...(origin && { origin }),
       order: previous?.order ?? ++this.seq,
       kind,
       state,

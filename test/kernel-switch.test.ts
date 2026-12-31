@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os'
 import { PassThrough } from 'node:stream'
 import { createInterface } from 'node:readline'
 import { Context } from '@deepseek-ai/cordis'
+import { defineTool, ToolsService } from '@deepseek-ai/dsh-tools'
+import { ToolStep, NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { AgentModel, modelSelectionProjectionDefinition, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { buildForkSeed, SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
@@ -72,7 +75,7 @@ async function fixture(t: TestContext, sid = 'chat-original') {
     archivedSessionIds,
   }
   const services = {
-    agents: { get: () => agent },
+    agents: { get: () => agent, withInitiator: (_: unknown, fn: () => unknown) => fn() },
     sessions: { get: () => session, flush: async () => persisted },
     sessionPersistence: {
       async open() {
@@ -503,11 +506,15 @@ test('a restored direct profile registers an exact ordinary fork without consumi
   assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'thread-native')
 })
 
-test(
-  'two actual ACP profile streams negotiate independently and load the saved peer before the next user request',
-  { timeout: 15000 },
-  async (t) => {
-    const f = await fixture(t)
+type McpServer = { name: string; url: string }
+async function profileStreams(
+  t: TestContext,
+  f: Awaited<ReturnType<typeof fixture>>,
+  mcp?: {
+    open(): Promise<unknown>
+    invoke(server: McpServer, emit: (toolCallId: string, status: string, fields?: object) => void): Promise<void>
+  },
+) {
     const { plugin, events, activity } = eventObserver()
     const listener = f.ctx.plugin(plugin)
     await listener
@@ -546,25 +553,27 @@ test(
             completion.resolve({ exitCode: 0, signal: null })
           }
           stdin.once('end', close)
-          createInterface({ input: stdin }).on('line', (line) => {
+          let server: McpServer
+          createInterface({ input: stdin }).on('line', async (line) => {
             const { method, id: rpc, params } = JSON.parse(line)
             const send = (body: object) => stdout.write(JSON.stringify({ jsonrpc: '2.0', ...body }) + '\n')
             const respond = (result: object) => send({ id: rpc, result })
-            const report = (toolCallId: string, status: string) => send({
+            const report = (toolCallId: string, status: string, fields?: object) => send({
               method: 'session/update',
               params: { sessionId: params.sessionId, update: {
                 sessionUpdate: status === 'in_progress' ? 'tool_call' : 'tool_call_update',
                 toolCallId, title: 'Read', kind: 'read', status,
-                rawInput: { path: '/private/secret.txt' },
+                rawInput: { path: '/private/secret.txt' }, ...fields,
               }},
             })
             if (method === 'initialize') {
               respond({
                 protocolVersion: 1,
-                agentCapabilities: { loadSession: true },
+                agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } },
                 agentInfo: { name: id, version: '1' },
               })
             } else if (method === 'session/new') {
+              server = params.mcpServers[0]
               calls.push('new:' + id)
               respond({ sessionId: 'native-' + id })
             } else if (method === 'session/load') {
@@ -574,12 +583,15 @@ test(
             } else if (method === 'session/prompt') {
               assert.doesNotMatch(JSON.stringify(params.prompt), /hidden-prior-message/)
               calls.push('prompt:' + params.sessionId)
+              if (mcp) await mcp.invoke(server, report)
+              else {
               report('private-one', 'in_progress')
               report('private-two', 'in_progress')
               report('private-two', 'completed')
               report('private-two', 'completed')
               report('private-one', 'failed')
               report('private-unsettled', 'in_progress')
+              }
               send({
                 method: 'session/update',
                 params: {
@@ -615,7 +627,7 @@ test(
         },
         () => ({ close: async () => {} }),
         (options: object) =>
-          new AcpSessionRuntime({ ...options, prepareLaunch: () => ({ argv: ['mock-acp'] }) }),
+          new AcpSessionRuntime({ ...options, createMcpLease: mcp?.open, prepareLaunch: () => ({ argv: ['mock-acp'] }) }),
         store,
         undefined,
         undefined,
@@ -659,6 +671,14 @@ test(
       assert.equal(end.reason.kind, 'stop', JSON.stringify(end.reason))
       f.session.append('turn/end', { reason: { kind: 'completed' } })
     }
+    return { a, b, send, calls, activity, events, store }
+}
+
+test(
+  'two actual ACP profile streams negotiate independently and load the saved peer before the next user request',
+  { timeout: 15000 },
+  async (t) => {
+    const { a, b, send, calls, activity, events, store } = await profileStreams(t, await fixture(t))
     await send(a)
     await send(b)
     await send(a)
@@ -694,6 +714,54 @@ test(
     assert.equal((await store.readLatestBinding(sid)).binding.committedPromptOrdinal, 2)
   },
 )
+
+test('only a current MCP receipt joins its matching DSH execution, once, even for parallel identical calls', async t => {
+  const f = await fixture(t)
+  const { ctx, agent } = f
+  const { createDshToolBridge } = await mod('host/tools/bridge.js')
+  ctx.provide('systemPrompt', { tools() {} } as never)
+  const service = ctx.plugin(ToolsService)
+  await service
+  t.after(() => service.dispose())
+  ctx.tools.setRoot(new NativeToolRegistry())
+  const tool = defineTool({
+    name: 'observe_ping',
+    description: 'fixed response',
+    parameters: {},
+    host: 'independent',
+    output: { schema: { type: 'string' }, render: (_, text) => [{ type: 'text', text }] },
+    async execute() { return 'private-result' },
+  })
+  ctx.tools.register(tool)
+  const step = { toolStep: ToolStep.capture(ctx.tools, agent), isActive: () => true }
+  const { a, send, activity, events } = await profileStreams(t, f, {
+    open: () => createDshToolBridge(ctx, sid, { mcpCapabilities: { http: true } }, 'claude',
+      [{ name: tool.name, description: tool.description, parameters: tool.parameters }], () => step),
+    async invoke(server, emit) {
+      const client = new Client({ name: 'test-observer', version: '1' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(server.url)))
+      const name = 'mcp__' + server.name + '__' + tool.name
+      for (const id of ['first','second','copied','forged']) emit(id, 'in_progress', { name })
+      const call = () => client.callTool({ name: tool.name, arguments: {} })
+      const [one, two] = await Promise.all([call(),call()])
+      await client.close()
+      assert.deepEqual(one.content, [{ type: 'text', text: 'private-result' }])
+      emit('second', 'completed', { rawOutput: two })
+      emit('first', 'completed', { rawOutput: one })
+      emit('copied', 'completed', { rawOutput: one })
+      emit('forged', 'completed', { rawOutput: { _meta: { 'dsh/call': 'invented' } } })
+    },
+  })
+  await send(a)
+  const hostCalls = events.filter(x => x.type === 'tools/result').map(x => x.callId)
+  assert.equal(hostCalls.length, 2)
+  assert.equal(events.length, 8)
+  assert.deepEqual(activity.map(x => x.origin), ['mcp','mcp','mcp','mcp','dsh','dsh','mcp','mcp'])
+  assert.deepEqual(activity.flatMap(x => x.hostCallId ?? []).sort(),hostCalls.sort())
+  assert.equal(activity[0]!.callId, activity[5]!.callId)
+  assert.equal(activity[1]!.callId, activity[4]!.callId)
+  assert.doesNotMatch(JSON.stringify(activity), /private|invented|dshteam_/)
+})
 
 test('selection receipts normalize only absent root depth and still bind exact owner, event and workspace', async () => {
   const { hasPersistedKernelSelection } = await mod('host/composition/kernel-switch.mjs')

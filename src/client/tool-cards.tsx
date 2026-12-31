@@ -14,6 +14,7 @@ const kinds: Record<string, string> = {
   switch_mode: '切换模式',
   other: '工具',
 }
+const origins = { kernel: '外部内核', mcp: 'MCP 回报', dsh: 'DSH 工具' }
 const statuses: Record<string, string> = {
   pending: '等待中',
   in_progress: '运行中',
@@ -69,6 +70,7 @@ export function ToolCards({ items }: { items: ToolActivity[] }) {
               <div>
                 {row.targets?.length ? <p>{row.targets.join(' · ')}</p> : null}
                 <small>
+                  {row.origin && origins[row.origin] + ' · '}
                   {new Date(row.started).toLocaleTimeString('zh-CN')}
                   {row.duration !== undefined
                     ? ' · ' +
