@@ -156,7 +156,9 @@ test('Bridge owns the command, history, delegation and session binding paths', a
   assert.deepEqual([...tools], ['agent_bridge_history'])
   assert.deepEqual([...domains], ['agent_bridge_context', 'agent_bridge_threads'])
   const api = ctx.agentBridgeRemote
-  assert.deepEqual(snapshot.parse(await api.snapshot()).data.teams, [])
+  const info = await api.snapshot()
+  snapshot.parse(info)
+  assert.deepEqual(Object.keys(info).sort(), ['pluginVersion', 'providers', 'sessions', 'workspaces'])
   assert.equal((await api.threads({ sid: 'source', action: 'find', query: '' })).rows?.[0]?.id, 'lead')
   assert.equal((await enter('编排：创建前后端成员')).length, 1)
   const read = { action: 'read', sid: 'lead', provider: 'acp-codex' } as const
