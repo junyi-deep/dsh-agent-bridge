@@ -18,7 +18,7 @@ import type {
 import type * as acp from '@agentclientprotocol/sdk'
 import { acpProbeConfigKey, acpProbeFresh } from '../../domain/session/agent-config.ts'
 import type { AcpStubAgentConfig } from '../../domain/session/agent-config.ts'
-import { effectiveRuntimeOf, retiredAgentReason } from '../../contract/agent-config.ts'
+import { effectiveRuntimeOf, profileDisplayName, retiredAgentReason } from '../../contract/agent-config.ts'
 import { matchesReviewer, type CliReviewer } from '../../contract/review-cli.ts'
 import { modelProbeOptions, supportsAgentManagedModels } from '../../agents/compatibility.ts'
 import { acpConfigOptionsSnapshot } from '../../protocol/v1/config-options.ts'
@@ -372,7 +372,7 @@ export class AcpStubAdapter extends LlmAdapter {
     const config = this.options.agents().get(provider)
     // Unknown route (a stale registration mid-swap) degrades to the bare id —
     // LlmRuntime refuses an empty name, and the registry's facts guard real swaps.
-    return { id: provider, name: config === undefined ? provider : `${config.name} · ACP` }
+    return { id: provider, name: config === undefined ? provider : profileDisplayName(config) }
   }
 
   override async listModels(provider: string, onProgress?: () => void): Promise<readonly LlmModelInfo[]> {

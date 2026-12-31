@@ -32,9 +32,7 @@ export function profileFor({ kernel, route, active, accounts }: Choice) {
       return { name, command: 'pi-acp', args: [] }
     default:
       return {
-        name: [name, route === 'native' ? '原生' : 'ACP', active === 'default' ? '' : account.label]
-          .filter(Boolean)
-          .join(' · '),
+        name: active === 'default' ? name : name + ' · ' + account.label,
         command: kernel === 'claude' ? 'claude-agent-acp' : 'codex-acp',
         args: ['--dsh-bridge=' + route + ':' + active],
       }

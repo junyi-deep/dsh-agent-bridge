@@ -377,9 +377,9 @@ test('long provider prefixes leave the distinct model names visible', () => {
 test('a profile label and opaque route stay distinct from the kernel identity in model pickers', () => {
   const route = 'acp-p-ee97d621-0023-4fb1-b376-6d609bff379d'
   const rows = modelChoices([
-    { id: route, name: 'Codex · 原生 · Work', models: [{ id: 'sol', name: 'Sol' }] },
+    { id: route, name: 'Codex · Work · App Server', models: [{ id: 'sol', name: 'Sol' }] },
   ])
-  assert.equal(rows[0]?.group.label, 'Codex · 原生 · Work')
+  assert.equal(rows[0]?.group.label, 'Codex · Work · App Server')
   assert.equal(rows[0]?.provider, route)
   assert.equal(agentRows([], [], true, '1.0').length, 1)
   assert.equal(kernelName('acp-claude', 'Custom agent'), 'Custom agent')
