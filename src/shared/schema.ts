@@ -1,4 +1,3 @@
-import { productFor } from './profiles.ts'
 import { z } from 'zod'
 
 export const engines = ['dsh', 'claude', 'codex', 'opencode', 'pi', 'agy'] as const
@@ -90,10 +89,6 @@ export const snapshot = catalog.extend({
 export type Snapshot = z.infer<typeof snapshot>
 export function engine(provider: string): Engine {
   if (provider.startsWith('acp-'))
-    return (
-      productFor(provider)?.kernel ??
-      engines.find((k) => k !== 'dsh' && k === provider.slice(4)) ??
-      'external'
-    )
+    return engines.find((k) => k !== 'dsh' && k === provider.slice(4)) ?? 'external'
   return engines.find((k) => k === provider) ?? 'dsh'
 }

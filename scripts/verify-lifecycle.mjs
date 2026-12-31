@@ -51,7 +51,9 @@ export async function verifyLifecycle(bridge) {
   try {
     for (let n = 0; n < 2; n++) {
       const fiber = ctx.plugin(bridge, {
+        kernels: { pi: { active: 'missing-account' } },
         agents: {
+          'p-5c2abfba-4b51-46b6-8db7-1e5812236323': { name: 'Pi', command: 'pi-acp' },
           lab: { name: 'Conflicting', command: 'custom' },
           invalid: { name: 'broken', command: 42, env: { TOKEN: 'never-log-me' } },
           backup: { name: 'Other', command: 'custom' },
@@ -64,6 +66,7 @@ export async function verifyLifecycle(bridge) {
         assert.ok(ctx.typert.local.get('agentBridge/manage'))
         assert.ok(ctx.typert.local.get('bridgeAcp/health'))
         const status = await ctx.agentBridgeRemote.manage({ action: 'list' })
+        assert.match(status.rows.find((row) => row.kernel === 'pi').detail, /配置异常/)
         assert.match(status.error, /acp-lab/)
         assert.match(status.error, /invalid/)
         assert.doesNotMatch(status.error, /never-log-me/)

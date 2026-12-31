@@ -85,19 +85,6 @@ export async function findCli(
   const command = variable && (value(env, variable) ?? value(host, variable))
   const path = value(env, 'PATH') ?? (process.platform === 'win32' ? windowsPath(host) : (host.PATH ?? ''))
   const files = cliCandidates(cli, executable || command || cli, path)
-  // Early Team installations put Pi in a private tools directory. Resolve
-  // just that executable, never prepend its bundled tools to other agents' PATH.
-  if (
-    cli === 'pi' &&
-    !command &&
-    !executable &&
-    value(env, 'PATH') === undefined &&
-    process.platform !== 'win32' &&
-    host.HOME &&
-    posix.isAbsolute(host.HOME)
-  ) {
-    files.push(posix.join(host.HOME, '.local/share/dsh-super-agent-team/tools/node_modules/.bin/pi'))
-  }
   for (const file of files) {
     try {
       if (!(await stat(file)).isFile()) continue

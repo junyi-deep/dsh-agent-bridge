@@ -13,7 +13,13 @@ import { changeInstallation } from '../src/host/manager-install.ts'
 import { kernelId } from '../src/shared/manager.ts'
 
 async function catalog(root: string, env: NodeJS.ProcessEnv) {
-  const manager = new KernelManager(root, env)
+  let settings: Record<string, unknown> = {}
+  const manager = new KernelManager(root, env, {
+    read: () => settings,
+    async edit(change) {
+      settings = change(settings)
+    },
+  })
   const current = (await manager.request({ action: 'list' })).rows.find((row) => row.kernel === 'codex')!
   const result = await manager.request({
     expectedActive: current.active,
@@ -24,7 +30,7 @@ async function catalog(root: string, env: NodeJS.ProcessEnv) {
     label: '临时 Kimi',
   })
   assert.equal(result.error, undefined)
-  const rt = kernelRuntime('codex', root)
+  const rt = manager.runtime('codex')
   const cli = { ...env, KIMI_API_KEY: 'test-only' }
   applyKernelEnvironment('codex', rt, cli)
   const child = spawn(rt.executable!, ['app-server'], {

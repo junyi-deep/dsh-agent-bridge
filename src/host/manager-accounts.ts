@@ -1,8 +1,9 @@
+import type { Selection as State } from './kernel-config.ts'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Account, KernelId, ManagerRequest } from '../shared/manager.ts'
-import { directory, ManagerError, ownedFile, save, type State } from './manager-store.ts'
+import { directory, ManagerError, ownedFile } from './manager-store.ts'
 
 export function kimiBase(account: Account) {
   if (account.provider === 'kimi') return 'https://api.kimi.com/coding/'
@@ -86,7 +87,6 @@ export function edit(root: string, q: Edit, state: State) {
     resolveAccount(state, q.id)
     state.active = q.id
   }
-  save(root, q.kernel, state)
 }
 
 function resolveAccount(state: State, id: string) {
