@@ -82,7 +82,7 @@ async function fixture(t: TestContext, order: Plugin[]) {
       ],
       archivedSessionIds: [],
     },
-    llm: { listProviders: () => [{ id: 'dsh' }], listModels: async () => [{ id: 'test' }] },
+    llm: { listProviders: () => [{ id: 'dsh' }, { id: 'acp-claude' }], listModels: async () => [{ id: 'test' }] },
     agentDefaultModel: { currentSelection: () => model },
     agents: { get: () => undefined },
   }
@@ -90,13 +90,13 @@ async function fixture(t: TestContext, order: Plugin[]) {
   const keys = new Set(order.flatMap((id) => entries[id].inject))
   for (const key of keys) ctx.provide(key as never, (fakes[key] ?? {}) as never)
   ctx.provide('sessionReferenceResolver' as never, {} as never)
-  if (order.includes('bridge')) ctx.provide('dshAcp' as never, { satNativeCommands: 1 } as never)
+  if (order.includes('bridge')) ctx.provide('bridgeAcp' as never, {} as never)
   const closers = new Map<Plugin, () => Promise<void>>()
   t.after(async () => {
     for (const close of closers.values()) await close()
   })
   for (const id of order) {
-    const fiber = ctx.plugin(entries[id])
+    const fiber = ctx.plugin(entries[id], { agents: { claude: { name: 'Claude Code', command: 'claude-agent-acp' } } })
     await fiber
     closers.set(id, async () => {
       closers.delete(id)
@@ -153,8 +153,8 @@ async function fixture(t: TestContext, order: Plugin[]) {
 test('Bridge owns the command, history, delegation and session binding paths without Team', async (t) => {
   const { ctx, tools, domains, registrations, enter, disableOwner } = await fixture(t, ['bridge'])
   assert.deepEqual([...registrations], [bridgeRpc.bundleName])
-  assert.deepEqual([...tools], ['super_team_history'])
-  assert.deepEqual([...domains], ['agent_bridge_context', 'super_agent_threads'])
+  assert.deepEqual([...tools], ['agent_bridge_history'])
+  assert.deepEqual([...domains], ['agent_bridge_context', 'agent_bridge_threads'])
   const api = ctx.agentBridgeRemote
   assert.deepEqual(snapshot.parse(await api.snapshot()).data.teams, [])
   assert.equal((await api.threads({ sid: 'source', action: 'find', query: '' })).rows?.[0]?.id, 'lead')
@@ -227,7 +227,7 @@ test('native commands and one-shot delegation', async (t) => {
   assert.equal(childCount(), 1)
   assert.deepEqual(
     delegated.map((m) => m.source.kind),
-    ['user', 'super-team-transfer'],
+    ['user', 'agent-bridge-transfer'],
   )
   await assert.rejects(enter('编排：创建团队 ' + token, 'duplicate'), /委派已过期/)
   assert.equal(childCount(), 1)

@@ -17,9 +17,9 @@ const changed = '会话或内核已切换，请删除命令标签并重新选择
 
 export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
   const listeners = new Set<() => void>()
-  ctx.inject(['inputTriggers', 'modelDirectories', 'remote.dshAcp', 'locale'], (scope) => {
+  ctx.inject(['inputTriggers', 'modelDirectories', 'remote.bridgeAcp', 'locale'], (scope) => {
     const sessions = scope.sessions as unknown as ISessions
-    const acp = scope.remote.dshAcp
+    const acp = scope.remote.bridgeAcp
     const directory = (id: SessionId) => scope.modelDirectories.directoryFor(id)
     const current = (id: SessionId) => {
       const binding = sessions.binding(id)

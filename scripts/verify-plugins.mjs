@@ -1,8 +1,10 @@
+import { parse } from 'yaml'
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire, registerHooks } from 'node:module'
+import { verifyLifecycle } from './verify-lifecycle.mjs'
 import { verifyAcpSettings } from './verify-acp-settings.mjs'
 import { verifyAcpClient } from './verify-acp-client.mjs'
 // pnpm isolates undeclared DSH peers. In this dev-only import smoke test,
@@ -37,17 +39,29 @@ assert(!pkg.scripts && !pkg.devDependencies)
 for (const entry of Object.keys(pkg.exports))
   assert(existsSync(req.resolve(pkg.name + (entry === '.' ? '' : entry.slice(1)))))
 assert(client.includes('__ModuleLoader__'))
-assert.equal(self.name, 'agent-bridge')
-assert.match(patch, /id: sat-acp\s+name: dsh-agent-bridge\/acp/)
-assert.doesNotMatch(patch, /name: dsh-super-agent-team\b/)
+assert.equal(self.name, 'dsh-agent-bridge')
+assert.deepEqual(parse(patch), [{ insert: [{ id: self.name, name: self.name, config: {} }] }])
+assert.deepEqual(Object.keys(pkg.exports).sort(), ['.', './client', './icon', './package.json'])
+assert.deepEqual(self.Config({}).agents.get(), {})
+const input = {
+  agents: {
+    broken: { command: 1, env: { TOKEN: 'invalid-entry' } },
+    work: { name: 'Work', command: 'codex-acp', runtime: 'codex' },
+    home: { name: 'Home', command: 'codex-acp', runtime: 'codex' },
+  },
+  kernels: { codex: { active: 'default' } },
+}
+const settings = self.Config(input)
+assert.deepEqual(Object.keys(settings.agents.get()), ['work', 'home'])
+assert.deepEqual(settings.kernels.get(), input.kernels)
+assert.equal(input.agents.broken.env.TOKEN, 'invalid-entry')
+assert.deepEqual(Object.keys(self.Config['~standard'].validate(input).value.agents.get()), ['work', 'home'])
 for (const file of ['lib/bridges/claude-agent-acp.js', 'lib/bridges/codex-acp.js', 'lib/host/acp-run.js'])
   assert(read(root + '/' + file).length)
-assert.doesNotMatch(patch, /legacy-preset/)
-await import(pathToFileURL(req.resolve(pkg.name + '/acp')))
 const fromAdapter = (path) => import(pathToFileURL(root + '/lib/acp/lib/' + path + '.js'))
 await verifyAcpSettings(fromAdapter)
 const { ACP_SETTINGS_NS } = await fromAdapter('contract/agent-config')
-assert.equal(ACP_SETTINGS_NS, 'sat-acp')
+assert.equal(ACP_SETTINGS_NS, self.name)
 verifyAcpClient(client, ACP_SETTINGS_NS, pkg.name)
 const { RequestError } = await import('@agentclientprotocol/sdk')
 const { AcpClientError } = await fromAdapter('protocol/v1/errors')
@@ -74,4 +88,5 @@ assert.match(
   retryableRestoreMessage(failure(-32600, { reason: 'model_provider_mismatch' }), 'zh', true),
   /服务商/,
 )
-console.log('Agent Bridge manifest, DSH entries and host imports verified.')
+await verifyLifecycle(self)
+console.log('Agent Bridge manifest, host configuration, provider isolation and lifecycle verified.')

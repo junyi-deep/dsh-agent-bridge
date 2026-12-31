@@ -2,7 +2,7 @@
 // the adapter's optional peers. Only DSH may supply the Session class. Keep
 // the upstream directory layout for its workers, subprocesses and registry.
 import assert from 'node:assert/strict'
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, readdir, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { codexRestoreIssue, codexRestoreMessage } from './acp-recovery.mjs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -33,34 +33,60 @@ const { buildCommandBridge } = await import('./acp-command-bridge.mjs')
 await buildCommandBridge(root, dest)
 const { buildMcpBridge } = await import('./acp-mcp-bridge.mjs')
 await buildMcpBridge(root, dest)
-const { buildStandalone } = await import('./build-standalone.mjs')
-await buildStandalone(root, dest)
-
-// Only the bundled adapter owns these recovery controls. Keep this preamble
-// out of the method shim for installations managed by a separate adapter.
 const registry = join(dest, 'lib/host/composition/installed-profile-registry.js')
 function insert(text, anchor, replacement) {
   assert.equal(text.split(anchor).length, 2, 'Unexpected ACP adapter binding: ' + anchor)
   return text.replace(anchor, replacement)
 }
-// The embedded adapter shares the Loader entry declared in cordis.patch.yml.
-// Bind only its settings lookups, leaving protocol IDs, history, the sidecar
-// and the separately installed adapter's own configuration intact.
 for (const [file, before, after] of [
+  ['persistence/sidecar.js', "dshHomePath('dsh-acp')", "dshHomePath('dsh-agent-bridge')"],
+  ['host/composition/index.js', 'import { installLegacySettingsImport } from "./legacy-settings.js";', ''],
+  ['host/composition/index.js', '    installLegacySettingsImport(ctx);', ''],
+  [
+    'host/composition/index.js',
+    `    ctx.inject(['settings'], (child) => {
+        child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
+    });`,
+    '',
+  ],
+  [
+    'host/composition/config.js',
+    '    agents: AgentsSchema.default({}).volatile(),',
+    '    kernels: z.any().volatile(),\n    invalidAgents: z.array(z.string()).volatile(),\n    agents: AgentsSchema.default({}).volatile(),',
+  ],
+  [
+    'host/composition/config.js',
+    `    for (const [id, raw] of Object.entries(rawAgents))
+        agents[id] = agentConfigOf(id, raw);
+    assertSingletonRuntimes(agents);
+    return {`,
+    `    const invalidAgents = [];
+    for (const [id, raw] of Object.entries(rawAgents)) {
+        try {
+            agents[id] = agentConfigOf(id, raw);
+        } catch (error) {
+            if (!(error instanceof TypeError)) throw error;
+            invalidAgents.push(/^[a-z][a-z0-9-]{0,48}$/.test(id) ? id : 'ID');
+        }
+    }
+    return {
+        kernels: value.kernels, invalidAgents,`,
+  ],
   [
     'contract/agent-config.js',
     "export const ACP_SETTINGS_NS = 'dsh-acp-adapter';",
-    "export const ACP_SETTINGS_NS = 'sat-acp';",
+    "export const ACP_SETTINGS_NS = 'dsh-agent-bridge';",
   ],
   [
     'remote/rename-agent.js',
     "options.id === ACP_SETTINGS_NS && options.name === '@zaimokuza/dsh-acp-adapter'",
-    "options.id === ACP_SETTINGS_NS && options.name === 'dsh-agent-bridge/acp'",
+    "options.id === ACP_SETTINGS_NS && options.name === 'dsh-agent-bridge'",
   ],
 ]) {
   const path = join(dest, 'lib', file)
   await writeFile(path, insert(await readFile(path, 'utf8'), before, after))
 }
+await rm(join(dest, 'lib/host/composition/legacy-settings.js'))
 // Codex refuses concurrent writers and provider changes on the original
 // thread. Preserve the binding and present a precise setup error. Do not
 // reinterpret a later prompt error, retry a turn, or rebind a blank thread.
@@ -130,7 +156,15 @@ source = insert(
   source,
   "ctx.on('loader/volatile-update', refreshConfig);",
   `$&
-    ctx.provide('agentBridgeReload', { refresh: refreshConfig });`,
+    ctx.provide('agentBridgeReload', {
+        refresh: refreshConfig, ownsProvider,
+        conflicts: () => Object.keys(agents).filter(id => isForeignProvider(acpRouteId(id))),
+    });`,
+)
+source = insert(
+  source,
+  'filter(([id, config]) => retiredAgentReason(id, config) === undefined));',
+  'filter(([id, config]) => retiredAgentReason(id, config) === undefined && !isForeignProvider(acpRouteId(id))));',
 )
 await writeFile(registry, source)
 const adapter = join(dest, 'lib/host/composition/profile-adapter.js')
@@ -213,3 +247,13 @@ const { buildKernelSwitch } = await import('./build-kernel-switch.mjs')
 await buildKernelSwitch(dest)
 const { buildProfileIdentity } = await import('./build-profile-identity.mjs')
 await buildProfileIdentity(dest)
+
+for (const path of await readdir(join(dest, 'lib'), { recursive: true })) {
+  if (!path.endsWith('.js')) continue
+  const file = join(dest, 'lib', path)
+  const text = await readFile(file, 'utf8')
+  let next = text.replaceAll('dshAcp', 'bridgeAcp')
+  if (path === 'typert.host.js')
+    next = next.replaceAll('@zaimokuza/dsh-acp-adapter', 'dsh-agent-bridge.protocol')
+  if (text !== next) await writeFile(file, next)
+}

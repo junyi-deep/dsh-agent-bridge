@@ -213,13 +213,13 @@ function fakeHost(cwd: string, home: string, bound: boolean | string = false, pa
       if (event === 'agent/pre-step') before = listener
     },
     get: (key: string) =>
-      key === 'satLocalAgents'
+      key === 'bridgeProfiles'
         ? { commandScope: (id: string) => ({ kernel: id.replace(/-native$/, '') }) }
         : key === 'agentBridgeKernelSwitch' && parked
           ? { active: () => true, parked: () => [{ provider: bound, nativeId: 'claude-a' }] }
           : key === 'dshHomePath'
             ? (subdir: string) => join(home, subdir)
-            : key === 'dshAcp' && bound
+            : key === 'bridgeAcp' && bound
               ? {
                   recoverySnapshot: async () => ({
                     dshSessionId: 'live',

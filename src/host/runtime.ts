@@ -12,18 +12,6 @@ import { cleanReport } from './delegations.ts'
 import { need, quotaUntil } from './session-utils.ts'
 import type { AgentBridgeV1, TurnVerdict } from '../shared/bridge.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
-  interface MessageSourceMap {
-    'super-agent-team': {
-      kind: 'super-agent-team'
-      run: string
-      sender: string
-      form?: 'relay'
-      senderSessionId?: string
-      botHandle?: string
-    }
-  }
-}
 export interface Output {
   quotaUntil?: number
   failureHint?: string
@@ -81,7 +69,7 @@ export function readTurn(events: readonly SessionEvent[], messageId: string): Ou
   if (index < 0) return out
   let denied: 'failed' | 'cancelled' | undefined
   for (const e of events.slice(index + 1)) {
-    if (e.type === 'user/message' && ['user', 'super-agent-team'].includes(e.data.source.kind))
+    if (e.type === 'user/message' && e.data.source.kind === 'user')
       return { ...out, status: 'unknown', text: '本轮还有其他人工输入，需核对结果' }
     if (e.type === 'approval/decided' && e.data.outcome !== 'allowed-once') {
       denied = e.data.outcome === 'cancelled' ? 'cancelled' : 'failed'

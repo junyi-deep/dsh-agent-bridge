@@ -128,8 +128,6 @@ export async function claudeSignedOut(connection, signal) {
   return status.state === 'unauthenticated'
 }
 
-// Build only in the plugin tree. build-standalone reuses these transforms for
-// matching live installations. Never rewrite a third-party package on disk.
 export async function buildCommandBridge(root, destination) {
   const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
   assert.equal(manifest.name, '@zaimokuza/dsh-acp-adapter')
@@ -144,8 +142,6 @@ export async function buildCommandBridge(root, destination) {
     await writeFile(target, next)
     files.push(key)
   }
-  // Only the bundled adapter owns these connections. A standalone adapter
-  // without this extension keeps its own discovery and dispatch semantics.
   await rewrite('protocol/v1/connection', (text) => {
     text = replace(
       text,
@@ -164,11 +160,6 @@ export class AcpClientConnection {
                     throw new AcpClientError('auth_required', 'Claude Code needs authentication');`,
     )
   })
-  // Only enable the picker when the active adapter can guarantee native
-  // delivery. A legacy standalone adapter can take precedence over ours.
-  await rewrite('remote/service', (text) =>
-    replace(text, "super(ctx, 'dshAcp');", "super(ctx, 'dshAcp');\n            this.satNativeCommands = 1;"),
-  )
   await rewrite('host/composition/profile-adapter', (text) => {
     text = replace(
       text,

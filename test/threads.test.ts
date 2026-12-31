@@ -131,7 +131,7 @@ test('handoff includes only a frozen prefix, injects once and can page its exact
   assert.equal(extra.length, 1)
   assert.match(JSON.stringify(extra), /A1/)
   assert.doesNotMatch(JSON.stringify(extra), /secret|future|private|outside/)
-  logs.get(sid)!.push(user(1, 'transfer', 'super-team-transfer'), user(2, 'own'))
+  logs.get(sid)!.push(user(1, 'transfer', 'agent-bridge-transfer'), user(2, 'own'))
   assert.equal((await threads.prepare(agent(sid), msg, signal, route)).extra.length, 0)
   assert.deepEqual(JSON.parse(await threads.recall(sid, 'A1')), [[2, 'assistant', 'A1']])
   assert.equal(await threads.recall(sid, 'A1', 2), '[]')

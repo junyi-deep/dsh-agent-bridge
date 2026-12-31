@@ -64,8 +64,8 @@ try {
   const rows = existsSync(patch) ? (parse(readFileSync(patch, 'utf8')) ?? []) : []
   const marker = 'bridge-web-test-hidden-value'
   rows.push({
-    id: 'sat-acp',
-    name: 'dsh-agent-bridge/acp',
+    id: 'dsh-agent-bridge',
+    name: 'dsh-agent-bridge',
     config: {
       agents: Object.fromEntries(
         ['one', 'two'].map((id) => [
@@ -191,7 +191,7 @@ try {
   const acp = page.locator('[data-dsh-acp-panel]')
   const agent = (id) => acp.locator(`[data-dsh-acp-agent="${id}"]`)
   const settings = () =>
-    parse(readFileSync(patch, 'utf8')).find((row) => row.id === 'sat-acp').config
+    parse(readFileSync(patch, 'utf8')).find((row) => row.id === 'dsh-agent-bridge').config
   const before = settings()
   const invalid = acp.getByText(/ACP 配置无效|ACP configuration is invalid/)
   await invalid.or(agent('one')).first().waitFor()

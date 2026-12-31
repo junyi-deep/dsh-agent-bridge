@@ -12,14 +12,13 @@ const id = 'agent-bridge'
 const dir = join(root, 'plugins', id)
 const out = join(root, 'dist', id)
 const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
-const entries = ['host/bridge', 'host/acp', 'host/acp-run']
+const entries = ['host/bridge', 'host/acp-run']
 await rm(out, { recursive: true, force: true })
 await mkdir(join(out, 'lib'), { recursive: true })
 for (const file of ['README.md', 'icon.svg', 'cordis.patch.yml']) await cp(join(dir, file), join(out, file))
 for (const file of [
   'LICENSE',
   'NOTICE',
-  'docs/migration.md',
   'docs/manager.md',
   'docs/native-protocols.md',
   'docs/threads.md',
@@ -30,7 +29,6 @@ for (const file of [
   await cp(join(root, file), join(out, file))
 await writeFile(join(out, 'package.json'), JSON.stringify(pkg, null, 2) + '\n')
 await cp(join(root, 'lib', 'bridge-client.js'), join(out, 'lib/client.js'))
-await cp(join(root, 'scripts/migrate-bridge.mjs'), join(out, 'lib/migrate-bridge.mjs'))
 for (const dir of ['acp', 'bridges'])
   await cp(join(root, 'lib', dir), join(out, 'lib', dir), { recursive: true })
 // Bundle only relative modules. DSH owns the Cordis, Session and schema
@@ -45,7 +43,7 @@ const { metafile } = await build({
   format: 'esm',
   bundle: true,
   packages: 'external',
-  external: ['#sat-acp*'],
+  external: ['#bridge-acp*'],
   metafile: true,
   legalComments: 'eof',
 })

@@ -13,8 +13,7 @@
     ".": "./lib/host/bridge.js",
     "./client": "./lib/client.js",
     "./icon": "./icon.svg",
-    "./package.json": "./package.json",
-    "./acp": "./lib/host/acp.js"
+    "./package.json": "./package.json"
   },
   "files": [
     "lib",
@@ -85,7 +84,7 @@
     "acp"
   ],
   "imports": {
-    "#sat-acp": "./lib/acp/lib/index.js",
-    "#sat-acp-typert": "./lib/acp/lib/typert.host.js"
+    "#bridge-acp": "./lib/acp/lib/index.js",
+    "#bridge-acp-typert": "./lib/acp/lib/typert.host.js"
   }
 }

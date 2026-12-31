@@ -1,9 +1,0 @@
-# Agent Bridge seeds this configuration automatically.
-# Standalone ACP Adapter users keep their original dsh-acp-adapter id.
-- id: sat-acp
-  config:
-    agents:
-      claude: { name: Claude Code, command: claude-agent-acp, runtime: claude }
-      codex: { name: Codex, command: codex-acp, runtime: codex }
-      opencode: { name: OpenCode, command: opencode, args: [acp] }
-      pi: { name: Pi, command: pi-acp }

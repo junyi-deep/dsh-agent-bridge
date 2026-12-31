@@ -49,7 +49,7 @@ SOFTWARE.
 
 Read-only child transcript format adapted from @zaimokuza/dsh-acp-adapter v0.2.3-alpha.4.5 (external-projector and catalog-publication).
 Host runtime, client module and styles (settings namespace and plugin card adapted) from @zaimokuza/dsh-acp-adapter v0.4.0-rc.1.4.
-Native command forwarding, per-model reasoning, Claude child replay handling and version-checked compatibility methods adapt v0.4.0-rc.1.4 for the matching standalone adapter.
+Native command forwarding, per-model reasoning, and Claude child replay handling adapt v0.4.0-rc.1.4 for Agent Bridge.
 https://github.com/zaimokuza-yoshiteru/dsh-acp-adapter
 
 MIT License
