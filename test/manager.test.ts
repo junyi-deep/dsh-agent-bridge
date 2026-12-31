@@ -651,7 +651,7 @@ test('pinned prompt admission checks only the pinned login even after the defaul
   const { manager, dir } = fixture(t)
   command(
     join(dir, binary('codex')),
-    `if(process.argv.slice(1).join(' ')==='login status')process.exit(process.env.CODEX_HOME ? 1:0); console.log("codex 0.140.0")`,
+    `if(process.argv.slice(-2).join(' ')==='login status')process.exit(process.env.CODEX_HOME ? 1:0); console.log("codex 0.140.0")`,
   )
   const kernel = 'codex'
   const work = row(
