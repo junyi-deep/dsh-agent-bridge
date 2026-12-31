@@ -5,6 +5,7 @@
 | 入口 | 运行环境与覆盖内容 | 边界 |
 | --- | --- | --- |
 | [DSH Web](../scripts/check-web.mjs) | macOS 上的 DSH 0.4.0-rc.1 和 Chrome。安装预编译压缩包，首次启动不预写配置。验证两个管理入口、重启后默认账号和禁用状态、模型选择、键盘与悬停气泡、模拟触屏直接操作 | 真实宿主，模拟 CLI。未验证日常 Tauri 实例或触屏实机 |
+| [Claude 和 Codex ACP](../scripts/verify-bridges.mjs) | `pnpm check` 通过标准输入输出与成品握手，模拟 Claude CLI 验证空闲时拒绝追加、资源字段过滤和 413 提示。构建后另跑 [`pnpm test:codex`](../scripts/check-codex.mjs)，用 Codex 0.180.0 验证空闲追加、资源上报、写锁、恢复和历史回放 | 真实 Codex 测试在 macOS arm64 上使用临时 HOME 和本地回环模型。Claude ACP 使用真实 SDK 和模拟 CLI。未调用付费模型 |
 | [换号和会话](../test/kernel-switch.test.ts) | 临时 SQLite、模拟协议对端和宿主服务。100 条会话切换默认账号时不发送请求。分别检查固定账号、在途任务、授权方向、撤销、回执丢失、原线程恢复和回滚 | 100 条会话在自动化测试中创建，Web 另行验证一条会话的连续换号 |
 | [工具事件](dsh-events.md) | 独立 Web 监听插件检查 App Server 与 ACP 的回合、消息和原生工具活动。另用隔离的 DSH 服务验证直接工具、MCP 回执和历史导入 | 尚未在同一次 Web 验收中覆盖所有协议、MCP、历史导入和异常终态。不能由单个监听插件推断所有第三方插件的兼容性 |
 | [打包检查](../scripts/pack-plugins.mjs) | `pnpm check` 验证根入口、配置和生命周期。`pnpm pack:plugins` 核对 npm 归档清单、运行时入口和许可文件。CI 分别在 macOS、Linux、Windows 构建和测试 | 平台结果以对应提交的 CI 为准。市场检查验证公开索引中的已发布版本 |

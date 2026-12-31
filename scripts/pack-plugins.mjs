@@ -18,6 +18,12 @@ const pkg = JSON.parse(readFileSync(resolve(cwd, 'package.json'), 'utf8'))
 for (const file of [
   'LICENSE',
   'NOTICE',
+  'lib/acp/LICENSE',
+  'lib/bridges/claude-agent-acp.LICENSE',
+  'lib/bridges/claude-agent-sdk.LICENSE.md',
+  'lib/bridges/codex-acp.LICENSE',
+  'lib/bridges/claude-agent-acp.js',
+  'lib/bridges/codex-acp.js',
   'README.md',
   pkg.dsh.bundle.patch,
   ...Object.values(pkg.exports),

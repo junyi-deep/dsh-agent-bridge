@@ -24,7 +24,7 @@
 ## 3　收回源码，分离协议与事件
 
 - [x] [纳入 ACP 源码](../vendor/acp/README.md)，构建时编译源码及样式，随运行时保留 worker 路径、NOTICE 和 LICENSE。
-- [ ] 核对所有 CLI 构建脚本是否已移除编译产物改写，并复验第三方来源、许可与依赖清单。
+- [x] [构建脚本](../scripts/build-bridges.mjs)直接编译固定提交的 Claude 与 Codex ACP TypeScript 源码。pnpm 校验源码包并应用[源文件补丁](../patches)，保留[来源与修改说明](../NOTICE)。[成品检查](../scripts/pack-plugins.mjs)核对归档内的入口和许可文件。
 - [x] 将会话、审批、取消、工具与子代理的共同语义集中处理。分别接入 ACP、Claude Stream JSON、Codex App Server。以 `src/host/native/`、`src/host/bridge-resources.ts` 和 `src/host/tool-activity.ts` 的现有行为为基线，验证[原生路径不依赖 ACP 进程和 SDK](../test/native-independent.test.ts)。
 - [x] 内核自带工具优先，DSH 工具补充缺失能力。仅有可验证回执时关联同一次执行。只有真实执行前的决策点可以参与拦截，已发生的活动只供观察。保留终态未知的情况。
 
