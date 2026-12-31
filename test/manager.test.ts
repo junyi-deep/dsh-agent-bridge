@@ -318,6 +318,18 @@ test('managed install verifies, rolls back failed updates, protects owned metada
   assert.equal((await perform('uninstall')).installation, 'missing')
   assert.equal(existsSync(current), false)
   assert.equal(readFileSync(join(history, 'session'), 'utf8'), 'user history')
+  manager.onInstalled = async () => manager.activate(row(await manager.request({ action: 'list' }), kernel))
+  const enabled = await perform('install')
+  const profileId = enabled.profileId!
+  assert.ok(profileId)
+  for (const action of ['disable', 'remove'] as const) {
+    assert.equal((await issue(manager, { action, kernel, profileId })).error, undefined)
+    assert.equal((await perform('uninstall')).installation, 'missing')
+    const reinstalled = await perform('install')
+    assert.equal(reinstalled.installation, 'managed')
+    assert.equal(reinstalled.profileId, undefined)
+    assert.equal(manager.target(reinstalled), undefined)
+  }
 })
 
 test('a mismatched agy artifact or off-domain release cannot be installed', async (t) => {

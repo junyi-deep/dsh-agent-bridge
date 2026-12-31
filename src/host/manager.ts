@@ -368,7 +368,11 @@ export class KernelManager {
       }
       if (action === 'install' && !this.disposed) {
         try {
-          await this.onInstalled?.(kernel)
+          const settings = this.read()
+          // Reinstall only restores the binary. Existing selections (including
+          // disabled or excluded profiles) require an explicit enable action.
+          if (records(settings.kernels)[kernel] === undefined && !configuredProfiles(settings, kernel).length)
+            await this.onInstalled?.(kernel)
         } catch {
           report.detail = 'CLI 已安装，但自动注册失败，请在内核管理中启用。'
         }
