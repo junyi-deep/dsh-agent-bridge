@@ -1,3 +1,4 @@
+import { ToolCards } from './tool-cards.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { BridgeChild } from '../shared/bridge-children.ts'
@@ -290,6 +291,25 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
     }
   }, [tab, remote, provider, sid, active, saving, revision])
 
+  async function setBudget(threshold: 0 | 70 | 80 | 90) {
+    if (saving) return
+    const id = epoch.current
+    setSaving(true)
+    notify('')
+    try {
+      const result = await remote.session({ action: 'budget', threshold, sid, provider })
+      if (id !== epoch.current) return
+      if (!result.ok || !result.value) throw Error()
+      setData(result.value)
+      notify(
+        threshold ? '达到 ' + threshold + '% 后，在普通回合结束时自动执行 /compact。' : '已关闭自动压缩。',
+      )
+    } catch {
+      if (id === epoch.current) notify('未能确认预算设置，请刷新状态。')
+    } finally {
+      setSaving(false)
+    }
+  }
   async function perform(kind: 'compact' | 'fork' | 'cancel', child?: string) {
     if (saving) return
     const id = epoch.current
@@ -362,9 +382,10 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
             </header>
             <nav aria-label="会话详情">
               {(['活动', '资源', '原生记录'] as const)
-                .filter((t) => t !== '原生记录' || !['pi', 'opencode'].includes(engine(provider)))
+                .filter((t) => t !== '原生记录' || !['pi', 'opencode', 'agy'].includes(engine(provider)))
                 .map((name) => (
                   <Action
+                    title={'查看' + name}
                     key={name}
                     type="button"
                     aria-pressed={name === tab}
@@ -407,13 +428,39 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
                       {usage && usage.size > 0 && (
                         <>
                           <div>
-                            上下文{' '}
+                            上下文 {Math.round((usage.used * 100) / usage.size)}%{' '}
                             <small>
                               {usage.used.toLocaleString()} / {usage.size.toLocaleString()}
                             </small>
                           </div>
+                          <small>
+                            可用预算 {Math.max(0, usage.size - usage.used).toLocaleString()} tokens
+                          </small>
                           <progress value={usage.used} max={usage.size} aria-label="上下文用量" />
                         </>
+                      )}
+                      {((runtime.compact && usage) || !!data.threshold) && (
+                        <div className="sab-budget" role="group" aria-label="自动压缩阈值">
+                          <small>自动压缩</small>
+                          {([0, 70, 80, 90] as const).map((n) => (
+                            <Action
+                              key={n}
+                              type="button"
+                              aria-pressed={(data.threshold ?? 0) === n}
+                              title={
+                                n
+                                  ? '本会话当前内核用量达到 ' +
+                                    n +
+                                    '% 后，空闲时执行 /compact。可能消耗额度。'
+                                  : '停止自动执行 /compact'
+                              }
+                              disabled={saving || (!!n && (!runtime.compact || !usage))}
+                              onClick={() => void setBudget(n)}
+                            >
+                              {n ? n + '%' : '关闭'}
+                            </Action>
+                          ))}
+                        </div>
                       )}
                       {(runtime.compact || runtime.compaction) && (
                         <div>
@@ -435,6 +482,7 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
                       )}
                     </div>
                   )}
+                  <ToolCards items={data.resources.tools ?? []} />
                   <h3>
                     子代理 <small>{children.length}</small>
                   </h3>
@@ -490,6 +538,7 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
               <footer>
                 <small>首次发送时创建原生分支，保留原对话。不会回滚文件。</small>
                 <Action
+                  title="在所选回复处创建分支，保留原会话"
                   className="main"
                   type="button"
                   disabled={active || saving || !!error}

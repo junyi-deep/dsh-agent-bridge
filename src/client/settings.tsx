@@ -1,3 +1,4 @@
+import { Management } from './management.tsx'
 import { Action } from './action.tsx'
 import { Glyph } from './glyph.tsx'
 import { AgentIcon } from './icons.tsx'
@@ -20,13 +21,14 @@ import {
 } from './kernels.ts'
 
 export type SettingsProps = {
+  revision: number
   remote: BridgeRemote
   adapter: () => Adapter | undefined
   subscribe: (listener: () => void) => () => void
   catalog: () => Promise<RemoteResult<ModelCatalog>>
 }
 
-export function Settings({ remote, adapter, subscribe, catalog }: SettingsProps) {
+export function Settings({ remote, adapter, subscribe, catalog, revision }: SettingsProps) {
   const acp = useSyncExternalStore(subscribe, adapter)
   const [data, setData] = useState<ModelCatalog>()
   const [agents, setAgents] = useState<Health[]>()
@@ -35,6 +37,7 @@ export function Settings({ remote, adapter, subscribe, catalog }: SettingsProps)
   const [activity, setActivity] = useState<'loading' | 'saving' | null>('loading')
   const busy = activity !== null
   const [note, setNote] = useState('')
+  const [changes, reload] = useState(0)
   const generation = useRef(0)
   const dirty = draft?.provider !== data?.default.provider || draft?.model !== data?.default.model
   const [expanded, expand] = useState<string>()
@@ -68,6 +71,15 @@ export function Settings({ remote, adapter, subscribe, catalog }: SettingsProps)
       if (!active()) return
       setVersion(host?.ok ? host.value : '—')
       let health = initial
+      if (acp && health && typeof id === 'string' && !health.agents.some((row) => row.id === id)) {
+        // The host may still be publishing a newly added account to the adapter.
+        for (let i = 0; i < 5 && active(); i++) {
+          await new Promise((resolve) => setTimeout(resolve, 400))
+          if (!active()) return
+          health = await scanHealth(acp, scan, id, show, active)
+          if (health.agents.some((row) => row.id === id)) break
+        }
+      }
       setAgents(health?.agents)
       // A cold profile writes defaults after services mount. Do not invalidate a
       // running probe, and stop waiting on detach or on an intentionally empty list.
@@ -127,7 +139,7 @@ export function Settings({ remote, adapter, subscribe, catalog }: SettingsProps)
     return () => {
       generation.current++
     }
-  }, [acp])
+  }, [acp, revision])
   async function save() {
     if (!data || !draft) return
     setActivity('saving')
@@ -198,12 +210,15 @@ export function Settings({ remote, adapter, subscribe, catalog }: SettingsProps)
       </div>
       <p>与 DSH 共用默认模型，已绑定的会话保持原内核。</p>
       <div className="sat-health-heading">
-        <h3>Agent 状态与版本</h3>
+        <h3>内核管理</h3>
         <Action
           aria-busy={activity === 'loading' && !target}
           title="重新检测本机命令和 ACP 连接"
           disabled={busy}
-          onClick={() => void load(true)}
+          onClick={() => {
+            reload((n) => n + 1)
+            void load(true)
+          }}
         >
           <Glyph name={busy && !target ? 'running' : 'refresh'} />
           {activity === 'loading' && !target ? '扫描中…' : '重新扫描'}
@@ -212,62 +227,69 @@ export function Settings({ remote, adapter, subscribe, catalog }: SettingsProps)
       <div role="status" className="sat-settings-note">
         {note}
       </div>
-      {agentRows(data?.groups ?? [], agents, !!acp, version).map((row) => {
-        const info = agents?.find((a) => 'acp-' + a.id === row.id)
-        const details = info && diagnostics(info)
-        const open = expanded === row.id && !!details?.length
-        const label = (
-          <>
-            <AgentIcon agent={engine(row.id)} />
-            {row.name}
-          </>
+      <Management remote={remote} agents={agents} refresh={load} revision={revision + changes} />
+      <h3>宿主与已注册配置</h3>
+      {agentRows(data?.groups ?? [], agents, !!acp, version)
+        .filter(
+          (row) =>
+            !agents?.find((a) => 'acp-' + a.id === row.id)?.local?.standard ||
+            row.id.includes('-account-') ||
+            row.id.endsWith('-native'),
         )
-        return (
-          <div className="sat-health" key={row.id}>
-            {details?.length ? (
-              <Action
-                className="sat-health-name"
-                title={(open ? '收起' : '查看') + row.name + ' 的命令路径与诊断'}
-                aria-expanded={open}
-                onClick={() => expand(open ? undefined : row.id)}
+        .map((row) => {
+          const info = agents?.find((a) => 'acp-' + a.id === row.id)
+          const details = info && diagnostics(info)
+          const open = expanded === row.id && !!details?.length
+          const label = (
+            <>
+              <AgentIcon agent={engine(row.id)} />
+              {row.name}
+            </>
+          )
+          return (
+            <div className="sat-health" key={row.id}>
+              {details?.length ? (
+                <Action
+                  className="sat-health-name"
+                  title={(open ? '收起' : '查看') + row.name + ' 的命令路径与诊断'}
+                  aria-expanded={open}
+                  onClick={() => expand(open ? undefined : row.id)}
+                >
+                  {label}
+                  <Glyph name="down" />
+                </Action>
+              ) : (
+                <strong>{label}</strong>
+              )}
+              <span
+                className="sat-health-state"
+                data-ok={
+                  info?.state === 'ready' || (row.id === 'dsh' && row.status === '有可选模型') || undefined
+                }
               >
-                {label}
-                <Glyph name="down" />
-              </Action>
-            ) : (
-              <strong>{label}</strong>
-            )}
-            <span
-              className="sat-health-state"
-              data-ok={
-                info?.state === 'ready' || (row.id === 'dsh' && row.status === '有可选模型') || undefined
-              }
-            >
-              {busy && !agents ? '检查中' : row.status}
-            </span>
-            <span className="sat-version">{row.version}</span>
-            {row.action && (
-              <Action
-                disabled={busy}
-                title={row.name + ' · ' + row.action}
-                onClick={() => void load(row.id.slice(4))}
-              >
-                {row.id === 'acp-' + target ? '检查中…' : row.action}
-              </Action>
-            )}
-            {open && (
-              <div className="sat-health-detail">
-                {details.map((text) => (
-                  <div key={text}>{text}</div>
-                ))}
-              </div>
-            )}
-          </div>
-        )
-      })}
-      <p>
-        在 DSH 所在电脑安装并登录所需的 CLI。版本来自 ACP 握手，可能显示桥接程序的版本。扫描不会发送消息。
-      </p>
+                {busy && !agents ? '检查中' : row.status}
+              </span>
+              <span className="sat-version">{row.version}</span>
+              {row.action && (
+                <Action
+                  disabled={busy}
+                  title={row.name + ' · ' + row.action}
+                  onClick={() => void load(row.id.slice(4))}
+                >
+                  {row.id === 'acp-' + target ? '检查中…' : row.action}
+                </Action>
+              )}
+              {open && (
+                <div className="sat-health-detail">
+                  {details.map((text) => (
+                    <div key={text}>{text}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      <p>此处版本来自宿主和协议握手。扫描不会发送模型消息。</p>
     </section>
   )
 }

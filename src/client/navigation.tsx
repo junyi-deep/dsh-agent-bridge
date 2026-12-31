@@ -1,3 +1,4 @@
+import { Action } from './action.tsx'
 import { useRef, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ui } from './client-state.ts'
@@ -95,7 +96,8 @@ export function Navigation({
         }}
       >
         {labels.map((label, i) => (
-          <button
+          <Action
+            title={'打开' + label}
             key={label}
             type="button"
             role="tab"
@@ -106,7 +108,7 @@ export function Navigation({
             onClick={() => select(i)}
           >
             {label}
-          </button>
+          </Action>
         ))}
       </div>
     </header>

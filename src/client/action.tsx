@@ -40,10 +40,10 @@ function useTip<T extends HTMLElement>(props: HTMLAttributes<T>) {
 }
 
 // DSH portals the bubble above the zoom transform and scrolling flyouts.
-export function Action({ title, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
-  const hint = title || props['aria-label']
+export function Action({ title, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { title: string }) {
+  const hint = title || props['aria-label'] || '查看详情'
   const { dismissed, handlers } = useTip<HTMLButtonElement>(props)
-  return hint ? (
+  return (
     <Tooltip
       portal
       disabled={dismissed}
@@ -55,15 +55,20 @@ export function Action({ title, ...props }: ButtonHTMLAttributes<HTMLButtonEleme
     >
       <button {...props} {...handlers} />
     </Tooltip>
-  ) : (
-    <button {...props} />
   )
 }
 
 export function Disclosure({ children, title }: { children: React.ReactNode; title: string }) {
   const { dismissed, handlers } = useTip<HTMLElement>({})
   return (
-    <Tooltip label={'展开或收起 · ' + title} disabled={dismissed} portal side="top" delayMs={100}>
+    <Tooltip
+      label={'展开或收起 · ' + title}
+      disabled={dismissed}
+      portal
+      side="top"
+      delayMs={100}
+      focusDelayMs={0}
+    >
       <summary {...handlers}>{children}</summary>
     </Tooltip>
   )

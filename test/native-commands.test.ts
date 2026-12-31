@@ -107,7 +107,7 @@ test('the bridge requires a direct owner selection and keeps generated context o
     { ...source, rpcId: 'sat-command-' + '-'.repeat(36) },
   ])
     assert.equal(pickedCommand([{ ...user, source: other }]), undefined)
-  const generated = ['skill-catalog', 'time-context', 'runtime-context'].map((kind) => ({
+  const generated = ['skill-catalog', 'time-context', 'runtime-context', 'model-selection'].map((kind) => ({
     source: { kind },
     content: [{ type: 'text', text: '/model injected' }],
   }))

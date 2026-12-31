@@ -103,7 +103,7 @@ export async function installResourceCapture(dest) {
       src,
       marker,
       `${marker}
-  if (notification.update?._meta?.['dsh/resources'] || notification.update?.sessionUpdate === 'available_commands_update') {
+  if (notification.update?._meta?.['dsh/resources'] || ['available_commands_update','tool_call','tool_call_update'].includes(notification.update?.sessionUpdate)) {
     const ref = new WeakRef(runtime), native = notification.sessionId, profileRef = new WeakRef(this);
     this.hostRoot?.get?.('agentBridgeResources', false)?.observe(sessionId, 'acp-' + this.profileId, runtime,
       () => profileRef.deref()?.runtimeForSession(sessionId) === ref.deref() && ref.deref()?.acpSessionId === native, notification.update);

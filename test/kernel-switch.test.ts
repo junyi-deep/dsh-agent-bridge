@@ -1,0 +1,687 @@
+import { test, before, after, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { cp, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { PassThrough } from 'node:stream'
+import { createInterface } from 'node:readline'
+import { registerHooks } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { Context } from '@deepseek-ai/cordis'
+import { AgentModel, modelSelectionProjectionDefinition, type Agent } from '@deepseek-ai/dsh-agent'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { buildForkSeed, SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { Threads } from '../src/host/threads.ts'
+import type { NativeHost } from '../src/host/runtime.ts'
+import { boundNativeIds } from '../src/host/live.ts'
+import { threadsRequest, threadsResult } from '../src/shared/threads.ts'
+
+const root = await realpath(await mkdtemp(join(tmpdir(), 'bridge-kernel-')))
+const reference = import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')
+const compiled = join(root, 'lib/acp')
+const mod = (name: string) => import(pathToFileURL(join(compiled, 'lib', name)).href)
+before(async () => {
+  // Exercise the packaged adapter including its command, MCP and recovery hooks.
+  // Relative build outputs are confined to a temporary installation.
+  await cp(new URL('../scripts', import.meta.url), join(root, 'scripts'), { recursive: true })
+  execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/build-adapter.mjs', import.meta.url))], {
+    cwd: root,
+    env: { ...process.env, HOME: root, USERPROFILE: root },
+  })
+  const base = pathToFileURL(compiled).href + '/'
+  const hooks = registerHooks({
+    resolve(name, meta, next) {
+      return meta.parentURL?.startsWith(base) &&
+        !name.startsWith('.') &&
+        !name.startsWith('node:') &&
+        !name.startsWith('file:')
+        ? next(name, { ...meta, parentURL: reference })
+        : next(name, meta)
+    },
+  })
+  try {
+    await Promise.all([
+      mod('host/composition/installed-profile-registry.js'),
+      mod('host/composition/kernel-switch.mjs'),
+      mod('host/composition/backend-guard.js'),
+      mod('persistence/sidecar.js'),
+    ])
+  } finally {
+    hooks.deregister()
+  }
+})
+after(() => rm(root, { recursive: true, force: true }))
+
+const claude = { provider: 'acp-claude', model: 'sonnet' }
+const codex = { provider: 'acp-codex', model: 'gpt' }
+const local = { provider: 'deepseek', model: 'chat' }
+const second = { provider: 'acp-claude-native-account-00112233-4455-4677-8899-aabbccddeeff', model: 'sonnet' }
+type Target = typeof claude
+const sid = 'chat-original'
+const workspaceId = 'test-workspace'
+const signal = new AbortController().signal
+async function fixture(t: TestContext) {
+  const dbRoot = await mkdtemp(join(root, 'db-'))
+  const { createAcpSidecar } = await mod('persistence/sidecar.js')
+  const { createKernelSwitch } = await mod('host/composition/kernel-switch.mjs')
+  const { selectSessionModel } = await mod('host/composition/session-model-selection.js')
+  const { hasPersistedModelSelection } = await mod('host/teams/persisted-model-selection.js')
+  const { acpLaunchFingerprintsCompatible } = await mod('domain/session/launch-fingerprint.js')
+  const { toRecoveryState } = await mod('persistence/binding-records.js')
+  const { installAcpBackendGuard } = await mod('host/composition/backend-guard.js')
+
+  let store = createAcpSidecar({ root: dbRoot })
+  t.after(() => store.dispose())
+  const events: SessionEvent[] = []
+  let projection: ReturnType<typeof modelSelectionProjectionDefinition.init> = {
+    lastUsed: null,
+    pending: null,
+  }
+  const session = {
+    id: sid,
+    header: { id: sid, isSeeded: false, cwd: dbRoot },
+    snapshotEvents: (from = 0, end = events.length) => events.slice(from, end),
+    get seq() {
+      return events.length
+    },
+    requestHeader: () => projection.lastUsed && { config: projection.lastUsed },
+    append(type: string, data: unknown) {
+      const e = { type, data, seq: events.length, time: 1000 + events.length } as unknown as SessionEvent
+      events.push(e)
+      if (type === 'request/header' || type === 'model/selection')
+        projection = modelSelectionProjectionDefinition.apply(projection, e)
+    },
+  }
+  const model = new AgentModel(() => projection, session as unknown as Session, {} as never)
+  const inbox = { nextTurn: [] as unknown[], nextStep: [] as unknown[] }
+  const agent = { session, model, id: sid, status: 'idle', inbox } as unknown as Agent
+  const ctx = new Context()
+  const archivedSessionIds: string[] = []
+  const children: { kind: string; activity: string }[] = []
+  let persisted = true
+  const registry = {
+    list: () => [{ id: workspaceId, sessionIds: [sid] }],
+    archivedSessionIds,
+  }
+  const services = {
+    agents: { get: () => agent },
+    sessions: { get: () => session, flush: async () => persisted },
+    sessionPersistence: {
+      async open() {
+        return {
+          header: session.header,
+          read: async (seq: number) => ({ events: events.slice(seq) }),
+          [Symbol.asyncDispose]: async () => {},
+        }
+      },
+    },
+    sessionQuery: { readSurface: async () => ({ session: session.header, events }) },
+    workspaceRegistry: registry,
+    subagents: { listDescendants: async () => children },
+    llm: { resolveCallConfig: async () => ({}) },
+    sessionProjections: {},
+    acpSessionFacts: {
+      read: () => ({ soleRequestProvider: '', acpReplaySeen: true, priorSemanticHistory: true }),
+    },
+  }
+  for (const [key, value] of Object.entries(services)) ctx.provide(key as never, value as never)
+  const fingerprints = new Map<string, object>()
+  const profiles = new Map()
+  for (const { provider } of [claude, codex, second]) {
+    const id = provider.slice(4)
+    fingerprints.set(id, { profileId: id, command: 'bridge', args: [id], envKeys: [] })
+    profiles.set(id, {
+      ownsActiveDispatch: () => false,
+      localSettlementStatus: () => undefined,
+      recoveryStateFallback: () => undefined,
+      runtimeForSession: () => undefined,
+      readConfig: () => ({}),
+      matchesExecutionHost: () => true,
+      sessionControls: { writes: new Map() },
+      launchRestores: new Map(),
+      pendingRecoveries: new Set(),
+      launchFingerprint: () => fingerprints.get(id),
+    })
+  }
+  const ownsProvider = (provider: string) => profiles.has(provider.slice(4))
+  const service = () =>
+    createKernelSwitch(ctx, store, profiles, {
+      ownsProvider,
+      select: selectSessionModel,
+      persisted: hasPersistedModelSelection,
+      compatible: acpLaunchFingerprintsCompatible,
+      recovery: toRecoveryState,
+    })
+  let api = service()
+  ctx.provide('agentBridgeKernelSwitch', new Proxy(api, { get: (_target, key) => api[key] }))
+  installAcpBackendGuard(ctx, { sidecar: store, ownsProvider })
+  const host = {
+    agent: async () => agent,
+    models: async () => ['sonnet', 'gpt', 'chat', 'dsh-acp:current-config'],
+    resolveSelection: (_provider: string, models: string[], name: string) =>
+      models.includes(name) ? name : undefined,
+  } as unknown as NativeHost
+  const threads = new Threads(ctx, host, signal, { get: () => undefined, put: async () => {} })
+  function accept(target: Target, body: string) {
+    session.append('user/message', { source: { kind: 'user' }, content: [{ type: 'text', text: body }] })
+    session.append('request/header', { header: { config: target } })
+    session.append('assistant/message', {
+      message: {
+        content: [
+          { type: 'thinking', text: 'private' },
+          { type: 'text', text: 'ack ' + body },
+        ],
+      },
+    })
+    session.append('turn/end', { reason: { kind: 'completed' } })
+  }
+  async function bind(target: Target, id: string) {
+    const profileId = target.provider.slice(4)
+    await store.append(sid, {
+      kind: 'binding',
+      data: {
+        provider: target.provider,
+        profileId,
+        agentSessionId: id,
+        workspaceId,
+        executionHost: 'local',
+        canonicalCwd: dbRoot,
+        launchFingerprint: fingerprints.get(profileId),
+        agent: { name: profileId },
+        protocolVersion: 1,
+        capabilityHash: 'hash',
+        configHash: 'config',
+        generation: 1,
+        bindingEpoch: 1,
+        committedPromptOrdinal: 1,
+        historyBaseSeq: 0,
+        establishedAt: 1000,
+        dshCommittedSeq: events.length,
+      },
+    })
+    await store.writeRecoveryState({
+      dshSessionId: sid,
+      kind: 'healthy',
+      provider: target.provider,
+      acpSessionId: id,
+      updatedAt: 1000,
+    })
+  }
+  function request(to: Target) {
+    return { sid, from: model.current()!.provider, ...to }
+  }
+  async function preview(to: Target) {
+    const value = await threads.run(threadsRequest.parse({ action: 'switch-preview', ...request(to) }))
+    return threadsResult.parse(value)
+  }
+  async function change(to: Target, share = false, token?: string) {
+    const revision = token ?? (await preview(to)).switch?.revision
+    return revision
+      ? threads.run(threadsRequest.parse({ action: 'switch', ...request(to), revision, share }))
+      : { ok: false, note: 'preview failed' }
+  }
+  async function guard(target: Target) {
+    const payload = { agent, signal, messages: [], turn: 1, step: 1, modelSelection: target } as never
+    await ctx.waterfall('agent/pre-step', payload, async () => ({ kind: 'enter', messages: [] }))
+    return ctx.waterfall('agent/request', payload, async () => target as never)
+  }
+  accept(claude, 'original')
+  await bind(claude, 'native-claude')
+  return {
+    ctx,
+    agent,
+    accept,
+    bind,
+    change,
+    preview,
+    model,
+    session,
+    events,
+    archivedSessionIds,
+    children,
+    threads,
+    inbox,
+    dbRoot,
+    fingerprints,
+    guard,
+    profiles,
+    get api() {
+      return api
+    },
+    get store() {
+      return store
+    },
+    failFlush: () => {
+      persisted = false
+    },
+    reopen() {
+      store.dispose()
+      store = createAcpSidecar({ root: dbRoot })
+      api = service()
+    },
+  }
+}
+
+test('same DSH id, ACP recovery, dormant IDs and opt-in text across multiple providers and restart', async (t) => {
+  const f = await fixture(t)
+  const binding = (await f.store.readLatestBinding(sid)).binding
+  await f.store.append(sid, {
+    kind: 'permission',
+    data: {
+      phase: 'decided',
+      requestId: 'q',
+      toolCallId: 't',
+      outcome: 'cancelled',
+      agentSessionId: 'native-claude',
+    },
+  })
+  await f.store.beginDispatch({
+    dshSessionId: sid,
+    key: 'a',
+    state: 'dispatch-uncertain',
+    createdAt: 1,
+    ...claude,
+  })
+  await f.store.settleDispatch(sid, 'a')
+  assert.equal(f.threads.allowRoute(f.agent, codex, claude.provider), false)
+  await assert.rejects(f.guard(codex))
+  const switched = await f.change(codex, true)
+  assert.equal(switched.ok, true, switched.note)
+  assert.deepEqual(f.model.current(), codex)
+  assert.equal(f.threads.allowRoute(f.agent, codex, claude.provider), true)
+  await f.guard(codex)
+  assert.equal(f.threads.allowRoute(f.agent, claude, claude.provider), false)
+  await assert.rejects(f.guard(claude))
+  assert.equal(await f.store.readLatestBinding(sid), undefined)
+  assert.equal(await f.store.readDispatch(sid, 'a'), undefined)
+  await assert.rejects(
+    f.store.beginDispatch({
+      dshSessionId: sid,
+      key: 'stale',
+      state: 'dispatch-uncertain',
+      createdAt: 2,
+      ...claude,
+    }),
+    /ACP_KERNEL_CHANGED/,
+  )
+  assert.equal(await f.store.readDispatch(sid, 'stale'), undefined)
+  assert.deepEqual(await boundNativeIds(f.dbRoot), new Set(['native-claude']))
+  const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'new' }] })
+  const prepared = await f.threads.prepare(f.agent, input, signal, codex)
+  assert.equal(prepared.extra.length, 1)
+  assert.match(JSON.stringify(prepared.extra), /original/)
+  assert.doesNotMatch(JSON.stringify(prepared.extra), /private|cancelled|native-claude/)
+  f.session.append('user/message', prepared.extra[0])
+  assert.equal((await f.threads.prepare(f.agent, input, signal, codex)).extra.length, 0)
+  f.accept(codex, 'codex context')
+  await f.bind(codex, 'native-codex')
+  assert.equal(f.api.gate(f.agent, codex), 'current')
+  assert.equal((await f.change(local)).ok, true)
+  await f.guard(local)
+  f.accept(local, 'DSH context')
+  assert.equal((await f.change(second)).ok, true)
+  await f.guard(second)
+  assert.equal(await f.store.readLatestBinding(sid), undefined)
+  assert.equal((await f.threads.prepare(f.agent, input, signal, second)).extra.length, 0)
+  f.accept(second, 'account2')
+  await f.bind(second, 'native-second')
+  f.reopen()
+  const next = await f.preview({ ...claude, model: 'new' })
+  assert.equal(next.switch?.resume, true)
+  assert.equal(next.switch?.model, claude.model)
+  assert.doesNotMatch(JSON.stringify(next), /native-claude|launchFingerprint|payload/)
+  assert.equal((await f.change(claude, true)).ok, true)
+  assert.deepEqual((await f.store.readLatestBinding(sid)).binding, binding)
+  assert.equal((await f.store.readDispatch(sid, 'a')).state, 'settled')
+  assert.equal((await f.store.readRecoveryState(sid)).acpSessionId, 'native-claude')
+  assert.equal(f.store.ensureDb().prepare("SELECT COUNT(*) n FROM audit WHERE kind='permission'").get().n, 1)
+  assert.deepEqual(
+    await boundNativeIds(f.dbRoot),
+    new Set(['native-claude', 'native-codex', 'native-second']),
+  )
+  const sync = await f.threads.prepare(f.agent, input, signal, claude)
+  assert.match(JSON.stringify(sync.extra), /codex context/)
+  assert.doesNotMatch(JSON.stringify(sync.extra), /original|private/)
+  assert.equal((await f.change(codex)).ok, true)
+  assert.equal((await f.threads.prepare(f.agent, input, signal, codex)).extra.length, 0)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-codex')
+  f.store.purgeDeletedSessions([sid])
+  assert.equal(f.api.active(sid), undefined)
+  assert.deepEqual(f.api.parked(sid), [])
+})
+
+test('busy, uncertain, changed and archived sessions retain their original authority', async (t) => {
+  const f = await fixture(t)
+  const token = (await f.preview(codex)).switch!.revision
+  f.accept(claude, 'changed history')
+  assert.equal((await f.change(codex, true, token)).ok, false)
+  f.inbox.nextStep.push({})
+  assert.equal((await f.change(codex)).ok, false)
+  f.inbox.nextStep.pop()
+  f.children.push({ kind: 'child', activity: 'running' })
+  assert.equal((await f.change(codex)).ok, false)
+  f.children.pop()
+  f.profiles.get('claude').sessionControls.writes.set(sid, {})
+  assert.equal((await f.change(codex)).ok, false)
+  f.profiles.get('claude').sessionControls.writes.clear()
+  f.archivedSessionIds.push(sid)
+  assert.equal((await f.change(codex)).ok, false)
+  f.archivedSessionIds.pop()
+  await f.store.beginDispatch({
+    dshSessionId: sid,
+    key: 'pending',
+    state: 'dispatch-uncertain',
+    createdAt: 1,
+    ...claude,
+  })
+  assert.equal((await f.preview(codex)).ok, false)
+  await f.store.settleDispatch(sid, 'pending')
+  await f.store.writeRecoveryState({ kind: 'reconnect-required', dshSessionId: sid, updatedAt: 2 })
+  assert.equal((await f.preview(codex)).ok, false)
+  assert.deepEqual(f.model.current(), claude)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+})
+
+test('a failed durable selection rolls back without moving the binding or dispatching', async (t) => {
+  const f = await fixture(t)
+  f.failFlush()
+  assert.equal((await f.change(codex)).ok, false)
+  assert.deepEqual(f.model.current(), claude)
+  assert.equal(f.api.active(sid), undefined)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+})
+
+test('a failed restore rolls back the whole SQLite swap, preserves both profiles and allows retry', async (t) => {
+  const f = await fixture(t)
+  f.session.header.isSeeded = true
+  assert.equal((await f.change(codex)).ok, true)
+  f.accept(codex, 'fork route')
+  await f.bind(codex, 'codex-child')
+  const db = f.store.ensureDb()
+  db.exec(`CREATE TRIGGER simulated_write_failure BEFORE INSERT ON bindings
+    WHEN NEW.acp_provider_id='acp-claude' BEGIN SELECT RAISE(ABORT,'simulated failure'); END;`)
+  assert.equal((await f.change(claude)).ok, false)
+  assert.deepEqual(f.model.current(), codex)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'codex-child')
+  assert.equal(f.api.parked(sid)[0].nativeId, 'native-claude')
+  db.exec('DROP TRIGGER simulated_write_failure')
+  assert.equal((await f.change(claude)).ok, true)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+  assert.equal(f.api.parked(sid)[0].nativeId, 'codex-child')
+})
+
+test('a new route parked before the first send can later receive the full opt-in excerpt', async (t) => {
+  const f = await fixture(t)
+  assert.equal((await f.change(codex)).ok, true)
+  assert.equal((await f.change(claude)).ok, true)
+  f.accept(claude, 'after parking')
+  const plan = (await f.preview(codex)).switch
+  assert.equal(plan?.resume, false)
+  assert.equal(plan?.messages, 4)
+  assert.equal((await f.change(codex, true)).ok, true)
+  const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'go' }] })
+  const prepared = await f.threads.prepare(f.agent, input, signal, codex)
+  assert.match(JSON.stringify(prepared.extra), /original/)
+  assert.match(JSON.stringify(prepared.extra), /after parking/)
+})
+
+test('the original account cannot be resumed under a modified profile or with a missing native id', async (t) => {
+  const f = await fixture(t)
+  assert.equal((await f.change(codex)).ok, true)
+  const old = f.fingerprints.get('claude')
+  f.fingerprints.set('claude', { command: 'different' })
+  assert.equal((await f.preview(claude)).ok, false)
+  f.fingerprints.set('claude', old!)
+  assert.equal((await f.change(claude)).ok, true)
+  f.store.ensureDb().prepare('DELETE FROM bindings WHERE dsh_session_id=?').run(sid)
+  assert.equal(f.api.gate(f.agent, claude), 'blocked')
+  assert.equal((await f.preview(codex)).ok, false)
+})
+
+test('a restored direct profile registers an exact ordinary fork without consuming the parent binding', async (t) => {
+  const f = await fixture(t)
+  const target = { provider: 'acp-codex-native', model: 'gpt' }
+  const profileId = 'codex-native'
+  f.profiles.set(profileId, {
+    ...f.profiles.get('codex'),
+    launchFingerprint: () => f.fingerprints.get(profileId),
+  })
+  f.fingerprints.set(profileId, { profileId, command: 'bridge', args: [profileId], envKeys: [] })
+  assert.equal((await f.change(target)).ok, true)
+  f.session.append('turn/start', {})
+  f.session.append('request/header', { header: { config: target } })
+  const response = {
+    kind: 'dsh-acp',
+    version: 1,
+    profileId,
+    profileGeneration: 1,
+    bindingEpoch: 1,
+    ownerDshSessionId: sid,
+    agentSessionId: 'thread-native',
+    committedPromptOrdinal: 1,
+    launchFingerprint: 'hash',
+  }
+  f.session.append('assistant/message', {
+    message: {
+      source: { kind: 'model', ...target, replayState: { response } },
+      content: [{ type: 'text', text: 'direct reply' }],
+    },
+  })
+  const through = f.events.length
+  f.session.append('turn/end', { reason: { kind: 'completed' } })
+  await f.bind(target, 'thread-native')
+  assert.equal((await f.change(claude)).ok, true)
+  f.accept(claude, 'after cut')
+  assert.equal((await f.change(target)).ok, true)
+  const { registerNativeFork } = await mod('host/composition/native-fork.js')
+  const child = 'fork-child'
+  const sessionIds = [sid]
+  let seed: SessionEvent[] = []
+  const registrar = {
+    sessions: { get: () => undefined },
+    sessionQuery: {
+      readSession: async (id: string) =>
+        id === sid
+          ? { session: f.session.header, events: f.events }
+          : { session: { id, isSeeded: true }, events: seed, inheritedEventCount: through + 1 },
+    },
+  }
+  const journal = {
+    recoverySnapshot: async () => f.store.readRecoveryState(sid),
+    backendOf: async () => ({ state: 'established', provider: target.provider, acpBinding: true }),
+    nativeForkScope: () => f.store.initializeNativeForkScope(),
+    nativeForkUnsupported: async () => false,
+    registerNativeFork: (dshSessionId: string, sourceSessionId: string, atSeq: number) =>
+      registerNativeFork(registrar, f.store, { dshSessionId, sourceSessionId, atSeq }),
+  }
+  const host = {
+    agent: async (id: string) => (id === sid ? f.agent : { model: { current: () => target } }),
+  } as unknown as NativeHost
+  const ctx = {
+    get: (key: string) =>
+      key === 'dshAcp'
+        ? journal
+        : key === 'satLocalAgents'
+          ? { commandScope: () => ({ kernel: 'codex' }) }
+          : undefined,
+    workspaceRegistry: { list: () => [{ id: workspaceId, sessionIds }], archivedSessionIds: [] },
+    sessionController: {
+      fork: async ({ atSeq }: { atSeq: number }) => {
+        seed = buildForkSeed(f.events, SessionSeq(atSeq))
+        sessionIds.push(child)
+        return { sessionId: child }
+      },
+    },
+    agents: f.ctx.agents,
+    subagents: f.ctx.subagents,
+  } as unknown as Context
+  const links = new Map()
+  const threads = new Threads(ctx, host, signal, {
+    get: (id) => links.get(id),
+    put: async (id, value) => {
+      links.set(id, value)
+    },
+  })
+  const result = await threads.run({ action: 'fork', sid, through })
+  assert.equal(result.sid, child, result.note)
+  assert.doesNotMatch(JSON.stringify(seed), /after cut/)
+  assert.equal(links.get(child).provider, target.provider)
+  assert.deepEqual(await f.store.readNativeFork(child), {
+    dshSessionId: child,
+    sourceSessionId: sid,
+    atSeq: through,
+  })
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'thread-native')
+})
+
+test(
+  'two actual ACP profile streams negotiate independently and load the saved peer before the next user request',
+  { timeout: 15000 },
+  async (t) => {
+    const f = await fixture(t)
+    const { AcpProfileAdapter } = await mod('host/composition/profile-adapter.js')
+    const { AcpSessionRuntime } = await mod('runtime/session/session-runtime.js')
+    const calls: string[] = []
+    const a = { provider: 'acp-nova', model: 'dsh-acp:current-config' }
+    const b = { provider: 'acp-ember', model: 'dsh-acp:current-config' }
+    let proof = { turn: 1, step: 1, startSeq: 0, messageIds: [] as string[] }
+    const view = {
+      identity: f.session,
+      header: f.session.header,
+      workingDirectory: f.dbRoot,
+      get seq() {
+        return f.session.seq
+      },
+      get facts() {
+        return { openSteps: [proof], turnOpen: true, acpReplaySeen: true, soleRequestProvider: '' }
+      },
+    }
+    const store = f.store
+    for (const { provider } of [a, b]) {
+      const id = provider.slice(4)
+      const config = { command: 'mock-acp', args: [id], env: {} }
+      const seam = {
+        localExecution: true,
+        spawn: () => {
+          const stdin = new PassThrough(),
+            stdout = new PassThrough(),
+            stderr = new PassThrough()
+          const completion = Promise.withResolvers<{ exitCode: number; signal: null }>()
+          const close = () => {
+            stdout.end()
+            completion.resolve({ exitCode: 0, signal: null })
+          }
+          stdin.once('end', close)
+          createInterface({ input: stdin }).on('line', (line) => {
+            const { method, id: rpc, params } = JSON.parse(line)
+            const send = (body: object) => stdout.write(JSON.stringify({ jsonrpc: '2.0', ...body }) + '\n')
+            const respond = (result: object) => send({ id: rpc, result })
+            if (method === 'initialize') {
+              respond({
+                protocolVersion: 1,
+                agentCapabilities: { loadSession: true },
+                agentInfo: { name: id, version: '1' },
+              })
+            } else if (method === 'session/new') {
+              calls.push('new:' + id)
+              respond({ sessionId: 'native-' + id })
+            } else if (method === 'session/load') {
+              calls.push('load:' + params.sessionId)
+              respond({})
+            } else if (method === 'session/prompt') {
+              assert.doesNotMatch(JSON.stringify(params.prompt), /hidden-prior-message/)
+              calls.push('prompt:' + params.sessionId)
+              send({
+                method: 'session/update',
+                params: {
+                  sessionId: params.sessionId,
+                  update: {
+                    sessionUpdate: 'agent_message_chunk',
+                    content: { type: 'text', text: 'ok' },
+                  },
+                },
+              })
+              respond({ stopReason: 'end_turn' })
+            } else if (rpc !== undefined) send({ id: rpc, error: { code: -32601, message: 'unknown' } })
+          })
+          return {
+            stdin,
+            stdout,
+            stderr,
+            done: completion.promise,
+            terminate: close,
+            waitForExit: async () => true,
+          }
+        },
+      }
+      const profile = new AcpProfileAdapter(
+        id,
+        () => config,
+        { ok: true, seam },
+        () => view,
+        {
+          begin: store.beginDispatch.bind(store),
+          settle: store.settleDispatch.bind(store),
+          read: store.readDispatch.bind(store),
+        },
+        () => ({ close: async () => {} }),
+        (options: object) =>
+          new AcpSessionRuntime({ ...options, prepareLaunch: () => ({ argv: ['mock-acp'] }) }),
+        store,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        f.ctx,
+      )
+      f.profiles.set(id, profile)
+      t.after(() => profile.close())
+    }
+    let turn = 1
+    async function send(target: Target) {
+      const switched = await f.change(target)
+      assert.equal(switched.ok, true, switched.note)
+      await f.guard(target)
+      const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'test' }] })
+      const prior = createUserMessage({
+        source: { kind: 'user' },
+        content: [{ type: 'text', text: 'hidden-prior-message' }],
+      })
+      proof = { turn: turn++, step: 1, startSeq: f.events.length, messageIds: [String(input.id)] }
+      f.session.append('user/message', input)
+      f.session.append('request/header', { header: { config: target } })
+      const instance = f.profiles.get(target.provider.slice(4))
+      const chunks = []
+      for await (const chunk of instance.stream({
+        ...target,
+        sessionId: sid,
+        messages: [prior, input],
+        tools: [],
+        signal: AbortSignal.timeout(3500),
+      })) {
+        chunks.push(chunk)
+      }
+      const end = chunks.at(-1)
+      assert.equal(end.type, 'finish')
+      assert.equal(end.reason.kind, 'stop', JSON.stringify(end.reason))
+      f.session.append('turn/end', { reason: { kind: 'completed' } })
+    }
+    await send(a)
+    await send(b)
+    await send(a)
+    assert.deepEqual(calls, [
+      'new:nova',
+      'prompt:native-nova',
+      'new:ember',
+      'prompt:native-ember',
+      'load:native-nova',
+      'prompt:native-nova',
+    ])
+    assert.equal((await store.readLatestBinding(sid)).binding.committedPromptOrdinal, 2)
+  },
+)

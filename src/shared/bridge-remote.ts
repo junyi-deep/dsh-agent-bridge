@@ -1,3 +1,14 @@
+import {
+  expectedManagerState,
+  managerRequest,
+  managerView,
+  kernelId,
+  type ManagerRequest,
+  type ManagerView,
+  type KernelId,
+} from './manager.ts'
+export type Manage =
+  ManagerRequest | { action: 'attach'; kernel: KernelId; expectedActive?: string; expectedRevision?: string }
 import { sessionRequest, sessionView, type SessionRequest, type SessionView } from './bridge-session.ts'
 import { threadsRequest, threadsResult, type ThreadsRequest, type ThreadsResult } from './threads.ts'
 import { liveRequest, liveResponse, type LiveRequest, type LiveResponse } from './live.ts'
@@ -15,7 +26,13 @@ export const serviceKey = 'agentBridgeRemote'
 export const defaultModel = z.strictObject({ provider: z.string().min(1), model: z.string().min(1) })
 export type DefaultModel = z.infer<typeof defaultModel>
 const localAgents = z.array(
-  z.strictObject({ id: z.string(), cli: z.string(), found: z.boolean(), path: z.string().optional() }),
+  z.strictObject({
+    id: z.string(),
+    cli: z.string(),
+    found: z.boolean(),
+    path: z.string().optional(),
+    standard: z.boolean().optional(),
+  }),
 )
 export type LocalAgent = z.infer<typeof localAgents>[number]
 const commandPreview = z.array(
@@ -34,6 +51,7 @@ const claudeUsage = z.strictObject({
 })
 export type ClaudeUsage = z.infer<typeof claudeUsage>
 export interface BridgeRemote {
+  manage(input: Manage, signal?: AbortSignal): Promise<RemoteResult<ManagerView>>
   session(input: SessionRequest, signal?: AbortSignal): Promise<RemoteResult<SessionView | null>>
   live(input: LiveRequest, signal?: AbortSignal): Promise<RemoteResult<LiveResponse>>
   claudeUsage(input: { sid: string }, signal?: AbortSignal): Promise<RemoteResult<ClaudeUsage | null>>
@@ -53,6 +71,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     agentBridge: BridgeRemote
   }
   interface TypertRemoteMap {
+    'agentBridge/manage': BridgeRemote['manage']
     'agentBridge/session': BridgeRemote['session']
     'agentBridge/live': BridgeRemote['live']
     'agentBridge/threads': BridgeRemote['threads']
@@ -88,6 +107,14 @@ function method(name: keyof BridgeRemote, input: z.ZodType, output: z.ZodType): 
 export const contribution: TypertRemoteContribution = {
   package: bundleName,
   descriptors: [
+    method(
+      'manage',
+      z.union([
+        managerRequest,
+        z.strictObject({ action: z.literal('attach'), kernel: kernelId, ...expectedManagerState }),
+      ]),
+      managerView,
+    ),
     method('session', sessionRequest, sessionView.nullable()),
     method('live', liveRequest, liveResponse),
     method('threads', threadsRequest, threadsResult),

@@ -32,6 +32,7 @@ export function windowsPath(host: Environment) {
   add('NPM_CONFIG_PREFIX')
   add('PNPM_HOME')
   add('LOCALAPPDATA', 'pnpm')
+  add('LOCALAPPDATA', 'agy', 'bin')
   add('SCOOP', 'shims')
   add('USERPROFILE', 'scoop', 'shims')
   add('LOCALAPPDATA', 'Microsoft', 'WinGet', 'Links')
@@ -86,8 +87,15 @@ export async function findCli(
   const files = cliCandidates(cli, executable || command || cli, path)
   // Early Team installations put Pi in a private tools directory. Resolve
   // just that executable, never prepend its bundled tools to other agents' PATH.
-  if (cli === 'pi' && !command && !executable && value(env, 'PATH') === undefined &&
-      process.platform !== 'win32' && host.HOME && posix.isAbsolute(host.HOME)) {
+  if (
+    cli === 'pi' &&
+    !command &&
+    !executable &&
+    value(env, 'PATH') === undefined &&
+    process.platform !== 'win32' &&
+    host.HOME &&
+    posix.isAbsolute(host.HOME)
+  ) {
     files.push(posix.join(host.HOME, '.local/share/dsh-super-agent-team/tools/node_modules/.bin/pi'))
   }
   for (const file of files) {
@@ -106,7 +114,12 @@ export async function scanAgents(agents: Record<string, { command: string; env: 
     const native =
       agent.command === 'opencode' ||
       (isAbsolute(agent.command) && /^opencode(?:\.exe|\.cmd)?$/i.test(basename(agent.command)))
-    const bridge = native ? { cli: 'opencode', executable: agent.command } : bridges.get(agent.command)
+    const bridge = native
+      ? { cli: 'opencode', executable: agent.command }
+      : /^(?:agy|agy\.exe)$/i.test(basename(agent.command)) &&
+          (agent.command === 'agy' || isAbsolute(agent.command))
+        ? { cli: 'agy', executable: agent.command }
+        : bridges.get(agent.command)
     return bridge
       ? [findCli(bridge, agent.env).then((path) => ({ id, cli: bridge.cli, found: !!path, path }))]
       : []
@@ -119,13 +132,19 @@ export async function scanAgents(agents: Record<string, { command: string; env: 
 export function profileEngine(id: string, profile: { command: string; runtime?: string }) {
   const runtime = profile.runtime ?? id
   if (runtime === 'claude' || runtime === 'codex') return runtime
+  if (profile.runtime === 'antigravity') return 'agy'
   if (profile.runtime) return 'external'
   const cmd = win32.basename(profile.command).replace(/\.(?:exe|cmd|bat)$/i, '')
   switch (cmd) {
-    case 'claude-agent-acp': return 'claude'
-    case 'codex-acp': return 'codex'
-    case 'pi-acp': return 'pi'
-    case 'opencode': return 'opencode'
-    default: return 'external'
+    case 'claude-agent-acp':
+      return 'claude'
+    case 'codex-acp':
+      return 'codex'
+    case 'pi-acp':
+      return 'pi'
+    case 'opencode':
+      return 'opencode'
+    default:
+      return 'external'
   }
 }

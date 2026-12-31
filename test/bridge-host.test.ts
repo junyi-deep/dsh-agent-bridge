@@ -154,7 +154,7 @@ test('Bridge owns the command, history, delegation and session binding paths wit
   const { ctx, tools, domains, registrations, enter, disableOwner } = await fixture(t, ['bridge'])
   assert.deepEqual([...registrations], [bridgeRpc.bundleName])
   assert.deepEqual([...tools], ['super_team_history'])
-  assert.deepEqual([...domains], ['super_agent_threads'])
+  assert.deepEqual([...domains], ['agent_bridge_context', 'super_agent_threads'])
   const api = ctx.agentBridgeRemote
   assert.deepEqual(snapshot.parse(await api.snapshot()).data.teams, [])
   assert.equal((await api.threads({ sid: 'source', action: 'find', query: '' })).rows?.[0]?.id, 'lead')
@@ -173,6 +173,7 @@ test('Bridge owns the command, history, delegation and session binding paths wit
   const get = ctx.agents.get
   let origin = 'user'
   ctx.agents.get = (() => ({
+    model: { current: () => ({ provider: read.provider, model: 'test' }) },
     session: {
       header: {
         get origin() {
@@ -198,6 +199,8 @@ test('Bridge owns the command, history, delegation and session binding paths wit
   await assert.rejects(api.session(read), /owner required/)
   await assert.rejects(api.session(cancel), /owner required/)
   await assert.rejects(api.snapshot(), /owner required/)
+  await assert.rejects(api.manage({ action: 'list' }), /owner required/)
+  await assert.rejects(api.manage({ action: 'uninstall', kernel: 'codex' }), /owner required/)
   await assert.rejects(api.scanAgents(), /owner required/)
   await assert.rejects(api.live({ action: 'find', sid: 'source', query: '' }), /owner required/)
   await assert.rejects(api.live({ action: 'read', sid: 'source' }), /owner required/)
@@ -247,6 +250,7 @@ test('wire descriptor names, namespaces and service keys cannot overlap', () => 
     'history',
     'hostVersion',
     'live',
+    'manage',
     'scanAgents',
     'session',
     'setDefault',

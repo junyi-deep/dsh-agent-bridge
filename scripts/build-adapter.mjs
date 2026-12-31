@@ -77,7 +77,7 @@ source = insert(
   source,
   'profileAdapters.set(id, routeAdapter);',
   `$&
-                    if (localExecution && config.args?.[1] === 'claude-agent-acp') {
+                    if (localExecution && config.args?.[1] === 'claude-agent-acp' && !config.args?.[2]?.startsWith('--dsh-bridge=')) {
                         routeAdapter.satSettings = new ClaudeSettings(routeAdapter,
                             route => ctx.emit('llm/models-updated', route),
                             message => ctx.logger.warn(message));
@@ -108,6 +108,12 @@ await writeFile(
 // 0.4 natively projects an interrupted dispatch only while idle. Keep its
 // compare-and-swap recovery path intact, including explicit launcher retries.
 assert.match(source, /sidecar\.readRecoveryState\(sessionId, idle \? 'idle' : undefined\)/)
+source = insert(
+  source,
+  "ctx.on('loader/volatile-update', refreshConfig);",
+  `$&
+    ctx.provide('agentBridgeReload', { refresh: refreshConfig });`,
+)
 await writeFile(registry, source)
 const adapter = join(dest, 'lib/host/composition/profile-adapter.js')
 let profile = await readFile(adapter, 'utf8')
@@ -184,3 +190,8 @@ const { buildChildSessions } = await import('./build-child-sessions.mjs')
 await buildChildSessions(dest)
 const { buildRuntimeBridge } = await import('./acp-runtime-bridge.mjs')
 await buildRuntimeBridge(dest)
+
+const { buildKernelSwitch } = await import('./build-kernel-switch.mjs')
+await buildKernelSwitch(dest)
+const { buildProfileIdentity } = await import('./build-profile-identity.mjs')
+await buildProfileIdentity(dest)

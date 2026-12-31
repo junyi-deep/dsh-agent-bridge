@@ -44,9 +44,18 @@ export async function boundNativeIds(root: string): Promise<Set<string>> {
   const { DatabaseSync } = await import('node:sqlite')
   const db = new DatabaseSync(path, { readOnly: true, allowExtension: false })
   try {
+    // Read both sets at one DB cut. A dormant provider still owns its native
+    // thread and cannot be addressed through another client or imported twice.
+    db.exec('BEGIN')
+    const parked = db
+      .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='bridge_kernel_slots'")
+      .get()
     return new Set(
       db
-        .prepare('SELECT acp_session_id FROM bindings')
+        .prepare(
+          'SELECT acp_session_id FROM bindings' +
+            (parked ? ' UNION SELECT native_id FROM bridge_kernel_slots WHERE native_id IS NOT NULL' : ''),
+        )
         .all()
         .map((row) => String(row.acp_session_id)),
     )

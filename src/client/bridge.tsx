@@ -1,3 +1,4 @@
+import { marketBridge } from './market.ts'
 import { commandToken } from '../shared/native-command.ts'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import { installThreads } from './threads.tsx'
@@ -82,7 +83,7 @@ export async function apply(ctx: Context) {
   })
   ctx.inject(['remote.agentBridge'], (scope) => {
     const remote = scope.remote.agentBridge
-    installNativeCommands(scope, remote)
+    const invalidateCommands = installNativeCommands(scope, remote)
     installThreads(scope, remote)
     installLive(scope, remote)
     const adapter = optionalClient(scope, 'remote.dshAcp', (child) => child.remote.dshAcp as Adapter)
@@ -91,6 +92,7 @@ export async function apply(ctx: Context) {
     scope.inject(['remote.models'], (child) => {
       const panel = bundleName as MainPanelId
       const pages = clientValue(0)
+      const refresh = clientValue(0)
       child.slots.inject('sidebar.panellist', () =>
         child.slots.register(
           { name: 'sidebar.panellist', id: bundleName, order: 2, label: () => 'Agent 内核' },
@@ -122,6 +124,7 @@ export async function apply(ctx: Context) {
           function BridgeHome({ usePanelInfo }: { usePanelInfo: UsePanelInfo }) {
             const active = usePanelInfo((s: PanelInfo) => s.activePanelId === panel)
             const tab = pages.useValue()
+            const revision = refresh.useValue()
             const id = useId()
             if (!active) return null
             return (
@@ -143,6 +146,7 @@ export async function apply(ctx: Context) {
                   <div className="sab sab-home">
                     {tab === 0 && (
                       <Settings
+                        revision={revision}
                         remote={remote}
                         adapter={adapter.read}
                         subscribe={adapter.subscribe}
@@ -167,12 +171,20 @@ export async function apply(ctx: Context) {
           },
         ),
       )
-      child.provide('agentBridgeNavigation', {
-        open(page) {
+      const navigation = {
+        open(page: 'history' | 'settings') {
           pages.publish(page === 'settings' ? 0 : 1)
           child.layout.selectPanel(panel)
         },
-      })
+      }
+      child.provide('agentBridgeNavigation', navigation)
+      child.provide(
+        'agentBridgeMarketV1',
+        marketBridge(remote, navigation, () => {
+          invalidateCommands()
+          refresh.publish(refresh.read() + 1)
+        }),
+      )
     })
     scope.slots.inject('conversation.session.panel.section', () =>
       scope.slots.register(

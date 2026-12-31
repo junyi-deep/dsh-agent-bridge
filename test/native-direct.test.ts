@@ -1,0 +1,250 @@
+import test, { type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import {
+  client,
+  type SessionNotification,
+  type RequestPermissionRequest,
+  type NewSessionResponse,
+  type PromptResponse,
+  type ForkSessionResponse,
+} from '@agentclientprotocol/sdk/unstable'
+import { nativeAgent } from '../src/host/native/index.ts'
+
+const id = '8a29a291-156f-4d5e-8ded-104c1d110ee5'
+const child = '8a29a291-156f-4d5e-8ded-104c1d110ee6'
+const cursor = '8a29a291-156f-4d5e-8ded-104c1d110ee7'
+
+// Real NDJSON pipes with deterministic CLI replies. Fixtures refuse a
+// launch through either external ACP executable and never call the network.
+const fixture = String.raw`
+import { createInterface } from 'node:readline'
+import assert from 'node:assert/strict'
+const args = process.argv.slice(2)
+const codex = args[0] === 'app-server'
+const arg = name => args[args.indexOf(name) + 1]
+const id = codex ? '${id}' : arg('--session-id') ?? arg('--resume')
+const child = '${child}'
+const cursor = '${cursor}'
+const tool = { id:'tool', type:'commandExecution', command:'fixture', cwd:process.cwd() }
+let input
+const emit = packet => console.log(JSON.stringify(packet))
+const event = (method,params={}) => emit({ method, params:{threadId:id,turnId:'turn',...params} })
+const end = status => event('turn/completed',{turn:{id:'turn',status}})
+function claude(packet) { emit({session_id:id,...packet}) }
+for await (const line of createInterface({ input: process.stdin })) {
+  const m = JSON.parse(line), p = m.params ?? {}, result = value => emit({ id:m.id, result:value })
+  if (codex) {
+    if (m.method === 'initialize') { assert.ok(p.clientInfo); result({}); continue }
+    if (m.method === 'initialized') continue
+    if (m.method === 'thread/resume' && p.threadId !== id) {
+      emit({id:m.id,error:{code:-32600,message:'do not expose TEST_SECRET',data:{type:'modelProviderMismatch',secret:'TEST_SECRET'}}})
+      continue
+    }
+    if (m.method === 'thread/start' || m.method === 'thread/resume' || m.method === 'thread/fork') {
+      assert.match(p.config.mcp_servers.fixture.url,/127\.0\.0\.1/)
+      const fork = m.method === 'thread/fork'
+      result({thread:{id:fork?child:id,turns:fork?[{id:p.lastTurnId}]:[]},model:'m'})
+    } else if (m.method === 'model/list') {
+      result({data:[{model:'m',defaultReasoningEffort:'high',supportedReasoningEfforts:[{reasoningEffort:'high'}]}]})
+    } else if (m.method === 'turn/start') {
+      input = p.input[0].text
+      result({turn:{id:'turn'}})
+      event('turn/started',{turn:{id:'turn'}})
+      event('item/started',{item:tool})
+      emit({id:'question',method:'item/commandExecution/requestApproval',
+        params:{threadId:id,turnId:'turn',itemId:'tool',command:'fixture'}})
+    } else if (m.method === 'turn/interrupt') {
+      assert.equal(p.turnId,'turn')
+      result({}); end('interrupted')
+    } else if (m.method === 'thread/compact/start') {
+      result({}); event('turn/started',{turn:{id:'turn'}})
+      event('item/completed',{item:{type:'contextCompaction',id:'compact'}})
+      end('completed')
+    } else if (m.id === 'question') {
+      assert.equal(m.result.decision,input==='allow'?'accept':'decline')
+      if (input === 'cancel') continue
+      event('item/completed',{item:{...tool,status:'completed',aggregatedOutput:'receipt'}})
+      event('item/completed',{item:{type:'collabAgentToolCall',tool:'spawnAgent',id:'agent',senderThreadId:id,
+        receiverThreadIds:[child],agentsStates:{[child]:{status:'completed',message:'child-result'}}}})
+      event('item/agentMessage/delta',{threadId:'different',itemId:'wrong',delta:'wrong-session'})
+      event('item/agentMessage/delta',{itemId:'text',delta:'answer'})
+      event('item/completed',{item:{type:'agentMessage',id:'text',text:'answer'}})
+      event('thread/tokenUsage/updated',{tokenUsage:{last:{totalTokens:10},modelContextWindow:100}})
+      end('completed')
+    } else result({})
+  } else {
+    assert.equal(arg('--output-format'),'stream-json')
+    assert.equal(arg('--permission-prompt-tool'),'stdio')
+    if (m.type === 'control_request') {
+      const request = m.request
+      if(request.subtype==='mcp_set_servers') assert.match(request.servers.fixture.url,/127\.0\.0\.1/)
+      if(request.subtype==='initialize' && args.includes('--resume') && arg('--resume')===child) {
+        claude({type:'result',subtype:'error_during_execution',is_error:true,result:'TEST_SECRET'})
+        continue
+      }
+      if(request.subtype==='initialize' && args.includes('--fork-session')) assert.equal(arg('--resume-session-at'),cursor)
+      emit({type:'control_response',response:{subtype:'success',request_id:m.request_id,
+        response:{models:[{value:'m'}],commands:[{name:'compact'}],secret:'TEST_SECRET'}}})
+      if(request.subtype==='interrupt') claude({type:'result',subtype:'error_during_execution',is_error:true})
+    } else if (m.type === 'user') {
+      input = m.message.content[0].text
+      if(input==='/compact') {
+        claude({type:'system',subtype:'status',status:'compacting'})
+        claude({type:'system',subtype:'compact_boundary'})
+        claude({type:'result',subtype:'success'}); continue
+      }
+      if(input==='unknown-child') {
+        emit({type:'control_request', request_id:'permission',request:{subtype:'can_use_tool',
+          tool_use_id:'child-tool',agent_id:'not-announced',tool_name:'Write',input:{}}})
+        continue
+      }
+      claude({type:'assistant',message:{content:[{type:'tool_use',name:'Bash',id:'tool',input:{command:'fixture'}}]}})
+      emit({type:'control_request',request_id:'permission',
+        request:{subtype:'can_use_tool',tool_name:'Bash',tool_use_id:'tool',input:{command:'fixture'}}})
+    } else if(m.type==='control_response') {
+      if(input==='unknown-child') {
+        assert.equal(m.response.response.behavior,'deny')
+        claude({type:'result',subtype:'success',result:'denied'})
+        continue
+      }
+      assert.equal(m.response.response.behavior,input==='allow'?'allow':'deny')
+      if(input==='cancel') continue
+      claude({type:'user',message:{content:[{type:'tool_result',tool_use_id:'tool',content:'receipt'}]}})
+      claude({type:'assistant',message:{content:[{type:'tool_use',name:'Agent',id:'delegate',input:{prompt:'task'}}]}})
+      claude({type:'assistant',parent_tool_use_id:'delegate',message:{id:'child-msg',content:[{type:'text',text:'child-result'}]}})
+      claude({type:'user',message:{content:[{type:'tool_result',tool_use_id:'delegate',content:'child-result'}]}})
+      claude({type:'stream_event',event:{type:'message_start',message:{id:'text'}}})
+      claude({type:'stream_event',event:{type:'content_block_delta',delta:{type:'text_delta',text:'answer'}}})
+      claude({type:'assistant',uuid:cursor,message:{id:'text',content:[{type:'text',text:'answer'}],usage:{input_tokens:9,output_tokens:1}}})
+      claude({type:'result',subtype:'success',result:'answer',modelUsage:{m:{contextWindow:100}}})
+    }
+  }
+}
+`
+
+async function launch(t: TestContext, kernel: 'claude' | 'codex') {
+  const cwd = await mkdtemp(join(tmpdir(), 'bridge native '))
+  const script = join(cwd, 'fixture.mjs')
+  await writeFile(script, '#!/usr/bin/env node\n' + fixture, { mode: 0o700 })
+  const cli = process.platform === 'win32' ? join(cwd, 'fixture.cmd') : script
+  if (process.platform === 'win32') await writeFile(cli, '@node "%~dp0fixture.mjs" %*\r\n')
+  const notices: SessionNotification[] = []
+  const requests: RequestPermissionRequest[] = []
+  let answer = 'no'
+  const asked = Promise.withResolvers<void>()
+  const connection = client()
+    .onNotification('session/update', ({ params }) => {
+      notices.push(params)
+    })
+    .onRequest('session/request_permission', ({ params }) => {
+      requests.push(params)
+      if (answer === 'cancel') asked.resolve()
+      return { outcome: { outcome: 'selected', optionId: answer === 'yes' ? 'yes' : 'no' } }
+    })
+    .connect(nativeAgent(kernel, cli))
+  t.after(async () => {
+    connection.close()
+    await rm(cwd, { recursive: true, force: true, maxRetries: 5 })
+  })
+  const agent = connection.agent
+  const init = await agent.request('initialize', {
+    protocolVersion: 1,
+    clientCapabilities: {
+      session: { cursors: {}, compaction: {} },
+      subagents: {},
+    },
+  })
+  assert.equal(init.agentInfo?.name, 'dsh-agent-bridge-' + kernel)
+  const options = {
+    cwd,
+    mcpServers: [{ type: 'http' as const, name: 'fixture', url: 'http://127.0.0.1:1/lease', headers: [] }],
+  }
+  const session = await agent.request<NewSessionResponse>('session/new', options)
+  const sessionId = session.sessionId
+  const prompt = (text: string) => {
+    answer = text === 'allow' ? 'yes' : text === 'cancel' ? 'cancel' : 'no'
+    return agent.request<PromptResponse>('session/prompt', { sessionId, prompt: [{ type: 'text', text }] })
+  }
+  return { agent, sessionId, prompt, options, notices, requests, asked }
+}
+
+for (const kernel of ['claude', 'codex'] as const) {
+  test(
+    kernel + ' native protocol keeps tool approvals, child output and cursor on the correct session',
+    { timeout: 15000 },
+    async (t) => {
+      const { agent, sessionId, prompt, options, notices, requests } = await launch(t, kernel)
+      assert.equal((await prompt('allow')).stopReason, 'end_turn')
+      assert.equal(requests.length, 1)
+      assert.equal(requests[0]?.toolCall.toolCallId, 'tool')
+      const chunks = notices.filter((n) => n.update.sessionUpdate === 'agent_message_chunk')
+      assert.deepEqual(
+        chunks.map((n) => n.sessionId === sessionId),
+        [false, true],
+      )
+      assert.doesNotMatch(JSON.stringify(notices), /TEST_SECRET|wrong-session|127\.0\.0\.1/)
+      const updates = notices.map((n) => n.update)
+      assert.ok(updates.some((u) => u.sessionUpdate === 'subagent_update' && u.state?.state === 'idle'))
+      assert.ok(
+        updates.some(
+          (u) =>
+            u.sessionUpdate === 'tool_call_update' && u.toolCallId === 'tool' && u.status === 'completed',
+        ),
+      )
+      assert.ok(updates.some((u) => u.sessionUpdate === 'usage_update' && u.used === 10 && u.size === 100))
+      const point = updates.find((u) => u.sessionUpdate === 'cursor_update')
+      assert.equal(point?.cursorId, kernel === 'claude' ? cursor : 'turn')
+      const branch = await agent.request<ForkSessionResponse>('session/fork', {
+        ...options,
+        sessionId,
+        cursorId: point!.cursorId,
+      })
+      assert.notEqual(branch.sessionId, sessionId)
+      await agent.request('session/close', { sessionId: branch.sessionId })
+      assert.equal((await prompt('deny')).stopReason, 'end_turn')
+      assert.equal(requests.length, 2)
+      assert.equal((await prompt('/compact')).stopReason, 'end_turn')
+      assert.ok(
+        notices.some(
+          (n) => n.update.sessionUpdate === 'compaction_update' && n.update.status === 'completed',
+        ),
+      )
+      await agent.request('session/close', { sessionId })
+      await agent.request('session/resume', { ...options, sessionId })
+      await agent.request('session/close', { sessionId })
+      await assert.rejects(
+        agent.request('session/resume', {
+          ...options,
+          sessionId: kernel === 'claude' ? child : randomUUID(),
+        }),
+        (e) =>
+          !JSON.stringify(e).includes('TEST_SECRET') &&
+          (kernel === 'claude' || (e as any)?.data?.reason === 'model_provider_mismatch'),
+      )
+    },
+  )
+  test(
+    kernel + ' interrupt awaits the native terminal event and rejects concurrent dispatch',
+    { timeout: 15000 },
+    async (t) => {
+      const { agent, prompt, sessionId, asked } = await launch(t, kernel)
+      const pending = prompt('cancel')
+      await asked.promise
+      await assert.rejects(prompt('other'))
+      await agent.notify('session/cancel', { sessionId })
+      assert.equal((await pending).stopReason, 'cancelled')
+      await agent.request('session/close', { sessionId })
+    },
+  )
+}
+
+test('an unknown Claude child never acquires the root permission prompt', { timeout: 15000 }, async (t) => {
+  const { agent, prompt, sessionId, requests } = await launch(t, 'claude')
+  assert.equal((await prompt('unknown-child')).stopReason, 'end_turn')
+  assert.equal(requests.length, 0)
+  await agent.request('session/close', { sessionId })
+})

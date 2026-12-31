@@ -16,6 +16,7 @@ const refused = (text: string) => ({ kind: 'error' as const, text })
 const changed = '会话或内核已切换，请删除命令标签并重新选择。'
 
 export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
+  const listeners = new Set<() => void>()
   ctx.inject(['inputTriggers', 'modelDirectories', 'remote.dshAcp', 'locale'], (scope) => {
     const sessions = scope.sessions as unknown as ISessions
     const acp = scope.remote.dshAcp
@@ -28,10 +29,19 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
       if (!provider?.startsWith('acp-') || state.pending || state.status === 'selecting') return
       return { binding, provider }
     }
-    const cache = new WeakMap<
+    let cache = new WeakMap<
       SessionBinding,
       { provider: string; until: number; items: Promise<NativeEntry[]> }
     >()
+    const invalidate = () => {
+      cache = new WeakMap()
+    }
+    scope.effect(() => {
+      listeners.add(invalidate)
+      return () => {
+        listeners.delete(invalidate)
+      }
+    })
     const read = (binding: SessionBinding, provider: string, fresh = false) => {
       const prior = cache.get(binding)
       if (!fresh && prior?.provider === provider && prior.until > Date.now()) return prior.items
@@ -157,4 +167,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
     }
     scope.effect(() => scope.inputTriggers.registerSource(source))
   })
+  return () => {
+    for (const clear of listeners) clear()
+  }
 }

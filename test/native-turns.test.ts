@@ -4,7 +4,13 @@ import { mkdir, mkdtemp, realpath, rm, symlink, appendFile, writeFile } from 'no
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import { activeClaude, NativeFeed, transcriptPath, type NativeSource } from '../src/host/native-feed.ts'
+import {
+  activeClaude,
+  nativeProfile,
+  NativeFeed,
+  transcriptPath,
+  type NativeSource,
+} from '../src/host/native-feed.ts'
 import { nativeTurns } from '../src/host/native-turns.ts'
 import { threadsRequest, threadsResult } from '../src/shared/threads.ts'
 
@@ -112,14 +118,31 @@ test('Claude active registry prevents adoption while another writer owns the ses
   assert.equal(await activeClaude('different', home), false)
 })
 
+test('native transcript discovery requires the exact default profile and a non-redirected CLI root', () => {
+  for (const kernel of ['codex', 'claude']) {
+    const scope = (projectOnly: boolean) =>
+      ({
+        get: () => ({
+          commandScope: (id: string) => (id === kernel + '-native' ? { kernel, projectOnly } : undefined),
+        }),
+      }) as never
+    assert.equal(nativeProfile(scope(false), 'acp-' + kernel + '-native'), kernel)
+    assert.equal(nativeProfile(scope(true), 'acp-' + kernel + '-native'), undefined)
+    assert.equal(nativeProfile(scope(false), 'acp-' + kernel), undefined)
+  }
+})
+
 test('native rewind only targets completed, same-binding turns with a real historical cursor', () => {
   const events: SessionEvent[] = []
-  function turn(options: { cursor?: string; sid?: string; epoch?: number; error?: boolean } = {}) {
+  function turn(
+    options: { cursor?: string; sid?: string; epoch?: number; error?: boolean; profileId?: string } = {},
+  ) {
     const proof = {
       kind: 'dsh-acp',
       version: 1,
       ownerDshSessionId: options.sid ?? 'owner',
       agentSessionId: 'native',
+      profileId: options.profileId ?? 'codex-native',
       committedPromptOrdinal: events.length + 1,
       bindingEpoch: options.epoch ?? 2,
       profileGeneration: 1,
@@ -140,7 +163,7 @@ test('native rewind only targets completed, same-binding turns with a real histo
   turn()
   turn({ cursor: 'valid' })
   turn()
-  const turns = nativeTurns(events, 'owner', 'native')
+  const turns = nativeTurns(events, 'owner', 'native', 'acp-codex-native')
   assert.deepEqual(
     turns.map((t) => [t.seq, t.latest]),
     [
@@ -148,7 +171,14 @@ test('native rewind only targets completed, same-binding turns with a real histo
       [17, true],
     ],
   )
-  assert.deepEqual(nativeTurns(events, 'owner', 'foreign'), [])
+  assert.deepEqual(nativeTurns(events, 'owner', 'foreign', 'acp-codex-native'), [])
+  turn({ profileId: 'codex' })
+  assert.deepEqual(nativeTurns(events, 'owner', 'native', 'acp-codex-native'), turns)
+  assert.deepEqual(
+    nativeTurns(events, 'owner', 'native', 'acp-codex').map((t) => t.seq),
+    [20],
+  )
+  assert.deepEqual(nativeTurns(events, 'owner', 'native', 'acp-codex-work'), [])
   assert.equal(threadsResult.safeParse({ ok: true, turns }).success, true)
   assert.equal(
     threadsRequest.safeParse({ action: 'fork', sid: 'owner', through: 14, cursor: 'fake' }).success,

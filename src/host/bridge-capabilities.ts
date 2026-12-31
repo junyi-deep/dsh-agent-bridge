@@ -113,7 +113,7 @@ export function registerBridgeCapabilities(ctx: Context, children: Pick<NativeCh
       const local = scope.get('satLocalAgents', false)
       const kind = local ? local.kind(provider.slice(4)) : engine(provider)
       if (!kind || kind === 'dsh') return
-      return { engine: kind }
+      return { engine: kind === 'agy' ? 'external' : kind }
     }
     const check = async (provider: string, sid: string, verified: boolean) => {
       if (!describe(provider) || !journal.backendOf || !journal.recoverySnapshot) return false

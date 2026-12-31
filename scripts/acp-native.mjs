@@ -8,7 +8,7 @@ export function patchNativeHistory(source) {
   assert.equal(source.split(setup).length, 2, 'ACP restore guard changed')
   source = source.replace(
     setup,
-    `if (binding.executionHost === 'local' && binding.provider === 'acp-claude' &&
+    `if (binding.executionHost === 'local' && ['acp-claude', 'acp-claude-native'].includes(binding.provider) &&
                         await self.hostRoot?.get('agentBridgeHistory', false)?.occupied(
                             binding.provider, binding.agentSessionId,
                             runtime.acpSessionId === binding.agentSessionId && !runtime.idleNativeProcessExited

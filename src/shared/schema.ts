@@ -1,12 +1,14 @@
+import { productFor } from './profiles.ts'
 import { z } from 'zod'
 
-export const engines = ['dsh', 'claude', 'codex', 'opencode', 'pi'] as const
+export const engines = ['dsh', 'claude', 'codex', 'opencode', 'pi', 'agy'] as const
 export const names = {
   dsh: 'DSH',
   claude: 'Claude Code',
   codex: 'Codex',
   opencode: 'OpenCode',
   pi: 'Pi',
+  agy: 'Antigravity',
   external: '外部内核',
 }
 const engineKinds = z.enum([...engines, 'external'])
@@ -88,6 +90,10 @@ export const snapshot = catalog.extend({
 export type Snapshot = z.infer<typeof snapshot>
 export function engine(provider: string): Engine {
   if (provider.startsWith('acp-'))
-    return engines.find((k) => k !== 'dsh' && k === provider.slice(4)) ?? 'external'
+    return (
+      productFor(provider)?.kernel ??
+      engines.find((k) => k !== 'dsh' && k === provider.slice(4)) ??
+      'external'
+    )
   return engines.find((k) => k === provider) ?? 'dsh'
 }

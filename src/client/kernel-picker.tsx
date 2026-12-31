@@ -56,7 +56,7 @@ export function KernelPicker({ directory, sid, blank, locked, adapter, actions, 
     try {
       const acp = adapter()
       // The adapter can change a blank session without rewriting the profile.
-      // Established conversations need the native picker flow for handoff.
+      // Cross-provider changes above use owner-confirmed, session-only writes.
       const reply =
         blank && acp ? await acp.selectBlankSessionModel(sid, target) : await directory.select(target)
       if (!reply.ok) setError(reply.error?.message || '切换失败，请检查内核连接')
@@ -104,6 +104,7 @@ export function KernelPicker({ directory, sid, blank, locked, adapter, actions, 
         actions={actions}
         current={{ provider: current, model: state.current?.model ?? '' }}
         destination={destination}
+        requestSwitch={setDestination}
         reset={() => setDestination(undefined)}
       />
       {!blank && current.startsWith('acp-') && (

@@ -173,3 +173,51 @@
 .sab-session .sab-child small {
   flex: none;
 }
+.sab-session .sab-budget {
+  flex-wrap: wrap;
+}
+.sab-session .sab-budget button[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--ink);
+  border-color: var(--accent);
+}
+.sab-session .sab-budget small {
+  margin-right: auto;
+}
+.sab-session .sab-tools article {
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  margin-bottom: 5px;
+  overflow: hidden;
+}
+.sab-session .sab-tools article > button {
+  width: 100%;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  min-height: 32px;
+  padding: 5px 7px;
+}
+.sab-session .sab-tools b {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.sab-session .sab-tools article > div {
+  padding: 3px 9px 7px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.sab-session .sab-tools [data-state='failed'] small {
+  color: var(--danger);
+}
+.sab-session .sab-tools [aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.sab-session .sab-tools .link {
+  font-size: 12px;
+}

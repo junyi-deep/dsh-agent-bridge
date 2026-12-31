@@ -6,11 +6,11 @@ import { createPortal } from 'react-dom'
 import { useState, useLayoutEffect, useEffect, useRef } from 'react'
 import { engine } from '../shared/schema.ts'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
-import type { ThreadRow, Line, ThreadsRequest } from '../shared/threads.ts'
+import type { ThreadRow, Line, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import { AgentIcon } from './icons.tsx'
 import { Action } from './action.tsx'
 import { IconAction } from './glyph.tsx'
-import { kernelName, modelChoices } from './kernels.ts'
+import { agentModelLabel, kernelName, modelChoices } from './kernels.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   interface UserTextDataMap {
@@ -126,8 +126,8 @@ export type ThreadActions = {
   insert: (ref: ReferenceInsert) => boolean
   quote: (text: string) => boolean
   open: (id: string) => void
-  openChild: (parent:string, child:string) => void
-  compact: (provider:string) => Promise<boolean>
+  openChild: (parent: string, child: string) => void
+  compact: (provider: string) => Promise<boolean>
 }
 export type Route = { provider: string; model: string }
 export function ThreadPicker({
@@ -137,6 +137,7 @@ export function ThreadPicker({
   actions,
   current,
   destination,
+  requestSwitch,
   reset,
 }: {
   sid: string
@@ -145,12 +146,16 @@ export function ThreadPicker({
   actions: ThreadActions
   current: Route
   destination?: Route
+  requestSwitch: (to: Route) => void
   reset: () => void
 }) {
   const [mode, setMode] = useState<'find' | 'timeline' | 'branch'>()
   const [combined, setCombined] = useState(false)
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<ThreadRow[]>([])
+  const [kernels, setKernels] = useState<Route[]>([])
+  const [plan, setPlan] = useState<ThreadsResult['switch']>()
+  const [share, setShare] = useState(false)
   const [preview, setPreview] = useState<ThreadRow>()
   const [lines, setLines] = useState<Line[]>([])
   const [cut, setCut] = useState<number>()
@@ -170,6 +175,7 @@ export function ThreadPicker({
     setError('')
     setQuery('')
     setCut(undefined)
+    setPlan(undefined)
     reset()
     if (focus) anchor.current?.querySelector('button')?.focus()
   }
@@ -214,14 +220,19 @@ export function ThreadPicker({
     const seq = ++version.current
     setError('')
     setLoading(false)
-    if (!mode || mode === 'branch') return
+    if (!mode || (mode === 'branch' && !destination)) return
     const ctrl = new AbortController()
-    const request: ThreadsRequest = preview
-      ? { action: 'preview', sid, target: preview.id, combined }
-      : mode === 'find'
-        ? { action: 'find', sid, query }
-        : { action: 'timeline', sid }
+    const request: ThreadsRequest =
+      mode === 'branch' && destination
+        ? { action: 'switch-preview', sid, from: current.provider, ...destination }
+        : preview
+          ? { action: 'preview', sid, target: preview.id, combined }
+          : mode === 'find'
+            ? { action: 'find', sid, query }
+            : { action: 'timeline', sid }
     setLoading(true)
+    setPlan(undefined)
+    setKernels([])
     if (preview) setLines([])
     else setRows([])
     const timer = setTimeout(
@@ -234,10 +245,16 @@ export function ThreadPicker({
               setError(r.ok ? r.value.note || '暂不可用' : '未能加载会话')
               return
             }
-            if (preview) {
+            if (r.value.switch) {
+              setPlan(r.value.switch)
+              setShare(false)
+            } else if (preview) {
               setLines(r.value.lines ?? [])
               setEarlier(!!r.value.earlier)
-            } else setRows(r.value.rows ?? [])
+            } else {
+              setRows(r.value.rows ?? [])
+              setKernels(r.value.kernels ?? [])
+            }
           })
           .catch(() => {
             if (version.current === seq) setError('连接已中断，请重试')
@@ -253,7 +270,7 @@ export function ThreadPicker({
       ctrl.abort()
       version.current++
     }
-  }, [remote, mode, preview, query, sid, combined])
+  }, [remote, mode, preview, query, sid, combined, destination, current.provider])
   async function more() {
     if (!preview || !lines.length || loading) return
     const seq = version.current
@@ -277,6 +294,31 @@ export function ThreadPicker({
     }
   }
   const to = destination ?? current
+  const modelLabel = (provider: string, model: string) => agentModelLabel(provider, model) ?? model
+  async function switchKernel() {
+    if (saving || locked || !plan || !destination) return
+    setSaving(true)
+    setError('')
+    try {
+      const r = await remote.threads({
+        action: 'switch',
+        sid,
+        from: current.provider,
+        ...destination,
+        share,
+        revision: plan.revision,
+      })
+      if (!r.ok || !r.value.ok) {
+        setError(r.ok ? r.value.note || '切换未完成' : '切换结果未知，请核对当前内核。')
+        return
+      }
+      close()
+    } catch {
+      setError('连接中断，请核对当前内核。没有自动发送消息。')
+    } finally {
+      setSaving(false)
+    }
+  }
   async function branch() {
     if (saving || locked) return
     setSaving(true)
@@ -304,7 +346,7 @@ export function ThreadPicker({
   const title =
     mode === 'branch'
       ? destination
-        ? '跨内核接续'
+        ? '切换内核'
         : '从此处派生会话'
       : mode === 'timeline'
         ? '会话时间线'
@@ -354,19 +396,62 @@ export function ThreadPicker({
             {mode === 'branch' ? (
               <>
                 <p>
-                  <AgentIcon agent={engine(to.provider)} /> {kernelName(to.provider)} · {to.model}
+                  <AgentIcon agent={engine(to.provider)} /> {kernelName(to.provider)} ·{' '}
+                  {modelLabel(to.provider, plan?.model ?? to.model)}
                 </p>
-                <p>
-                  {cut ? '仅接续选中消息及之前的内容。' : '在当前工作区新建关联会话。'}
-                  首次发送会附上可见对话摘录，原会话、草稿和权限保持独立。
-                </p>
+                {destination && loading && <p role="status">正在核对原线程…</p>}
+                {destination && plan && (
+                  <>
+                    <p>
+                      {plan.resume ? '返回此内核的原线程。' : '保留当前会话、草稿和分支。'}
+                      {to.provider.startsWith('acp-')
+                        ? '发送下一条消息时连接，原生工具权限由目标内核管理。'
+                        : '发送时 DSH 会将当前会话上下文交给所选服务商，可能包含工具结果。'}
+                    </p>
+                    {plan.resume && plan.model !== to.model && <p>先恢复原模型，再选择其他模型。</p>}
+                    {plan.messages > 0 && (
+                      <Action
+                        type="button"
+                        aria-pressed={share}
+                        className="sat-switch-history"
+                        title="勾选后，在下一条普通消息中附上可见文字摘录，不含工具输入输出或审批记录"
+                        disabled={saving}
+                        onClick={() => setShare(!share)}
+                      >
+                        {share ? '✓ 已选' : '可选'} · 同步{plan.resume ? '离开期间' : '此前'}的对话摘录（
+                        {plan.messages} 条可见消息）
+                      </Action>
+                    )}
+                  </>
+                )}
+                {!destination && (
+                  <p>
+                    {cut ? '仅接续选中消息及之前的内容。' : '在当前工作区新建关联会话。'}
+                    首次发送会附上可见对话摘录，原会话、草稿和权限保持独立。
+                  </p>
+                )}
                 <footer>
-                  <Action disabled={saving} onClick={() => close()}>
+                  <Action title="保留当前内核并关闭" disabled={saving} onClick={() => close()}>
                     取消
                   </Action>
-                  <Action className="main" disabled={locked || saving} onClick={() => void branch()}>
-                    {saving ? '正在接续…' : '确认接续'}
+                  <Action
+                    title={'新建关联会话，首次发送附上摘录 · ' + modelLabel(to.provider, to.model)}
+                    className={destination ? undefined : 'main'}
+                    disabled={locked || saving}
+                    onClick={() => void branch()}
+                  >
+                    {destination ? '另开分支' : saving ? '正在接续…' : '确认接续'}
                   </Action>
+                  {destination && plan && (
+                    <Action
+                      className="main"
+                      title={plan.resume ? '在当前会话恢复原来的内核线程' : '在当前会话使用所选内核'}
+                      disabled={locked || saving || loading}
+                      onClick={() => void switchKernel()}
+                    >
+                      {plan.resume ? '返回原线程' : '在此切换'}
+                    </Action>
+                  )}
                 </footer>
               </>
             ) : (
@@ -381,6 +466,22 @@ export function ThreadPicker({
                   />
                 )}
                 <div key={preview?.id ?? mode} className="sat-thread-body" aria-busy={loading}>
+                  {!preview && mode === 'timeline' && kernels.length > 0 && (
+                    <div className="sat-switch-kernels">
+                      {kernels.map((k) => (
+                        <Action
+                          key={k.provider}
+                          disabled={locked || saving}
+                          title={
+                            '返回此会话的 ' + kernelName(k.provider) + ' · ' + modelLabel(k.provider, k.model)
+                          }
+                          onClick={() => requestSwitch(k)}
+                        >
+                          <AgentIcon agent={engine(k.provider)} /> 返回 {kernelName(k.provider)}
+                        </Action>
+                      ))}
+                    </div>
+                  )}
                   {!preview &&
                     rows.map((row) => {
                       const from = rows.find((r) => r.id === row.link?.from)
@@ -400,8 +501,8 @@ export function ThreadPicker({
                                 {sid === row.id ? ' · 当前' : ''}
                               </b>
                               <small>
-                                {from ? '接续自 ' + from.title + ' · #' + row.link?.through : row.workspace}{' '}
-                                · {kernelName(row.provider)} · {row.model} · {row.id.slice(-6)}
+                                {from ? '接续自 ' + from.title + ' · #' + row.link?.through : row.workspace} ·{' '}
+                                {kernelName(row.provider)} · {row.model} · {row.id.slice(-6)}
                               </small>
                             </span>
                           </Action>
@@ -427,7 +528,11 @@ export function ThreadPicker({
                       )
                     })}
                   {preview && earlier && lines.length > 0 && (
-                    <Action disabled={loading} onClick={() => void more()}>
+                    <Action
+                      title="加载这条会话中更早的文字消息"
+                      disabled={loading}
+                      onClick={() => void more()}
+                    >
                       加载更早消息
                     </Action>
                   )}
@@ -444,7 +549,9 @@ export function ThreadPicker({
                             {l.role === 'user'
                               ? '用户'
                               : kernelName(
-                                  rows.find((r) => r.id === l.origin)?.provider ?? preview.provider,
+                                  l.provider ??
+                                    rows.find((r) => r.id === l.origin)?.provider ??
+                                    preview.provider,
                                 )}
                           </b>
                           <time>{new Date(l.time).toLocaleString()}</time>
@@ -485,6 +592,7 @@ export function ThreadPicker({
                   preview.id !== sid && (
                     <footer>
                       <Action
+                        title="在工作区打开预览中的原会话"
                         onClick={() => {
                           close(false)
                           actions.open(preview.id)
@@ -492,7 +600,11 @@ export function ThreadPicker({
                       >
                         打开原会话
                       </Action>
-                      <Action className="main" onClick={() => insert(preview)}>
+                      <Action
+                        title="将这条会话的只读引用插入当前草稿"
+                        className="main"
+                        onClick={() => insert(preview)}
+                      >
                         引用到草稿
                       </Action>
                     </footer>
@@ -502,6 +614,7 @@ export function ThreadPicker({
                 ) : (
                   <footer>
                     <Action
+                      title="按先后顺序阅读当前会话与接续来源"
                       disabled={!rows.some((r) => r.id === sid && (!r.blank || r.link))}
                       onClick={() => {
                         setCombined(true)
@@ -510,7 +623,11 @@ export function ThreadPicker({
                     >
                       连续阅读
                     </Action>
-                    <Action disabled={locked || blank} onClick={() => setMode('branch')}>
+                    <Action
+                      title="从当前会话最新可见消息创建独立分支"
+                      disabled={locked || blank}
+                      onClick={() => setMode('branch')}
+                    >
                       派生新会话
                     </Action>
                   </footer>

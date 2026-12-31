@@ -1,3 +1,8 @@
+import { ContextBudgets } from './context-budget.ts'
+import { budgetThreshold } from '../shared/bridge-session.ts'
+import { KernelManager } from './manager.ts'
+import type { Manage } from '../shared/bridge-remote.ts'
+import type { KernelId, ManagerRow, ManagerView } from '../shared/manager.ts'
 import { BridgeResources } from './bridge-resources.ts'
 import type {} from './bridge-runtime.ts'
 import type { SessionRequest, SessionView } from '../shared/bridge-session.ts'
@@ -24,7 +29,7 @@ import {
 import { fresh, type Result } from '../shared/schema.ts'
 import { registerBridgeCapabilities } from './bridge-capabilities.ts'
 import { NativeChildren } from './projection.ts'
-import { NativeHost, route } from './runtime.ts'
+import { NativeHost } from './runtime.ts'
 import { localCommands } from './local-commands.ts'
 import { unwrapCommand } from '../shared/native-command.ts'
 import { boundNativeIds, LiveMailbox } from './live.ts'
@@ -59,6 +64,8 @@ class BridgeService extends TypertRemoteService {
     private histories: SessionHistory,
     private threadsService: Threads,
     private mailbox: LiveMailbox,
+    private manager: KernelManager,
+    private budgets: ContextBudgets,
   ) {
     super(ctx, serviceKey, { namespace })
   }
@@ -79,9 +86,20 @@ class BridgeService extends TypertRemoteService {
       if (!key || registry.archivedSessionIds.includes(key)) return false
       const agent = this.ctx.agents.get(key)
       if (!agent || agent.session.header.origin === 'subagent') return false
-      return (agent.session.requestHeader()?.config.provider ?? agent.model.current()?.provider) === provider
+      const selected = agent.model.current()
+      return (
+        !!selected &&
+        selected.provider === provider &&
+        this.threadsService.allowRoute(agent, selected, agent.session.requestHeader()?.config.provider)
+      )
     }
     if (!allowed()) return null
+    if (request.action === 'budget') {
+      if (request.threshold && !this.ctx.get('agentBridgeRuntime', false)?.read(sid, provider)?.compact)
+        return null
+      await this.budgets.set(sid, provider, request.threshold)
+      if (!allowed()) return null
+    }
     const service = this.ctx.get('agentBridgeChildren', false)
     const sent =
       request.action === 'cancel' ? ((await service?.cancel(sid, request.child)) ?? false) : undefined
@@ -90,6 +108,7 @@ class BridgeService extends TypertRemoteService {
     return {
       children,
       sent,
+      threshold: budgetThreshold.parse(this.budgets.read(sid, provider)),
       runtime: this.ctx.get('agentBridgeRuntime', false)?.read(sid, provider) ?? null,
       resources: this.ctx.get('agentBridgeResources', false)?.read(sid, provider) ?? {},
     }
@@ -106,9 +125,40 @@ class BridgeService extends TypertRemoteService {
     this.owner()
     return this.threadsService.run(request)
   }
+  async manage(request: Manage): Promise<ManagerView> {
+    this.owner()
+    if (request.action === 'uninstall' || request.action === 'update') {
+      if (hasActiveKernel(this.ctx, request.kernel))
+        return { rows: [], error: '请等待正在运行的会话和审批结束后再操作。' }
+    }
+    const state = await this.manager.request(request.action === 'attach' ? { action: 'list' } : request)
+    if (
+      !state.error &&
+      'kernel' in request &&
+      ['attach', 'add', 'select', 'route'].includes(request.action)
+    ) {
+      const row = state.rows.find((r) => r.kernel === request.kernel)
+      if (
+        row &&
+        request.action === 'attach' &&
+        (row.active !== request.expectedActive || row.revision !== request.expectedRevision)
+      )
+        return { ...state, error: '账号或配置已变更，请核对后重试。' }
+      if (row)
+        try {
+          await activate(this.ctx, row)
+        } catch {
+          return {
+            ...state,
+            error: '未能启用此配置。请检查内置 ACP 是否开启、配置 ID 是否已占用以及写入权限。原绑定已保留。',
+          }
+        }
+    }
+    return state
+  }
   async scanAgents() {
     this.owner()
-    return this.ctx.get('satLocalAgents')?.scan() ?? []
+    return this.ctx.get('satLocalAgents', false)?.scan() ?? []
   }
   async claudeUsage({ sid }: { sid: string }) {
     this.owner()
@@ -184,11 +234,48 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+export function hasActiveKernel(ctx: Context, kernel: KernelId) {
+  const local = ctx.get('satLocalAgents', false)
+  return ctx.agents.list().some((agent) => {
+    if (agent.status === 'idle' && !agent.inbox.nextTurn.length && !agent.inbox.nextStep.length) return false
+    const provider = agent.model.current()?.provider
+    if (!provider?.startsWith('acp-')) return false
+    const id = provider.slice(4)
+    return id === kernel || local?.kind(id) === kernel
+  })
+}
+
+async function activate(ctx: Context, row: ManagerRow) {
+  const service = ctx.get('satLocalAgents', false)
+  if (!service?.activate) throw Error('Bundled adapter required')
+  await service.activate(row)
+}
 export async function apply(ctx: Context) {
+  const manager = new KernelManager()
+  manager.beforePublish = (kernel) => {
+    if (hasActiveKernel(ctx, kernel)) throw Error('Kernel in use')
+  }
+  manager.onChanged = () => ctx.get('agentBridgeReload', false)?.refresh()
+  manager.onInstalled = async (kernel: KernelId) => {
+    const row = (await manager.request({ action: 'list' })).rows.find((r) => r.kernel === kernel)
+    if (row) await activate(ctx, row)
+  }
+  ctx.effect(() => () => manager.dispose())
   ctx.provide('agentBridgeResources', new BridgeResources())
   watchStandalone(ctx)
   const abort = new AbortController()
   ctx.effect(() => () => abort.abort())
+  const budgetStore = await ctx.storageDomain.open(
+    defineDomain({
+      name: 'agent_bridge_context',
+      version: 1,
+      tables: { thresholds: domainTable<string, number>(budgetThreshold) },
+    }),
+  )
+  ctx.effect(() => () => {
+    void budgetStore.close()
+  })
+  const budgets = new ContextBudgets(ctx, budgetStore.table('thresholds'), abort.signal)
   const children = new NativeChildren(ctx, abort.signal)
   const host = new NativeHost(ctx, abort.signal)
   registerBridgeCapabilities(ctx, children)
@@ -196,6 +283,9 @@ export async function apply(ctx: Context) {
     'agent/status',
     ({ agent, status }) => {
       if (status !== 'idle') return
+      void budgets.idle(agent).catch(() => {
+        if (!abort.signal.aborted) ctx.logger.warn('未能检查上下文预算，请手动确认压缩状态。')
+      })
       void children.sync(agent.id)
     },
     { global: true },
@@ -245,7 +335,7 @@ export async function apply(ctx: Context) {
   const fiber = ctx.plugin(
     class extends BridgeService {
       constructor(scope: Context) {
-        super(scope, host, histories, threads, mailbox)
+        super(scope, host, histories, threads, mailbox, manager, budgets)
       }
     },
   )
@@ -265,8 +355,8 @@ export async function apply(ctx: Context) {
     'agent/pre-step',
     async ({ agent, modelSelection, signal, step }, next) => {
       const previous = agent.session.requestHeader()?.config.provider
-      if (previous && route(previous) !== route(modelSelection.provider)) {
-        ctx.logger.warn('Session kernel is already bound. Use a new session or handoff.')
+      if (!threads.allowRoute(agent, modelSelection, previous)) {
+        ctx.logger.warn('Kernel switch is not authorized for this session.')
         return { kind: 'reject' }
       }
       let decision = await next()

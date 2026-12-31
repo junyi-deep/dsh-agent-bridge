@@ -185,7 +185,7 @@ test('sort, paging and filters honor workspace, agent, date and message matches'
   assert.equal(last.rows[0]?.archived, true)
 })
 
-function fakeHost(cwd: string, home: string, bound = false) {
+function fakeHost(cwd: string, home: string, bound: boolean | string = false, parked = false) {
   // Use the session-store's own in-memory data implementation, avoiding any
   // writes to the local DSH database or starts of the user's installed CLIs.
   const { ArraySessionData } = createRequire(import.meta.resolve('@deepseek-ai/dsh-session-store'))(
@@ -214,18 +214,20 @@ function fakeHost(cwd: string, home: string, bound = false) {
     },
     get: (key: string) =>
       key === 'satLocalAgents'
-        ? { commandScope: (kernel: string) => ({ kernel }) }
-        : key === 'dshHomePath'
-          ? (subdir: string) => join(home, subdir)
-          : key === 'dshAcp' && bound
-            ? {
-                recoverySnapshot: async () => ({
-                  dshSessionId: 'live',
-                  acpSessionId: 'claude-a',
-                  provider: 'acp-claude',
-                }),
-              }
-            : undefined,
+        ? { commandScope: (id: string) => ({ kernel: id.replace(/-native$/, '') }) }
+        : key === 'agentBridgeKernelSwitch' && parked
+          ? { active: () => true, parked: () => [{ provider: bound, nativeId: 'claude-a' }] }
+          : key === 'dshHomePath'
+            ? (subdir: string) => join(home, subdir)
+            : key === 'dshAcp' && bound
+              ? {
+                  recoverySnapshot: async () => ({
+                    dshSessionId: 'live',
+                    acpSessionId: parked ? 'other' : 'claude-a',
+                    provider: parked ? 'acp-codex' : bound === true ? 'acp-claude' : bound,
+                  }),
+                }
+              : undefined,
     llm: { resolveCallConfig: async () => {} },
     workspaceRegistry: {
       list: () => [workspace],
@@ -264,13 +266,13 @@ function fakeHost(cwd: string, home: string, bound = false) {
     assert(view.kind === 'preview')
     return { action: 'import', id, workspace: 'w', revision: view.revision, model: 'm' } as const
   }
-  const send = async (text: string, kind = 'owner', rpcId = 'test') => {
+  const send = async (text: string, kind = 'owner', rpcId = 'test', provider = 'acp-claude') => {
     const session = sessions[0]!
     const input = { source: { kind: 'user', rpcId, principal: { kind } }, content: [{ type: 'text', text }] }
     const event = {
       agent: { id: session.id, session },
       step: 1,
-      modelSelection: { provider: 'acp-claude' },
+      modelSelection: { provider },
       signal: new AbortController().signal,
     }
     const decision = await before(event, async () => ({ kind: 'enter', messages: [input] }))
@@ -355,6 +357,55 @@ test('an existing ACP binding wins and a changed external preview never imports 
   )
   assert.equal((await fresh.run(request)).kind, 'error')
   assert.equal(fresh.sessions.length, 0)
+})
+
+test('default direct profiles keep active and parked owners, never adopting a custom account with the same ID', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  await write('.claude/projects/w/a.jsonl', claude)
+  for (const parked of [true, false]) {
+    const linked = fakeHost(cwd, home, 'acp-claude-native', parked)
+    assert.deepEqual(await linked.run(await linked.prepare()), { kind: 'opened', sid: 'live' })
+    assert.equal(linked.sessions.length, 0)
+    const account = fakeHost(
+      cwd,
+      home,
+      'acp-claude-native-account-00000000-0000-0000-0000-000000000001',
+      parked,
+    )
+    const list = await account.run({ action: 'list' })
+    assert(list.kind === 'list')
+    assert.equal(list.rows[0]?.sid, undefined)
+  }
+})
+
+test('preview binds direct default-account choice to a revision and original thread, including excerpt consent', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  const sessionId = '00112233-4455-4677-8899-aabbccddeeff'
+  const folder = cwd.replace(/[^a-zA-Z0-9]/g, '-')
+  await write('.claude/projects/' + folder + '/' + sessionId + '.jsonl', { ...claude, sessionId })
+  for (const action of ['resume', 'import'] as const) {
+    const { run, prepare, verifier, selected, sessions, send } = fakeHost(cwd, home)
+    const base = await prepare()
+    const { id, workspace } = base
+    const view = await run({ action: 'preview', id, workspace, direct: true })
+    assert(view.kind === 'preview' && view.native && view.direct && view.alternate)
+    assert.notEqual(view.revision, base.revision)
+    assert.equal((await run({ ...base, action, direct: true })).kind, 'error')
+    const result = await run({ ...base, action, direct: true, revision: view.revision })
+    assert(result.kind === 'opened')
+    assert.deepEqual(selected, [{ provider: 'acp-claude-native', model: 'm' }])
+    assert.deepEqual(await run(base), result)
+    assert.equal(sessions.length, 1)
+    if (action === 'resume') {
+      assert.equal(await verifier.verify(result.sid, 'acp-claude', cwd), undefined)
+      assert.equal(await verifier.verify(result.sid, 'acp-claude-native', cwd), sessionId)
+      await assert.rejects(send('next'))
+      assert.equal((await send('next', 'owner', 'test', 'acp-claude-native')).length, 1)
+    } else {
+      assert.equal(pendingHistory(sessions[0]!, 'acp-claude'), undefined)
+      assert.equal((await send('next', 'owner', 'test', 'acp-claude-native')).length, 2)
+    }
+  }
 })
 
 test('bounded preview keeps both sides of the latest long exchange without accepting attachments', async (t) => {

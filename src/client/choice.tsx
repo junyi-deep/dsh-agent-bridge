@@ -5,7 +5,7 @@ import { AgentIcon } from './icons.tsx'
 import { engine, type Engine } from '../shared/schema.ts'
 import { createPortal } from 'react-dom'
 import { Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { useState, useLayoutEffect, useEffect, useRef } from 'react'
+import { useState, useLayoutEffect, useEffect, useRef, useId } from 'react'
 import { Glyph } from './glyph.tsx'
 
 type Option = {
@@ -49,6 +49,7 @@ export function Choice({
   placeholder,
   onChange,
 }: Props) {
+  const menuId = 'sab-choice-' + useId().replace(/[^a-z0-9_-]/gi, '')
   const [local, setLocal] = useState(defaultValue ?? (placeholder ? undefined : items[0]?.id))
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -77,18 +78,15 @@ export function Choice({
     ) : (
       <span>{x.label}</span>
     )
-  const option = (x: Option) =>
-    x.provider
-      ? {
-          ...x,
-          label: (
-            <MenuCaption label={x.label} hint={label + ' · ' + x.label}>
-              {grouped ? <span className="sat-model-name">{x.caption ?? x.label}</span> : render(x)}
-              {x.detail && <small>{x.detail}</small>}
-            </MenuCaption>
-          ),
-        }
-      : x
+  const option = (x: Option) => ({
+    ...x,
+    label: (
+      <MenuCaption label={x.label} hint={label + ' · ' + x.label}>
+        {grouped ? <span className="sat-model-name">{x.caption ?? x.label}</span> : render(x)}
+        {x.detail && <small>{x.detail}</small>}
+      </MenuCaption>
+    ),
+  })
   const groups = grouped ? groupedModels(items, id, term, toggled) : []
   const menuItems = grouped
     ? groups.flatMap((group) => {
@@ -117,7 +115,7 @@ export function Choice({
     <>
       {name && <input type="hidden" name={name} disabled={disabled} value={selected?.id ?? ''} />}
       <Menu
-        className="sat-choice"
+        className={'sat-choice ' + menuId}
         open={open && !disabled && !!items.length}
         portal
         autoFocus
@@ -177,6 +175,11 @@ export function Choice({
           </Action>
         }
       />
+      {open && searchable && !disabled && !!items.length && (
+        <MenuCaption label="清除搜索" hint="清除搜索" clear={menuId}>
+          {null}
+        </MenuCaption>
+      )}
     </>
   )
 }
@@ -189,11 +192,13 @@ function MenuCaption({
   label,
   children,
   expanded,
+  clear,
 }: {
   hint: string
   label: string
   children: React.ReactNode
   expanded?: boolean
+  clear?: string
 }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [bounds, set] = useState<DOMRect>()
@@ -204,7 +209,9 @@ function MenuCaption({
     return () => row?.removeAttribute('aria-expanded')
   }, [expanded])
   useLayoutEffect(() => {
-    const row = ref.current?.closest('button')
+    const row = clear
+      ? document.querySelector<HTMLButtonElement>('.' + clear + ' [data-search-field] button')
+      : ref.current?.closest('button')
     if (!row) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const hide = () => {
@@ -248,7 +255,7 @@ function MenuCaption({
     if (!bounds) return
     const hide = () => set(undefined)
     const transfer = (event: FocusEvent) => {
-      if (event.target !== ref.current?.closest('button')) hide()
+      if (!clear && event.target !== ref.current?.closest('button')) hide()
     }
     document.addEventListener('focusin', transfer)
     window.addEventListener('resize', hide)
@@ -260,7 +267,13 @@ function MenuCaption({
     }
   }, [bounds])
   return (
-    <span ref={ref} className={ui + '-agent-choice'} data-expanded={expanded} aria-label={label}>
+    <span
+      hidden={!!clear}
+      ref={ref}
+      className={clear ? undefined : ui + '-agent-choice'}
+      data-expanded={expanded}
+      aria-label={label}
+    >
       {children}
       {bounds &&
         createPortal(

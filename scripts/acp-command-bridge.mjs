@@ -81,7 +81,9 @@ export function pickedCommand(messages) {
     !/^[/$]\S+/.test(part.text) ||
     m.content.slice(1).some((p) => p.type !== 'image') ||
     messages.some(
-      (x) => x !== m && !['time-context', 'runtime-context', 'skill-catalog'].includes(x.source.kind),
+      (x) =>
+        x !== m &&
+        !['time-context', 'runtime-context', 'skill-catalog', 'model-selection'].includes(x.source.kind),
     )
   )
     throw new Error('当前回合还有其他输入，请单独发送内核命令。')

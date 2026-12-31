@@ -2,12 +2,30 @@ import { z } from 'zod'
 import { bridgeChild } from './bridge-children.ts'
 
 const scope = { sid: z.string().min(1).max(256), provider: z.string().regex(/^acp-[a-z0-9_.-]{1,80}$/i) }
+export const budgetThreshold = z.union([z.literal(0), z.literal(70), z.literal(80), z.literal(90)])
+export const toolActivity = z.strictObject({
+  order: z.int().positive(),
+  kind: z.string(),
+  name: z.string(),
+  state: z.string(),
+  started: z.int().nonnegative(),
+  count: z.int().optional(),
+  targets: z.array(z.string()).max(3).optional(),
+  program: z.string().optional(),
+  exit: z.int().optional(),
+  duration: z.int().nonnegative().optional(),
+  added: z.int().optional(),
+  removed: z.int().optional(),
+})
+export type ToolActivity = z.infer<typeof toolActivity>
 export const sessionRequest = z.discriminatedUnion('action', [
   z.strictObject({ ...scope, action: z.literal('read') }),
+  z.strictObject({ ...scope, action: z.literal('budget'), threshold: budgetThreshold }),
   z.strictObject({ ...scope, action: z.literal('cancel'), child: z.string().min(1).max(256) }),
 ])
 const names = z.array(z.string())
 export const sessionResources = z.strictObject({
+  tools: z.array(toolActivity).max(64).optional(),
   skills: names.optional(),
   hooks: names.optional(),
   observed: names.optional(),
@@ -17,6 +35,7 @@ export const sessionResources = z.strictObject({
 export const sessionView = z.strictObject({
   children: z.array(bridgeChild),
   resources: sessionResources,
+  threshold: budgetThreshold.optional(),
   runtime: z
     .strictObject({
       turn: z.enum(['idle', 'running', 'stopping', 'cancelled', 'finished', 'unknown']),

@@ -5,6 +5,7 @@ const agent = z.enum(historyEngines)
 const id = z.string().min(1).max(256)
 const token = z.string().regex(/^[a-f\d]{64}$/)
 const key = { id: token, workspace: id }
+const choice = { ...key, direct: z.literal(true).optional() }
 export const historyRequest = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('list'),
@@ -16,9 +17,9 @@ export const historyRequest = z.discriminatedUnion('action', [
     offset: z.int().nonnegative().optional(),
     refresh: z.boolean().optional(),
   }),
-  z.strictObject({ action: z.literal('preview'), ...key }),
-  z.strictObject({ action: z.literal('import'), ...key, revision: token, model: id }),
-  z.strictObject({ action: z.literal('resume'), ...key, revision: token, model: id }),
+  z.strictObject({ action: z.literal('preview'), ...choice }),
+  z.strictObject({ action: z.literal('import'), ...choice, revision: token, model: id }),
+  z.strictObject({ action: z.literal('resume'), ...choice, revision: token, model: id }),
 ])
 
 const row = z.strictObject({
@@ -32,7 +33,7 @@ const row = z.strictObject({
 })
 
 export const historySnapshot = z.strictObject({
-  ...key,
+  ...choice,
   agent,
   nativeId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
   messages: z
@@ -61,6 +62,8 @@ export const historyResult = z.discriminatedUnion('kind', [
     revision: token,
     models: z.array(z.string()),
     native: z.literal(true).optional(),
+    direct: z.literal(true).optional(),
+    alternate: z.literal(true).optional(),
   }),
   z.strictObject({ kind: z.literal('opened'), sid: id }),
   z.strictObject({ kind: z.literal('error'), note: z.string() }),

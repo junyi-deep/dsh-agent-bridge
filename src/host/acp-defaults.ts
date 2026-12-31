@@ -23,7 +23,10 @@ export function launchAgent<
   T extends { command: string; args: readonly string[]; env: Readonly<Record<string, string>> },
 >(agent: T) {
   if (!bridges.has(agent.command) && agent.command !== 'opencode') return agent
-  if (process.platform === 'win32' && !Object.keys(agent.env).some((key) => key.toUpperCase() === 'PATH')) {
+  const hadPath = Object.keys(agent.env).some((key) =>
+    process.platform === 'win32' ? key.toUpperCase() === 'PATH' : key === 'PATH',
+  )
+  if (process.platform === 'win32' && !hadPath) {
     agent = { ...agent, env: { ...agent.env, PATH: windowsPath(process.env) } }
   }
   if (agent.command === 'opencode') return agent
@@ -35,9 +38,7 @@ export function launchAgent<
     env: {
       ...agent.env,
       ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
-      ...(agent.command === 'pi-acp' && Object.hasOwn(agent.env, 'PATH')
-        ? { DSH_BRIDGE_EXPLICIT_PATH: '1' }
-        : {}),
+      ...(hadPath ? { DSH_BRIDGE_EXPLICIT_PATH: '1' } : {}),
     },
   }
 }
@@ -56,7 +57,12 @@ export function commandScope(
   inherited: NodeJS.ProcessEnv = process.env,
 ) {
   const kernel = profileEngine(id, profile)
-  if (kernel === 'external' || Object.keys(profile.env).length) return
+  const nativeDefault =
+    (kernel === 'claude' || kernel === 'codex') &&
+    id === kernel + '-native' &&
+    profile.args.length === 1 &&
+    profile.args[0] === '--dsh-bridge=native:default'
+  if (kernel === 'external' || kernel === 'agy' || Object.keys(profile.env).length) return
   const command = { claude: 'claude-agent-acp', codex: 'codex-acp', pi: 'pi-acp', opencode: 'opencode' }[
     kernel
   ]
@@ -64,7 +70,7 @@ export function commandScope(
     profile.command !== command ||
     (kernel === 'opencode'
       ? profile.args.length !== 1 || profile.args[0] !== 'acp'
-      : profile.args.length !== 0)
+      : !nativeDefault && profile.args.length !== 0)
   )
     return
   const redirects = {
@@ -75,5 +81,5 @@ export function commandScope(
   }[kernel]
   if (Object.keys(inherited).some((k) => redirects.includes(k.toUpperCase()))) return
   if (id !== kernel && kernel !== 'claude' && kernel !== 'codex') return
-  return { kernel, projectOnly: id !== kernel } as const
+  return { kernel, projectOnly: id !== kernel && !nativeDefault } as const
 }

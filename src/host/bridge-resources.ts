@@ -1,6 +1,13 @@
+import { ToolTimeline } from './tool-activity.ts'
 import type { SessionResources } from '../shared/bridge-session.ts'
 
-type Entry = { runtime: WeakRef<object>; provider: string; current: () => boolean; data: SessionResources }
+type Entry = {
+  tools?: ToolTimeline
+  runtime: WeakRef<object>
+  provider: string
+  current: () => boolean
+  data: SessionResources
+}
 function valid(x: unknown): x is string {
   return (
     typeof x === 'string' &&
@@ -34,6 +41,7 @@ export class BridgeResources {
     runtime: object,
     current: () => boolean,
     update: {
+      [key: string]: unknown
       _meta?: Record<string, unknown>
       sessionUpdate?: string
       availableCommands?: { name: string }[]
@@ -44,10 +52,16 @@ export class BridgeResources {
       update.sessionUpdate === 'available_commands_update' && Array.isArray(update.availableCommands)
         ? update.availableCommands
         : undefined
-    if (!commands && (!raw || typeof raw !== 'object')) return
+    const tool = update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update'
+    if (!tool && !commands && (!raw || typeof raw !== 'object')) return
     const entry = this.entries.get(sid)
     const data: SessionResources =
       entry?.runtime.deref() === runtime && entry.provider === provider ? { ...entry.data } : {}
+    let tools = entry?.runtime.deref() === runtime && entry.provider === provider ? entry.tools : undefined
+    if (tool) {
+      tools ??= new ToolTimeline()
+      tools.observe(update)
+    }
     const item = (raw ?? {}) as Record<string, unknown>
     if (commands) {
       const skillNames = commands
@@ -67,12 +81,13 @@ export class BridgeResources {
         .map((m) => ({ name: String(m.name), status: states.has(m.status) ? String(m.status) : 'unknown' }))
     this.entries.delete(sid)
     if (this.entries.size >= 128) this.entries.delete(this.entries.keys().next().value!)
-    this.entries.set(sid, { provider, runtime: new WeakRef(runtime), current, data })
+    this.entries.set(sid, { provider, runtime: new WeakRef(runtime), current, data, tools })
   }
   read(sid: string, provider: string): SessionResources {
     const entry = this.entries.get(sid)
     if (!entry || entry.provider !== provider) return {}
-    if (entry.runtime.deref() && entry.current()) return entry.data
+    if (entry.runtime.deref() && entry.current())
+      return entry.tools ? { ...entry.data, tools: entry.tools.list() } : entry.data
     this.entries.delete(sid)
     return {}
   }

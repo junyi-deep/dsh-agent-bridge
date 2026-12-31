@@ -153,6 +153,20 @@ test('handoff includes only a frozen prefix, injects once and can page its exact
   archived.push('A')
   assert.equal(await threads.recall(sid, ''), '[]')
 })
+
+test('timeline preserves each reply provider without invalidating pre-switch branch anchors', async () => {
+  const { threads, logs } = setup()
+  const events = logs.get('A')!
+  const legacy = anchor(visibleLines(events))
+  const reply = events[2]!
+  assert(reply.type === 'assistant/message')
+  Object.assign(reply.data.message, { source: { kind: 'model', provider: 'acp-codex-native', model: 'gpt' } })
+  const lines = visibleLines(events, true)
+  assert.equal(anchor(lines), legacy)
+  const preview = threadsResult.parse(await threads.run({ action: 'preview', sid: 'A', target: 'A' }))
+  assert.equal(preview.lines?.find((l) => l.seq === 3)?.provider, 'acp-codex-native')
+  assert.doesNotMatch(JSON.stringify(preview), /secret|private/)
+})
 test('a reused ordinal cannot authorize replacing the prefix and oversized turns stay bounded', () => {
   const lines = visibleLines([user(1, 'first'), answer(2, 'old')])
   const cut = { through: 2, anchor: anchor(lines) }

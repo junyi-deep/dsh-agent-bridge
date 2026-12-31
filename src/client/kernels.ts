@@ -1,3 +1,4 @@
+import { productFor } from '../shared/profiles.ts'
 import type {
   ModelCatalogFailure,
   ModelCatalogSelection,
@@ -48,6 +49,12 @@ const states = {
 export function kernelName(id: string, name?: string) {
   if (!id.startsWith('acp-')) return name ? 'DSH · ' + name : 'DSH'
   const key = engine(id)
+  const profile = productFor(id)
+  if (profile?.account || profile?.native)
+    return (
+      name ||
+      [names[key], profile.native ? '原生' : 'ACP', profile.account?.slice(0, 8)].filter(Boolean).join(' · ')
+    )
   return key === 'external' ? name || id.slice(4) : names[key]
 }
 
@@ -120,7 +127,7 @@ export async function scanHealth(
     // A standalone adapter owns its own config and has no satLocalAgents service.
     return (
       agent.local?.found ||
-      ['codex-acp', 'claude-agent-acp', 'pi-acp', 'opencode'].includes(agent.command ?? '')
+      ['codex-acp', 'claude-agent-acp', 'pi-acp', 'opencode', 'agy'].includes(agent.command ?? '')
     )
   })
   if (!selected.length && target === true && agents.some((a) => a.checking))

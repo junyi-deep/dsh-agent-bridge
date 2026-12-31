@@ -1,3 +1,5 @@
+import { attachProfile, resolvedProfile, scanProfiles } from './managed-profiles.ts'
+import type { ManagerRow } from '../shared/manager.ts'
 // A real Loader entry keeps volatile settings, cleanup and profile editing under
 // DSH control. Typert scans by entry name, so register the upstream descriptors
 // explicitly while our entry owns the adapter.
@@ -15,7 +17,9 @@ import { TYPERT } from '#sat-acp-typert'
 export { Config } from '#sat-acp'
 declare module '@deepseek-ai/cordis' {
   interface Context {
+    agentBridgeReload: { refresh(): void }
     satLocalAgents: {
+      activate?(row: ManagerRow): Promise<void>
       scan: () => ReturnType<typeof scanAgents>
       kind(id: string): ReturnType<typeof profileEngine> | undefined
       commandScope(id: string): ReturnType<typeof commandScope>
@@ -45,7 +49,13 @@ export async function apply(ctx: Context, config: Parameters<typeof adapter.appl
       throw Error('Agent Bridge 未能完整读取已有配置，请核对 sat-acp 的 agents。')
   }
   ctx.provide('satLocalAgents', {
-    scan: () => scanAgents(config.agents.get()),
+    async activate(row) {
+      const editor = ctx.get('configEditor', false)
+      if (!entry || !editor) throw Error('DSH configuration editor unavailable')
+      await editor.edit(entry, (current) => attachProfile(current, row))
+      ctx.get('agentBridgeReload', false)?.refresh()
+    },
+    scan: () => scanProfiles(config.agents.get()),
     commandScope: (id) => {
       const profiles = config.agents.get()
       return Object.hasOwn(profiles, id) ? commandScope(id, profiles[id]!) : undefined
@@ -72,7 +82,9 @@ export async function apply(ctx: Context, config: Parameters<typeof adapter.appl
               launchAgent({ args: [], env: {}, ...agent }),
             ]),
           )
-        return Object.fromEntries(Object.entries(agents).map(([id, agent]) => [id, launchAgent(agent)]))
+        return Object.fromEntries(
+          Object.entries(agents).map(([id, agent]) => [id, launchAgent(resolvedProfile(id, agent))]),
+        )
       },
     },
   })
@@ -85,7 +97,7 @@ export async function apply(ctx: Context, config: Parameters<typeof adapter.appl
   // entries. DSH and Settings share the adapter's keyed, time-limited probes.
   async function warmup() {
     if (!active) return
-    const local = await scanAgents(config.agents.get())
+    const local = await scanProfiles(config.agents.get())
     await probeQueue(
       local.filter((row) => row.found),
       async ({ id }) => {

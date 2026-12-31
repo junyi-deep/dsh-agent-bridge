@@ -44,7 +44,10 @@ const version = {
   source: { type: 'git', url, commit, path: id },
   engines: { dsh: pkg.engines.dsh },
 }
-plugin.description = { zh: '在 DSH 原生会话中使用 Claude Code、Codex、OpenCode 和 Pi。', en: pkg.description }
+plugin.description = {
+  zh: '在 DSH 同一会话中切换 Claude Code、Codex、OpenCode、Pi 和 Antigravity，管理安装、账号与原生线程。',
+  en: pkg.description,
+}
 if (!previous) plugin.versions.unshift(version)
 if (!index.plugins.includes(plugin)) index.plugins.push(plugin)
 parseMarketIndex(index, gitMarketIndexSource(url))

@@ -297,13 +297,25 @@ function profile(text) {
                             }));
                         }`,
   )
+  // Extra accounts and direct protocols have unique generic profile IDs.
+  // Match the bundled launcher, never the configurable name or profile ID.
+  text = replace(
+    text,
+    'const runtime = effectiveRuntimeOf(this.profileId, profile);',
+    `$&
+        const bridgeProduct = profile.command === process.execPath &&
+            profile.args.length === 3 && /(?:^|[\\\\/])acp-run[.]js$/.test(profile.args[0]) &&
+            /^--dsh-bridge=(?:native|acp):(?:default|[0-9a-f-]{36})$/.test(profile.args[2])
+            ? profile.args[1] === 'claude-agent-acp' ? 'claude' : profile.args[1] === 'codex-acp' ? 'codex' : runtime
+            : runtime;`,
+  )
   text = 'import { ChildSessions } from "../subagent/bridge-children.mjs";\n' + text
   text = replace(
     text,
     'diagnosticDshSessionId: sessionId,',
     `$&
-            ...((runtime === 'claude' || runtime === 'codex') && {
-                bridgeChildren: new ChildSessions(sessionId, runtime, this.sidecar),
+            ...((bridgeProduct === 'claude' || bridgeProduct === 'codex') && {
+                bridgeChildren: new ChildSessions(sessionId, bridgeProduct, this.sidecar),
             }),`,
   )
   text = replace(
@@ -382,11 +394,7 @@ export async function buildChildSessions(dest) {
   await rewrite('protocol/v1/connection', connection)
   await rewrite('runtime/session/session-runtime', runtime)
   await rewrite('runtime/session/prompt-permission', (text) =>
-    replace(
-      text,
-      'humanOnly: humanOnly ||',
-      'humanOnly: scope.bridgeChild === true || humanOnly ||',
-    ),
+    replace(text, 'humanOnly: humanOnly ||', 'humanOnly: scope.bridgeChild === true || humanOnly ||'),
   )
   await rewrite('host/subagent/external-projector', projector)
   await rewrite('host/composition/profile-adapter', profile)

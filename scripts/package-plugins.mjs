@@ -20,6 +20,10 @@ for (const file of [
   'LICENSE',
   'NOTICE',
   'docs/migration.md',
+  'docs/manager.md',
+  'docs/native-protocols.md',
+  'docs/threads.md',
+  'docs/session-import.md',
   'docs/live-sessions.md',
   'docs/market-integration.md',
 ])

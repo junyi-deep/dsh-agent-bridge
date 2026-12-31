@@ -25,6 +25,14 @@ export function AgentIcon({ agent }: { agent: Agent }) {
         <path d="m6 9 3 3-3 3m6 0h5" />
       </svg>
     )
+  if (agent === 'agy')
+    return (
+      <svg {...base} viewBox="0 0 24 24" fill="none" strokeWidth="3.2" strokeLinecap="round">
+        <path d="M2 18C8 18 7 5 12 5" stroke="#4285f4" />
+        <path d="M12 5C17 5 16 18 22 18" stroke="#14a479" />
+        <path d="M9 8Q12 1.9 15 8" stroke="#ef7149" />
+      </svg>
+    )
   if (agent === 'pi')
     return (
       <svg {...base} viewBox="120 120 560 560">

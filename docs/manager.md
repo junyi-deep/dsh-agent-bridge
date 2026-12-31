@@ -1,0 +1,58 @@
+# 管理本机内核
+
+在「Agent 内核」展开 Claude Code、Codex、OpenCode、Pi 或 Antigravity。管理操作由当前 DSH 宿主的所有者发起。在远程工作区使用时，安装目录、登录窗口和网络检查都在宿主机器上。
+
+## 安装、更新和卸载
+
+1. 已经可用的 CLI 会显示为「外部安装」。Bridge 只使用它，更新与卸载仍由原安装工具负责。
+2. 缺少 CLI 时点击「安装」。验证通过后，Bridge 尝试启用对应内核。已配置同名或自定义内核时，可在 ACP 设置中核对原配置。
+3. 先结束正在运行的回合和审批，再更新或卸载。更新会先在全新目录安装并检查 `--version`，然后切换到新版本。验证失败或更新期间检测到内核重新开始工作时保留上一版本。托管凭据有效但程序缺失时，可点击「更新」修复。若有文件仍被占用，界面会提示保留旧目录。
+4. 卸载需再次确认。只清理带有该内核安装凭据、路径与记录相符的托管程序目录。登录信息、ACP 绑定、账号目录、项目和历史均保留。若发现损坏的凭据或重定向的目录，Bridge 会停止操作。
+
+| 内核 | 托管来源 | 登录与状态 |
+| --- | --- | --- |
+| Claude Code | npm 的 `@anthropic-ai/claude-code-<平台>` | 登录打开 `claude auth login`，状态取自 `claude auth status --json` |
+| Codex | npm 的 `@openai/codex` 及对应平台二进制 | 使用 `codex login` 与 `codex login status` |
+| OpenCode | npm 的 `opencode-<平台>` | 在系统终端选择服务商并登录，状态取自 `opencode auth list` |
+| Pi | npm 的 `@earendil-works/pi-coding-agent` | 系统终端打开 Pi，在其中输入 `/login`。状态仅检查凭据文件或常见密钥环境变量是否存在 |
+| Antigravity | [Google 官方安装器](https://antigravity.google/docs/getting-started/?tab=cli)使用的发行清单 | 使用 [agy login 与 agy login --status](https://antigravity.google/docs/install/?tab=cli) |
+
+支持 macOS、Windows、Linux 的 x64 和 arm64，实际可用性取决于发行方提供的平台包。前四种内核需要宿主提供 npm 或 pnpm。Bridge 按固定包名获取最新版本，禁止安装脚本，不修改全局包。Pi 运行时需要 Node.js。Antigravity 使用 HTTPS 获取平台清单，仅读取 Google Cloud Storage 的固定官方路径，逐字节计算并核对清单提供的 SHA-512。macOS 和 Linux 使用系统 tar 提取指定程序。Linux 需要 glibc。安装过程不会执行下载的安装脚本或修改 shell 启动文件。
+
+## 登录、诊断和重试
+
+- 点击「登录」后在宿主浏览器或终端完成授权。终端由 CLI 自己接管，完成后回到 DSH 点击「检查状态」。macOS 首次打开终端可能需要系统自动化权限。
+- 「已配置」说明本地检测到相关配置，不代表凭据有效或有剩余额度。「未检查账号」也可能表示 CLI 版本未提供可识别的状态。
+- 「网络诊断」向预设的官方站点发送不含凭据的 HTTPS HEAD 请求，分别报告域名解析、证书、连接或代理异常。HTTP 401 仍表示站点可达。自定义服务商或 CC Switch 的实际链路还需用「重试连接」检查对应模型列表。
+- 检查失败后可以重试原操作。连接重试不会重放历史消息、转发命令输出或替用户发送模型请求。
+
+## 独立账号和服务商
+
+在 Claude Code 或 Codex 下添加账号，选择连接协议，再在会话的模型列表选择对应名称。原有 ACP 配置仍用原标识。每个新账号和协议组合都有自己的配置标识。切换管理页所选账号不会迁移原生线程。Bridge 会保留旧账号和配置，以便回到已绑定的会话。多个管理页面同时打开时，若账号或版本已在另一处变化，旧页面会拒绝操作。请核对新显示的账号和版本后重试。
+
+| 来源 | 配置方式 |
+| --- | --- |
+| 本机默认 | 继承已有 CLI 配置和登录信息 |
+| 独立登录 | 建立独立的 `CLAUDE_CONFIG_DIR` 或 `CODEX_HOME`，切换后点「登录」 |
+| Kimi Code | 可选国内或国际端点，默认模型 `k3.2-flash`。按订阅权限选择适用模型 |
+| CC Switch | 由 [CC Switch](https://github.com/farion1231/cc-switch/blob/main/docs/user-manual/en/2-providers/2.2-switch.md) 控制本机服务商。Bridge 启动进程时清除冲突的服务商环境变量，跟随 CLI 配置，不读取或复制 CC Switch 数据库 |
+
+Kimi 账号只填写环境变量**名称**，例如 `KIMI_API_KEY` 或 `KIMI_WORK_API_KEY`。不要在表单中输入密钥。宿主与内核子进程都需能读取指定变量。若宿主过滤该变量，可在独立账号目录中自行创建仅本人可读的 `kimi.key`，内容为一行密钥。macOS 和 Linux 可设置权限为 `0600`。Bridge 不会将其内容写入管理记录、命令参数或客户端响应。
+
+[Claude Code 的 Kimi 配置](https://www.kimi.com/code/docs/en/third-party-tools/claude-code.html)在子进程中设置 Anthropic 兼容端点和分档模型。[Codex 的 Kimi 配置](https://www.kimi.com/code/docs/en/third-party-tools/codex.html)在新账号目录生成引用环境变量的 `config.toml` 和 `models.json`，通过 Responses API 工作。两种方式都保留本机默认配置文件。
+
+## 数据位置
+
+- macOS / Linux 的管理根目录是 `~/.local/share/dsh-agent-bridge`，Windows 使用 `%LOCALAPPDATA%\\dsh-agent-bridge`。
+- `cli/<内核>/<安装 ID>/` 存放托管程序，`accounts/<内核>-<账号 ID>/` 保存独立 CLI 账号配置和历史。管理根目录下的 `<内核>.json` 记录账号 ID、别名、协议、安装版本以及密钥变量名。
+- 这些目录不属于项目仓库。请勿将账号目录、登录文件和私有密钥提交到 Git。
+
+## 隔离验证
+
+默认测试用临时目录、模拟命令和模拟网络验证安装保护、升级回滚、登录取消、状态脱敏、诊断重试、账号隔离、目录重定向与校验失败。可在已安装项目依赖的环境中显式运行真实入口测试。此测试下载发行包，建议预留至少 2 GB 临时磁盘空间。
+
+```sh
+DSH_BRIDGE_REAL_INSTALL=1 node --import tsx --test test/manager-real.test.ts
+```
+
+将值设为 `agy` 可只检查 Antigravity。测试创建临时 HOME 和软件源缓存，检查安装、版本和卸载。Codex 使用测试密钥读取隔离的模型目录。Antigravity 只进行 ACP 初始化，macOS 额外在禁止网络与钥匙串访问的沙箱中验证未登录状态。测试不发送模型消息或发起真实登录。

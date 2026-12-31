@@ -7,6 +7,7 @@ const marker = z.object({
   kind: z.literal('dsh-acp'),
   version: z.literal(1),
   ownerDshSessionId: z.string(),
+  profileId: z.string().min(1),
   agentSessionId: z.string(),
   committedPromptOrdinal: z.int().positive(),
   bindingEpoch: z.int(),
@@ -32,7 +33,12 @@ export type NativeJournal = {
 // Never use a file offset, an assistant chunk or an arbitrary DSH message
 // number as an ACP fork point. The adapter must have committed this response
 // for this exact session, and an older reply requires its own native cursor.
-export function nativeTurns(events: readonly SessionEvent[], sid: string, nativeId: string) {
+export function nativeTurns(
+  events: readonly SessionEvent[],
+  sid: string,
+  nativeId: string,
+  provider: string,
+) {
   type Mark = z.infer<typeof marker>
   const turns: { seq: number; time: number; text: string; proof: Mark }[] = []
   let proof: Mark | undefined
@@ -50,7 +56,11 @@ export function nativeTurns(events: readonly SessionEvent[], sid: string, native
       const { message } = e.data
       const source = message.source as { replayState?: { response?: unknown } } | undefined
       proof = marker.safeParse(source?.replayState?.response).data
-      if (proof?.ownerDshSessionId !== sid || proof.agentSessionId !== nativeId) {
+      if (
+        proof?.ownerDshSessionId !== sid ||
+        proof.agentSessionId !== nativeId ||
+        'acp-' + proof.profileId !== provider
+      ) {
         proof = undefined
         continue
       }

@@ -3,7 +3,11 @@ import { session } from './schema.ts'
 
 const id = z.string().min(1).max(512)
 const sid = { sid: id }
+const destination = { ...sid, provider: id, model: id, from: id }
+const revision = z.string().regex(/^[a-f0-9]{64}$/)
 export const threadsRequest = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('switch-preview'), ...destination }),
+  z.strictObject({ action: z.literal('switch'), ...destination, revision, share: z.boolean() }),
   z.strictObject({ action: z.literal('find'), ...sid, query: z.string().max(240) }),
   z.strictObject({ action: z.literal('timeline'), ...sid }),
   z.strictObject({ action: z.literal('native'), ...sid }),
@@ -27,6 +31,7 @@ export const threadsRequest = z.discriminatedUnion('action', [
 ])
 export const line = z.object({
   seq: z.int(),
+  provider: id.optional(),
   origin: id.optional(),
   localSeq: z.int().optional(),
   role: z.enum(['user', 'assistant']),
@@ -50,6 +55,10 @@ export const threadsResult = z.object({
   sid: id.optional(),
   token: z.string().optional(),
   rows: z.array(threadRow).optional(),
+  kernels: z.array(z.strictObject({ provider: id, model: id })).optional(),
+  switch: z
+    .strictObject({ model: id, resume: z.boolean(), revision, messages: z.int().nonnegative() })
+    .optional(),
   lines: z.array(line).optional(),
   earlier: z.boolean().optional(),
   turns: z

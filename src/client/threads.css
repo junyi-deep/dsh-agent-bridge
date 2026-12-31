@@ -124,3 +124,24 @@
 .sat-threads article > div {
   margin-block-end: 3px;
 }
+.sat-threads .sat-switch-kernels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-block: 2px 8px;
+  margin-bottom: 4px;
+  border-block-end: 1px solid var(--edge);
+}
+.sat-threads .sat-switch-kernels button,
+.sat-threads .sat-switch-history {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sat-threads .sat-switch-history[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--accent);
+}
+.sat-threads footer {
+  flex-wrap: wrap;
+}

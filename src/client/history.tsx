@@ -159,7 +159,7 @@ export function HistoryImport({ remote, open }: Props) {
     }
   }
   if (preview) {
-    const { row, models, snapshot, revision } = preview
+    const { row, models, snapshot, revision, direct } = preview
     const known = !!row.sid
     const source = names[row.agent]
     return (
@@ -206,6 +206,26 @@ export function HistoryImport({ remote, open }: Props) {
             </>
           )}
           <div className="sat-import-bar">
+            {!known && preview.alternate && (
+              <Choice
+                label="选择默认账号的连接方式"
+                items={[
+                  { id: 'acp', label: 'ACP' },
+                  { id: 'native', label: '原生直连' },
+                ]}
+                value={direct ? 'native' : 'acp'}
+                onChange={(route) =>
+                  void load({
+                    action: 'preview',
+                    id: row.id,
+                    workspace: row.workspace,
+                    ...(route === 'native' ? { direct: true } : {}),
+                  })
+                }
+                disabled={loading}
+              />
+            )}
+            {!known && direct && !preview.alternate && <span>原生直连</span>}
             {!known && models.length > 0 && (
               <Choice
                 label="选择续聊模型"
@@ -226,6 +246,7 @@ export function HistoryImport({ remote, open }: Props) {
                   id: row.id,
                   workspace: row.workspace,
                   revision,
+                  ...(direct ? { direct } : {}),
                   model: known ? 'existing' : model,
                 })
               }
@@ -246,7 +267,14 @@ export function HistoryImport({ remote, open }: Props) {
                 title="绑定此原生会话，首次发送时恢复原上下文"
                 disabled={loading || !model || row.archived}
                 onClick={() =>
-                  void load({ action: 'resume', id: row.id, workspace: row.workspace, revision, model })
+                  void load({
+                    action: 'resume',
+                    id: row.id,
+                    workspace: row.workspace,
+                    revision,
+                    model,
+                    ...(direct ? { direct } : {}),
+                  })
                 }
               >
                 <Glyph name={loading && busy === 'resume' ? 'running' : 'history'} />

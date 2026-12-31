@@ -130,7 +130,7 @@ const result = await build({
   external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', ...pkg.dsh.client.external],
 })
 const [script] = result.outputFiles
-const stylesheets = ['bridge', 'history', 'threads', 'native-session']
+const stylesheets = ['bridge', 'history', 'threads', 'native-session', 'management']
 const styles = (
   await Promise.all(
     ['controls', ...stylesheets].map((name) => readFile('src/client/' + name + '.css', 'utf8')),

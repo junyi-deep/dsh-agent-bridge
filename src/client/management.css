@@ -1,0 +1,134 @@
+.sab-manager {
+  margin-block: 8px 14px;
+  container: kernels / inline-size;
+}
+.sab-manager article {
+  border-block-end: 1px solid var(--edge);
+}
+.sab-manager .sab-manager-row {
+  display: grid;
+  grid-template-columns: minmax(154px, 1.4fr) minmax(72px, 1fr) 1fr minmax(80px, 0.9fr) 6em;
+  align-items: center;
+  gap: 8px;
+  padding-block: 10px;
+  font-size: 13px;
+}
+.sab-manager .sab-manager-row > button:last-child {
+  justify-self: end;
+}
+.sab-manager button {
+  min-height: 30px;
+  padding: 5px 10px;
+}
+.sab-manager .sab-product {
+  justify-self: start;
+  border: 0;
+  background: transparent;
+  font-weight: 580;
+  padding-inline: 5px;
+}
+.sab-manager .sab-product .sat-glyph {
+  width: 14px;
+  height: 14px;
+  color: var(--sub);
+}
+.sab-manager .sab-product[aria-expanded='true'] .sat-glyph {
+  transform: rotate(180deg);
+}
+.sab-manager .sab-sub,
+.sab-manager small {
+  color: var(--sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sab-manager .sab-detail {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  background: var(--canvas);
+  padding: 12px 14px;
+  border-radius: var(--dsw-radius-md, 10px);
+  margin-bottom: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sab-manager .sab-detail [role='status']:empty {
+  display: none;
+}
+.sab-manager .sab-detail p {
+  margin: 0;
+  color: var(--sub);
+  user-select: text;
+  line-height: 1.6;
+}
+.sab-manager .sab-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+}
+.sab-manager .sab-spacer {
+  flex: 1;
+}
+.sab-manager .sab-options {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.sab-manager .sab-options label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 150px;
+  min-width: 0;
+  color: var(--sub);
+  font-size: 12px;
+}
+.sab-manager .sab-options :is(input, button) {
+  padding: 6px 9px;
+  min-height: 34px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.sab-manager .sab-options button.main {
+  color: var(--on);
+}
+.sab-manager .sab-account {
+  display: grid;
+  gap: 8px;
+  padding-block: 10px;
+  border-top: 1px solid var(--edge);
+}
+.sab-manager [role='alert'] {
+  color: var(--danger);
+}
+@container kernels (max-width:560px) {
+  .sab-manager .sab-manager-row {
+    grid-template-columns: minmax(125px, 1.6fr) 1fr auto;
+    gap: 2px 6px;
+  }
+  .sab-manager .sab-manager-row > button:last-child {
+    grid-area: 1/3/3/4;
+  }
+  .sab-manager .sab-sub {
+    font-size: 11px;
+  }
+  .sab-manager .sab-sub:nth-child(3) {
+    grid-area: 2/1;
+    padding-left: 5px;
+  }
+  .sab-manager .sab-sub:nth-child(4) {
+    grid-area: 2/2;
+  }
+  .sab-manager .sab-manager-row .sat-health-state {
+    grid-area: 1/2;
+  }
+  .sab-manager .sab-detail {
+    padding: 10px;
+  }
+}
+@media (pointer: coarse) {
+  .sab-manager button {
+    min-height: 40px;
+  }
+}
