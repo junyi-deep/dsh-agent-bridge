@@ -5,7 +5,9 @@ import { appendFile, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'no
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Context } from '@deepseek-ai/cordis'
+import { eventObserver } from './fixtures/event-observer.ts'
+import { freshSession } from './fixtures/session.ts'
+import { Context } from '@deepseek-ai/cordis'
 import { SessionId, buildSessionHeader, checkSessionLog } from '@deepseek-ai/dsh-session'
 import { Session } from '@deepseek-ai/dsh-session-store'
 import { historyRows, pendingHistory, SessionHistory } from '../src/host/history.ts'
@@ -309,6 +311,72 @@ test('native continuation is idempotent, rechecks the writer and never injects a
   await rm(path)
   archived.push(first.sid)
   assert.equal(await verifier.verify(first.sid, 'acp-claude', cwd), undefined)
+})
+
+test('a DSH listener sees a history import commit without replaying tools or sending responses to the model', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  await write(
+    '.claude/projects/w/a.jsonl',
+    claude,
+    {
+      ...claude,
+      type: 'assistant',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'old', name: 'Bash', input: { command: 'private' } }],
+      },
+    },
+    {
+      ...claude,
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'old', content: 'private' }] },
+    },
+  )
+  const ctx = new Context()
+  const { plugin, events, activity } = eventObserver()
+  const listener = ctx.plugin(plugin)
+  await listener
+  t.after(() => listener.dispose())
+  const committed: string[] = []
+  ctx.on('session/event', (_, event) => {
+    committed.push(event.type)
+  })
+  const sessionIds: string[] = []
+  ctx.provide('workspaceRegistry', {
+    list: () => [{ id: 'w', title: 'test', sessionIds, defaultEnvironmentId: 'env' }],
+    environments: { mainDirectory: () => cwd },
+    archivedSessionIds: [],
+  } as never)
+  ctx.provide('llm', { resolveCallConfig: async () => ({}) } as never)
+  let session: Session | undefined
+  ctx.provide('sessionController', {
+    create: async ({ sessionId }: { sessionId: string }) => {
+      session = await freshSession(t, ctx, sessionId)
+      sessionIds.push(sessionId)
+      return { sessionId }
+    },
+  } as never)
+  const service = new SessionHistory(
+    ctx,
+    {
+      models: async () => ['m'],
+      agent: async () => ({ session, model: { select() {} } }),
+      rename: async () => {},
+    } as unknown as NativeHost,
+    home,
+  )
+  const list = await service.run({ action: 'list' })
+  assert(list.kind === 'list')
+  const id = list.rows[0]!.id
+  const view = await service.run({ action: 'preview', id, workspace: 'w' })
+  assert(view.kind === 'preview')
+  assert.doesNotMatch(JSON.stringify(view), /private/)
+  const request = { action: 'import', id, workspace: 'w', revision: view.revision, model: 'm' } as const
+  const first = await service.run(request)
+  assert.equal(first.kind, 'opened')
+  assert.deepEqual(await service.run(request), first)
+  assert.equal(committed.length, 1)
+  assert.deepEqual(events, [])
+  assert.deepEqual(activity, [])
 })
 
 test('double import uses one real DSH session record; it is not a fabricated turn and enters context once', async (t) => {

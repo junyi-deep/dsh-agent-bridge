@@ -66,13 +66,19 @@ export class ToolTimeline {
       if (typeof id !== 'string' || !id || id.length > 512) return
       const prior = calls.get(id)
       const hostCallId = mcp?.hostCallId ?? prior?.hostCallId
-      const origin = hostCallId ? 'dsh' : mcp ? 'mcp' : prior?.origin ?? 'kernel'
+      const origin = hostCallId ? 'dsh' : mcp ? 'mcp' : (prior?.origin ?? 'kernel')
       if (prior && terminal(prior.state) && prior.origin === origin) return
       const callId = prior?.callId ?? randomUUID()
       const row = this.observe({ ...update, toolCallId: callId }, Date.now(), origin)
       if (!row || (prior?.state === row.state && prior.kind === row.kind && prior.origin === origin)) return
-      const event = Object.freeze({ ...scope, callId, kind: row.kind, state: row.state, origin,
-        ...(hostCallId && { hostCallId }) })
+      const event = Object.freeze({
+        ...scope,
+        callId,
+        kind: row.kind,
+        state: row.state,
+        origin,
+        ...(hostCallId && { hostCallId }),
+      })
       calls.set(id, event)
       publish(event)
     }
@@ -166,10 +172,12 @@ export type ToolScope = {
   protocol: 'acp' | 'stream-json' | 'app-server'
   turn?: number
 }
-export type ToolEvent = Readonly<ToolScope & {
-  callId: string
-  origin: 'kernel' | 'mcp' | 'dsh'
-  kind: string
-  state: string
-  hostCallId?: string
-}>
+export type ToolEvent = Readonly<
+  ToolScope & {
+    callId: string
+    origin: 'kernel' | 'mcp' | 'dsh'
+    kind: string
+    state: string
+    hostCallId?: string
+  }
+>

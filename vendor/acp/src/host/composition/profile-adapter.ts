@@ -3379,7 +3379,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           : undefined
         // The live prompt is the only source of observable tools. session/load
         // replay and unsolicited updates never count as new executions.
-        const nativeKernel = 'nativeKernel' in profile ? profile.nativeKernel : undefined
+        const nativeKernel = profile.nativeKernel
         const profileRef = new WeakRef(self)
         const runtimeRef = new WeakRef(runtime)
         const nativeId = runtime.acpSessionId
@@ -5481,8 +5481,8 @@ export class AcpProfileAdapter extends LlmAdapter {
           void this.persistRuntimeSnapshot(sessionId, runtime)
         recordCodeBuddyReview?.(runtime.agentInfo?.name, notification)
         if (
-          notification.update?._meta?.['dsh/resources'] ||
-          notification.update.sessionUpdate === 'available_commands_update'
+          kind === 'available_commands_update' ||
+          (kind !== 'tool_call' && kind !== 'tool_call_update' && notification.update?._meta?.['dsh/resources'])
         ) {
           const ref = new WeakRef(runtime),
             native = notification.sessionId,

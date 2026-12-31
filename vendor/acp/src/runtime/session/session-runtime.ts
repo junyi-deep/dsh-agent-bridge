@@ -426,6 +426,7 @@ export class AcpSessionRuntime {
     Pick<AcpPromptOptions, 'bridgeCommand' | 'reviewInput' | 'onReviewReply' | 'onDelegationBlocked'> | undefined
   /** One map per active prompt. Tool call ids are only meaningful inside this
    * lifetime for permission enrichment and must never leak into another turn. */
+  private readonly promptRejections = new Set<string>()
   private promptToolSnapshots: Map<string, acp.ToolCallUpdate> | undefined
   private readonly reviewedOperations = new WeakMap<acp.ToolCallUpdate, PendingPermission>()
   private readonly preToolCalls = new AgyPreToolCalls()
@@ -1103,6 +1104,7 @@ export class AcpSessionRuntime {
         connection.bridgeCheckedAuth = true
       }
       const promptToolSnapshots = new Map<string, acp.ToolCallUpdate>()
+      this.promptRejections.clear()
       this.promptToolSnapshots = promptToolSnapshots
       this.options.bridgeChildren?.startPrompt(connection, sessionId, this.promptOrdinal)
       this.activeReview = promptOptions
@@ -1147,11 +1149,19 @@ export class AcpSessionRuntime {
           (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update')
             ? this.mcpLease?.presentTool?.(update)
             : undefined
-        onUpdate(
-          presented === undefined
-            ? notification
-            : { ...notification, update: { ...update, ...presented } as typeof update },
-        )
+        // A rejected approval and a matching failure are both required.
+        // Cancelling a dialog or stopping a turn alone proves no tool result.
+        const rejected = notification.sessionId === sessionId &&
+          (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
+          update.status === 'failed' && this.promptRejections.has(update.toolCallId)
+        if (!presented && !rejected) return onUpdate(notification)
+        onUpdate({
+          ...notification,
+          update: {
+            ...update, ...presented,
+            ...(rejected && { _meta: { ...update._meta, 'dsh/outcome': 'rejected' } }),
+          } as typeof update,
+        })
       }
       let remoteTurnMayHaveStarted = false
       const prompting = (async (): Promise<acp.PromptResponse> => {
@@ -2092,7 +2102,7 @@ export class AcpSessionRuntime {
     const signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal].filter(Boolean))
     if (isAborted(signal)) return cancelled()
     const snapshots = child?.snapshots ?? this.promptToolSnapshots
-    return resolvePromptPermission(params, {
+    const reply = await resolvePromptPermission(params, {
       bridgeChild: child !== undefined,
       snapshots,
       signal,
@@ -2113,5 +2123,13 @@ export class AcpSessionRuntime {
         this.activeReview?.reviewInput?.() === input,
       rememberFeedback: (feedback) => this.rememberFeedback(params.sessionId, feedback),
     })
+    const { outcome } = reply
+    if (!child && !signal.aborted && snapshots === this.promptToolSnapshots && outcome.outcome === 'selected') {
+      const selected = params.options.filter(o => o.optionId === outcome.optionId)
+      const kind = selected.length === 1 && selected[0]?.kind
+      if (kind === 'reject_once' || kind === 'reject_always') this.promptRejections.add(params.toolCall.toolCallId)
+      else this.promptRejections.delete(params.toolCall.toolCallId)
+    }
+    return reply
   }
 }

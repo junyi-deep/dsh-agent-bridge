@@ -41,13 +41,15 @@ export class BridgeResources {
   prompt(scope: ToolScope, runtime: object, current: () => boolean) {
     const { sessionId, provider } = scope
     const existing = this.entries.get(sessionId)
-    const entry: Entry = existing?.runtime.deref() === runtime && existing.provider === provider
-      ? existing : { runtime: new WeakRef(runtime), current, provider, data: {} }
+    const entry: Entry =
+      existing?.runtime.deref() === runtime && existing.provider === provider
+        ? existing
+        : { runtime: new WeakRef(runtime), current, provider, data: {} }
     entry.tools ??= new ToolTimeline()
     this.retain(sessionId, entry)
     const agent = this.ctx?.get('agents', false)?.get(sessionId as never)
     const receiver = scopeTarget({}, agent)
-    return entry.tools.prompt(scope, event => {
+    return entry.tools.prompt(scope, (event) => {
       try {
         this.ctx?.emit(receiver, 'dsh-agent-bridge/tool-activity', event)
       } catch {
