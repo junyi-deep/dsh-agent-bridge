@@ -12,7 +12,7 @@ const id = 'agent-bridge'
 const dir = join(root, 'plugins', id)
 const out = join(root, 'dist', id)
 const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
-const entries = ['host/bridge', 'host/acp-run']
+const entries = ['host/bridge', 'host/acp-run', 'host/native/index']
 await rm(out, { recursive: true, force: true })
 await mkdir(join(out, 'lib'), { recursive: true })
 for (const file of ['README.md', 'icon.svg', 'cordis.patch.yml']) await cp(join(dir, file), join(out, file))
@@ -46,7 +46,7 @@ const { metafile } = await build({
   format: 'esm',
   bundle: true,
   packages: 'external',
-  external: ['#bridge-acp*'],
+  external: ['#bridge-acp*', '#bridge-native'],
   metafile: true,
   legalComments: 'eof',
 })

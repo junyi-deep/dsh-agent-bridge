@@ -566,8 +566,9 @@ export class AcpStubAdapter extends LlmAdapter {
           : (message: string) => this.options.onProcessWarn!(provider, message))
       const probe = await AcpClientConnection.probe(
         preparation === undefined
-          ? { argv, cwd: os.tmpdir(), env: { ...config.env }, subprocess: resolution.seam }
+          ? { nativeKernel: config.nativeKernel, argv, cwd: os.tmpdir(), env: { ...config.env }, subprocess: resolution.seam }
           : {
+              nativeKernel: config.nativeKernel,
               argv,
               cwd: preparation.cwd ?? os.tmpdir(),
               env: {},

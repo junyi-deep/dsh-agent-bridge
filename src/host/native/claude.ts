@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ContentBlock, ToolCall, ToolKind } from '@agentclientprotocol/sdk/unstable'
-import { NativeSession, content, httpServers } from './session.ts'
+import { NativeSession, content, httpServers, toolOutput } from './session.ts'
 import {
   failed,
   identifier,
@@ -41,6 +41,7 @@ type Child = { id: string; owner: string; title: string; task: string; native?: 
 
 export class ClaudeSession extends NativeSession {
   private requests = new Map<string, AbortController>()
+  private denied = new Set<string>()
   private toolOwners = new Map<string, string>()
   private children = new Map<string, Child>()
   private streams = new Map<string, { id: string; streamed: boolean }>()
@@ -49,7 +50,7 @@ export class ClaudeSession extends NativeSession {
   private used = 0
 
   async ready() {
-    const { cli, cwd, source, fork, cursor, servers } = this.launch
+    const { source, fork, cursor, servers } = this.launch
     if ((source && !uuid(source)) || (cursor && !uuid(cursor))) throw invalid()
     this.id = !fork && source ? source : randomUUID()
     const args = [
@@ -68,9 +69,7 @@ export class ClaudeSession extends NativeSession {
     if (cursor) args.push('--resume-session-at', cursor)
     if (!source || fork) args.push('--session-id', this.id)
     this.pipe = new NativeProcess(
-      cli,
-      args,
-      cwd,
+      this.launch.spawn(args),
       (p) => this.event(p),
       () => this.fail(),
     )
@@ -108,6 +107,7 @@ export class ClaudeSession extends NativeSession {
   protected async start(blocks: ContentBlock[]) {
     this.streams.clear()
     this.toolOwners.clear()
+    this.denied.clear()
     this.lastMessage = undefined
     this.visible = false
     this.used = 0
@@ -206,6 +206,8 @@ export class ClaudeSession extends NativeSession {
       .then((response) => {
         if (this.requests.get(m.request_id) !== request) return
         this.requests.delete(m.request_id)
+        if ('behavior' in response && response.behavior === 'deny' && identifier(m.request.tool_use_id))
+          this.denied.add(m.request.tool_use_id)
         this.pipe.send({
           type: 'control_response',
           response: { subtype: 'success', request_id: m.request_id, response },
@@ -291,7 +293,7 @@ export class ClaudeSession extends NativeSession {
       if (
         (block.name === 'Agent' || block.name === 'Task') &&
         this.children.size < 64 &&
-        this.launch.capabilities.subagents &&
+        this.launch.children &&
         !this.children.has(block.id)
       ) {
         const row = {
@@ -306,15 +308,18 @@ export class ClaudeSession extends NativeSession {
     }
   }
   private results(m: Packet, owner: string) {
-    for (const block of items(m.message?.content)) {
-      if (block.type !== 'tool_result' || !identifier(block.tool_use_id)) continue
+    const receipts = items(m.message?.content).filter((block) => block.type === 'tool_result')
+    for (const block of receipts) {
+      if (!identifier(block.tool_use_id)) continue
       const key = block.tool_use_id
+      const rejected = this.denied.delete(key) && block.is_error && this.toolOwners.get(key) === owner
       this.update(
         {
           sessionUpdate: 'tool_call_update',
           toolCallId: key,
           status: block.is_error ? 'failed' : 'completed',
-          rawOutput: block.content,
+          ...(rejected && { _meta: { 'dsh/outcome': 'rejected' } }),
+          rawOutput: toolOutput(block.content, receipts.length === 1 ? m.tool_use_result : undefined),
         },
         owner,
       )

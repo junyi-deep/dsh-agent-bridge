@@ -21,6 +21,7 @@ export function resolvedProfile<T extends Agent>(
     if (records(records(settings.agents)[id]).disabled) return
     const identity = manager.lookup('acp-' + id)
     if (!identity) {
+      if ('nativeKernel' in agent) return
       if (managedChoice(id, agent) || agent.args.some((arg) => arg.startsWith('--dsh-bridge='))) return
       return launchAgent(agent)
     }
@@ -29,7 +30,25 @@ export function resolvedProfile<T extends Agent>(
     const runtime = manager.runtime(kernel, account)
     if (kernel === 'agy' || kernel === 'opencode')
       return { ...agent, command: runtime.executable ?? manager.executable(kernel) ?? agent.command }
-    if (kernel === 'pi' || account === 'default') return launchAgent(agent)
+    if (kernel === 'pi') return launchAgent(agent)
+    if (identity.route === 'native') {
+      const command = runtime.executable ?? manager.executable(kernel)
+      if (!command) return
+      const record = selected(settings, kernel).accounts.find((a) => a.id === account)
+      if (!record) return
+      return {
+        ...agent,
+        command,
+        args: [],
+        nativeKernel: kernel,
+        env: {
+          ...runtime.env,
+          ...(runtime.executable ? { DISABLE_AUTOUPDATER: '1' } : {}),
+          DSH_BRIDGE_ACCOUNT_OPTIONS: JSON.stringify({ ...record, label: 'Bridge' }),
+        },
+      }
+    }
+    if (account === 'default') return launchAgent(agent)
     const record = selected(settings, kernel).accounts.find((a) => a.id === account)
     if (!record) return
     return launchAgent({

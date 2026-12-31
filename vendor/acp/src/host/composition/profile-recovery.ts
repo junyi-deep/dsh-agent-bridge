@@ -5,7 +5,8 @@ import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AcpProfileRuntime } from './profile-adapter.ts'
 import type { AcpRuntimeBindingRef } from '../../runtime/session/session-runtime.ts'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { RequestError } from '@agentclientprotocol/sdk'
+import { NativeRequestError } from '../../runtime/session/native-driver.ts'
+import { isRequestError } from '../../protocol/v1/sdk.ts'
 import type { AcpBindingData, AcpRecoveryState, AcpSidecar } from '../../persistence/sidecar.ts'
 import { AcpClientError } from '../../protocol/v1/errors.ts'
 import { isRetryableAcpSessionLock } from '../../protocol/v1/connection.ts'
@@ -14,7 +15,7 @@ import type { HostExecutionOwners } from './host-execution-owners.ts'
 
 /** A missing command, workspace or model cannot establish that the Agent lost its session. */
 export function classifyRestoreFailure(error: unknown, sessionId: string) {
-  const rpcError = error instanceof AcpClientError && error.cause instanceof RequestError ? error.cause : undefined
+  const rpcError = error instanceof AcpClientError && (error.cause instanceof NativeRequestError || isRequestError(error.cause)) ? error.cause : undefined
   const message = rpcError?.message ?? (error instanceof Error ? error.message : String(error))
   const absent = /\bsession(?:[ _-]?id)?(?:\s+['"`]?([^'"`\s]+)['"`]?)?[ _-]+(?:not[ _-]?found|does not exist)\b/i.exec(
     message,
@@ -56,7 +57,7 @@ export function retryableRestoreMessage(
   locale: string | undefined,
   unsent: boolean,
 ): string | undefined {
-  if (error instanceof AcpClientError && error.cause instanceof RequestError) {
+  if (error instanceof AcpClientError && (error.cause instanceof NativeRequestError || isRequestError(error.cause))) {
     const hint = codexRestoreMessage(error.cause, locale, unsent)
     if (hint) return hint
   }

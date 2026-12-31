@@ -84,6 +84,7 @@
     "acp"
   ],
   "imports": {
+    "#bridge-native": "./lib/host/native/index.js",
     "#bridge-acp": "./lib/acp/lib/index.js",
     "#bridge-acp-typert": "./lib/acp/lib/typert.host.js"
   }

@@ -1,3 +1,4 @@
+import type { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { reserveSteering, codexRestoreIssue } from '../../contract/recovery.mjs'
 import { compactReceipt } from '../../contract/runtime.mjs'
 import { manualGoalResume, pickedCommand } from '../../contract/commands.mjs'
@@ -55,7 +56,7 @@ import type {
 import fs from 'node:fs'
 import path from 'node:path'
 import type * as acp from '@agentclientprotocol/sdk/unstable'
-import { RequestError } from '@agentclientprotocol/sdk/unstable'
+import { isRequestError } from '../../protocol/v1/sdk.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from './live-diagnostics.ts'
 import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
@@ -1627,7 +1628,7 @@ export class AcpProfileAdapter extends LlmAdapter {
             (error.code === 'ACP_CONFIG_SYNC_FAILED' &&
               error.cause === undefined &&
               acpModelConfigOption(runtime.configOptions ?? []) !== undefined) ||
-            (error.cause instanceof AcpClientError && error.cause.cause instanceof RequestError))
+            (error.cause instanceof AcpClientError && isRequestError(error.cause.cause)))
         // A failed explicit confirmation must not pin a missing or stale picker snapshot.
         if (!knownRejection || signal.aborted || (requireKnownAgent && authorized))
           await this.releaseRuntime(runtimeKey, runtime)
@@ -4412,7 +4413,7 @@ export class AcpProfileAdapter extends LlmAdapter {
             settlementFailure === undefined &&
             error instanceof AcpClientError &&
             (error.kind === 'resource-exhausted' || error.kind === 'protocol-error') &&
-            error.cause instanceof RequestError &&
+            isRequestError(error.cause) &&
             error.cause.code !== -32800
           ) {
             try {
@@ -4536,7 +4537,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               failure instanceof AcpDisconnectedError ||
               (failure instanceof AcpClientError &&
                 failure.kind === 'auth_required' &&
-                failure.cause instanceof RequestError)
+                isRequestError(failure.cause))
             ) {
               const zh = turnLocale()?.toLowerCase().startsWith('zh') ?? false
               const why =
@@ -5494,17 +5495,17 @@ export class AcpProfileAdapter extends LlmAdapter {
     if (!this.subprocess.ok) throw LlmError.fromFailure({ message: this.subprocess.message, code: 'ACP_SPAWN_FAILURE' })
     const processSeam = this.subprocess.seam
     const runtime = effectiveRuntimeOf(this.profileId, profile)
-    const bridgeProduct =
+    const bridgeProduct = profile.nativeKernel ?? (
       profile.command === process.execPath &&
       profile.args.length === 3 &&
       /(?:^|[\\/])acp-run[.]js$/.test(profile.args[0]!) &&
-      /^--dsh-bridge=(?:native|acp):(?:default|[0-9a-f-]{36})$/.test(profile.args[2]!)
+      /^--dsh-bridge=acp:(?:default|[0-9a-f-]{36})$/.test(profile.args[2]!)
         ? profile.args[1] === 'claude-agent-acp'
           ? 'claude'
           : profile.args[1] === 'codex-acp'
             ? 'codex'
             : runtime
-        : runtime
+        : runtime)
     const provider = `acp-${this.profileId}`
     const session = this.sessionOf(sessionId)
     // Discovery identifies the configured peer before a conversation advertises plan-only delivery.
