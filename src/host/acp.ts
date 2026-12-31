@@ -31,17 +31,12 @@ export function registrationIssues(ctx: Context, config: BridgeConfig) {
   const invalid = config.invalidAgents?.get() ?? []
   const occupied = ctx.get('agentBridgeReload', false)?.conflicts() ?? []
   const issues: string[] = []
-  if (invalid.length)
-    issues.push('配置无效，已暂停 ' + invalid.slice(0, 2).join('、') + '。请修复启动命令和参数。')
-  if (occupied.length)
-    issues.push(
-      '提供方 ' +
-        occupied
-          .slice(0, 2)
-          .map((id) => 'acp-' + id.slice(0, 48))
-          .join('、') +
-        ' 已被占用。请更改冲突的配置 ID 并重新启用。',
-    )
+  if (invalid.length) issues.push(invalid.length + ' 项配置无效，已暂停。请修复启动命令和参数。')
+  if (occupied.length) {
+    const profiles = config.agents.get()
+    const names = occupied.slice(0, 2).map((id) => profiles[id]?.name?.slice(0, 48) || '自定义内核')
+    issues.push(names.join('、') + ' 的注册名已被占用。请重新创建冲突的配置或停用占用该名称的插件。')
+  }
   return issues.join(' ') || undefined
 }
 

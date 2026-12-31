@@ -67,9 +67,9 @@ export async function verifyLifecycle(bridge) {
         assert.ok(ctx.typert.local.get('bridgeAcp/health'))
         const status = await ctx.agentBridgeRemote.manage({ action: 'list' })
         assert.match(status.rows.find((row) => row.kernel === 'pi').detail, /配置异常/)
-        assert.match(status.error, /acp-lab/)
-        assert.match(status.error, /invalid/)
-        assert.doesNotMatch(status.error, /never-log-me/)
+        assert.match(status.error, /Conflicting.*占用/)
+        assert.match(status.error, /配置无效/)
+        assert.doesNotMatch(status.error, /never-log-me|acp-lab|invalid/)
       } finally {
         await fiber.dispose()
       }
