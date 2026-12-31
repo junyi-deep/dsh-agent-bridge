@@ -26,7 +26,7 @@ type Target = typeof claude
 const sid = 'chat-original'
 const workspaceId = 'test-workspace'
 const signal = new AbortController().signal
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, sid = 'chat-original') {
   const dbRoot = await mkdtemp(join(root, 'db-'))
   const { createAcpSidecar } = await mod('persistence/sidecar.js')
   const { createKernelSwitch } = await mod('host/composition/kernel-switch.mjs')
@@ -123,6 +123,7 @@ async function fixture(t: TestContext) {
   installAcpBackendGuard(ctx, { sidecar: store, ownsProvider })
   const host = {
     agent: async () => agent,
+    catalog: async () => ({ sessions: [{ id: sid, wid: workspaceId }], workspaces: [] }),
     models: async () => ['sonnet', 'gpt', 'chat', 'dsh-acp:current-config'],
     resolveSelection: (_provider: string, models: string[], name: string) =>
       models.includes(name) ? name : undefined,
@@ -684,4 +685,229 @@ test('selection receipts normalize only absent root depth and still bind exact o
   header = session.header
   data = { ...selection, provider: 'acp-two' }
   assert.equal(await verify(), false)
+})
+
+function manageAccounts(f: Awaited<ReturnType<typeof fixture>>, defaults = { provider: claude.provider }) {
+  const sid = f.agent.id
+  const records = new Map(
+    [claude, second].map(({ provider }, index) => [
+      provider,
+      {
+        id: provider.slice(4),
+        provider,
+        kernel: 'claude',
+        route: 'native',
+        account: index ? 'work' : 'home',
+        accountProvider: 'isolated',
+        persistent: true,
+        available: true,
+      },
+    ]),
+  )
+  f.ctx.provide('bridgeProfiles', {
+    manager: { canPrompt: async () => true },
+    lookup: (provider: string) => records.get(provider),
+    target: (source: { kernel: string; route: string }, account?: string) =>
+      [...records.values()].find(
+        (r) =>
+          r.available &&
+          r.kernel === source.kernel &&
+          r.route === source.route &&
+          (account ? account === r.account : r.provider === defaults.provider),
+      ),
+  } as never)
+  return {
+    records,
+    select: (target: Target) => {
+      defaults.provider = target.provider
+    },
+    request: async (action: string, data: object = {}) =>
+      threadsResult.parse(await f.threads.run(threadsRequest.parse({ sid, action, ...data }))),
+  }
+}
+
+test('pinning an account survives restart, blocks a missing pin and follows the new default only on send', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  assert.equal((await a.request('pin', { provider: claude.provider })).ok, true)
+  f.reopen()
+  a.select(second)
+  assert.equal((await a.request('admit')).ok, true)
+  a.records.get(claude.provider)!.available = false
+  const failed = await a.request('admit')
+  assert.equal(failed.ok, false)
+  assert.match(failed.note!, /固定.*登录/)
+  assert.equal((await a.request('pin', { provider: null })).ok, true)
+  assert.deepEqual(f.model.current(), claude)
+  const challenge = await a.request('admit')
+  assert.equal(challenge.account?.target?.provider, second.provider)
+  assert.equal(challenge.switch?.messages, 2)
+  assert.deepEqual(f.model.current(), claude)
+  const agreed = await a.request('admit', { revision: challenge.switch!.revision, decision: 'none' })
+  assert.equal(agreed.ok, true, agreed.note)
+  assert.deepEqual(f.model.current(), second)
+  await f.guard(second)
+  const msg = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'go' }] })
+  assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
+})
+
+test('a removed source cannot block a fresh target, but uncertainty still prevents switching', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  assert.equal((await a.request('admit')).ok, true)
+  a.select(second)
+  a.records.delete(claude.provider)
+  f.profiles.delete('claude')
+  await f.store.beginDispatch({
+    dshSessionId: sid,
+    key: 'lost',
+    state: 'dispatch-uncertain',
+    createdAt: 1,
+    ...claude,
+  })
+  assert.equal((await a.request('admit')).ok, false)
+  await f.store.settleDispatch(sid, 'lost')
+  const result = await a.request('admit')
+  assert.equal(result.ok, true, result.note)
+  const changed = await a.request('admit', { decision: 'none', revision: result.switch!.revision })
+  assert.equal(changed.ok, true, changed.note)
+  await f.guard(second)
+  assert.equal(await f.store.readLatestBinding(sid), undefined)
+})
+
+test('remembered history is directional, limited to new dialogue, revocable, and survives restart', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const msg = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'go' }] })
+  const send = async (to: Target, body: string, decision?: 'once' | 'none' | 'remember') => {
+    a.select(to)
+    const result = await a.request('admit')
+    assert.equal(result.ok, true, result.note)
+    if (decision) {
+      assert.ok(result.switch?.messages)
+      const accepted = await a.request('admit', { revision: result.switch.revision, decision })
+      assert.equal(accepted.ok, true, accepted.note)
+    } else assert.equal(result.switch, undefined)
+    assert.deepEqual(f.model.current(), to)
+    const { extra } = await f.threads.prepare(f.agent, msg, signal, to)
+    extra.forEach((m) => f.session.append('user/message', m))
+    f.accept(to, body)
+    if (!(await f.store.readLatestBinding(sid))) await f.bind(to, 'native-second')
+    return JSON.stringify(extra)
+  }
+  f.accept(claude, 'API_KEY=sk-donotcopy1234567890')
+  const first = await send(second, 'from B', 'remember')
+  const timeline = await f.threads.run({ action: 'timeline', sid })
+  assert.equal(timeline.transfers?.length, 1)
+  assert.match(timeline.transfers![0]!.summary, /ddeeff/)
+  assert.doesNotMatch(JSON.stringify(timeline.transfers), /original|private|donotcopy/)
+  assert.match(first, /original/)
+  assert.doesNotMatch(first, /private|donotcopy/)
+  f.reopen()
+  const back = await send(claude, 'more A', 'once')
+  assert.match(back, /from B/)
+  assert.doesNotMatch(back, /original/)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+  const auto = await send(second, 'second B')
+  assert.match(auto, /more A/)
+  assert.doesNotMatch(auto, /original|from B/)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-second')
+  const grants = (await a.request('account')).grants!
+  assert.equal(grants.length, 1)
+  assert.equal((await a.request('revoke', { key: grants[0]!.key })).ok, true)
+  assert.equal(await send(claude, 'last A', 'none'), '[]')
+  await send(second, 'last B', 'once')
+})
+
+test('the next prompt requires the current destination, active steps keep their provider, stale and mutable grants fail closed', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  assert.equal(f.threads.allowRoute(f.agent, claude, claude.provider, true), true)
+  a.select(second)
+  assert.equal(f.threads.allowRoute(f.agent, claude, claude.provider, true), false)
+  assert.equal(f.threads.allowRoute(f.agent, claude, claude.provider, false), true)
+  const consent = (await a.request('admit')).switch!
+  a.records.get(second.provider)!.accountProvider = 'kimi'
+  assert.equal((await a.request('admit', { decision: 'once', revision: consent.revision })).ok, false)
+  const next = (await a.request('admit')).switch!
+  a.records.get(second.provider)!.persistent = false
+  assert.equal((await a.request('admit', { decision: 'remember', revision: next.revision })).ok, false)
+  a.select(claude)
+  assert.equal((await a.request('admit', { decision: 'once', revision: next.revision })).ok, false)
+  assert.deepEqual(f.model.current(), claude)
+})
+
+test('one default change leaves 100 histories and their native threads untouched until each next send', async (t) => {
+  const defaults = { provider: claude.provider }
+  const chats = []
+  for (let i = 0; i < 100; i++) {
+    const f = await fixture(t, 'chat-' + i)
+    const a = manageAccounts(f, defaults)
+    assert.equal((await a.request('admit')).ok, true)
+    chats.push({ f, a, seq: f.events.length })
+  }
+  const pinned = await fixture(t, 'fixed')
+  const pin = manageAccounts(pinned, defaults)
+  await pin.request('pin', { provider: claude.provider })
+  pin.select(second)
+  assert.equal((await pin.request('admit')).ok, true)
+  assert.deepEqual(pinned.model.current(), claude)
+  for (const { f, a, seq } of chats) {
+    assert.equal(f.events.length, seq)
+    assert.deepEqual(f.model.current(), claude)
+    assert.equal((await f.store.readLatestBinding(f.agent.id)).binding.agentSessionId, 'native-claude')
+    const next = await a.request('admit')
+    assert.equal(next.account?.target?.provider, second.provider)
+    assert.equal(next.switch?.messages, 2)
+    const sent = await a.request('admit', { decision: 'none', revision: next.switch!.revision })
+    assert.equal(sent.ok, true, sent.note)
+    assert.deepEqual(f.model.current(), second)
+    assert.equal(f.events.length, seq + 1)
+    assert.equal(f.events.at(-1)?.type, 'model/selection')
+    assert.equal(await f.store.readLatestBinding(f.agent.id), undefined)
+    await f.guard(second)
+  }
+})
+
+test('confirmed session loss permits an independent thread, absent confirmation never permits replay', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const original = await a.request('admit')
+  assert.equal(original.ok, true)
+  a.select(second)
+  const state = {
+    dshSessionId: sid,
+    provider: claude.provider,
+    acpSessionId: 'native-claude',
+    updatedAt: 1100,
+  }
+  await f.store.writeRecoveryState({ ...state, kind: 'reconnect-required', cause: 'load-failed' })
+  assert.equal((await a.request('admit')).ok, false)
+  await f.store.writeRecoveryState({ ...state, kind: 'session-lost', cause: 'id-not-found', updatedAt: 1200 })
+  const challenge = await a.request('admit')
+  assert.equal(challenge.ok, true, challenge.note)
+  assert.equal(
+    (await a.request('admit', { decision: 'none', revision: challenge.switch!.revision })).ok,
+    true,
+  )
+  f.accept(second, 'next')
+  await f.bind(second, 'native-second')
+  a.select(claude)
+  const back = await a.request('admit')
+  assert.equal(back.switch?.resume, false)
+  assert.equal((await a.request('admit', { decision: 'once', revision: back.switch!.revision })).ok, true)
+  assert.equal(await f.store.readLatestBinding(sid), undefined)
+  await f.guard(claude)
+})
+
+test('revocation before a prompt receipt drops pending sharing without blocking the next message', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  const first = (await a.request('admit')).switch!
+  assert.ok((await a.request('admit', { decision: 'remember', revision: first.revision })).ok)
+  const grants = (await a.request('account')).grants!
+  await a.request('revoke', { key: grants[0]!.key })
+  const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'continue' }] })
+  assert.deepEqual((await f.threads.prepare(f.agent, input, signal, second)).extra, [])
 })
