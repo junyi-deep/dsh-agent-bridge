@@ -12,6 +12,19 @@
       },
       "versions": [
         {
+          "version": "0.3.0",
+          "publishTimestamp": 1798718968,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/junyi-deep/dsh-agent-bridge",
+            "commit": "ad5385eee272f26459ffd9ada5baad06d485b409",
+            "path": "agent-bridge"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.1 <0.5.0-0"
+          }
+        },
+        {
           "version": "0.2.1",
           "publishTimestamp": 1798716984,
           "source": {
@@ -65,8 +78,8 @@
         }
       ],
       "description": {
-        "zh": "在 DSH 原生会话中使用 Claude Code、Codex、OpenCode 和 Pi。",
-        "en": "Claude Code, Codex, OpenCode and Pi in native DeepSeek Harness sessions"
+        "zh": "在 DSH 同一会话中切换 Claude Code、Codex、OpenCode、Pi 和 Antigravity，管理安装、账号与原生线程。",
+        "en": "Manage Claude Code, Codex, OpenCode, Pi and Antigravity and switch kernels within a DeepSeek Harness session"
       }
     }
   ]
