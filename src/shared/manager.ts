@@ -57,6 +57,19 @@ export const managerRequest = z.discriminatedUnion('action', [
     ...profile,
     ...expectedManagerState,
   }),
+  z.strictObject({
+    action: z.literal('rename'),
+    kernel: accountKernel,
+    id: z.uuid(),
+    label: profile.label,
+    ...expectedManagerState,
+  }),
+  z.strictObject({
+    action: z.literal('deleteAccount'),
+    kernel: accountKernel,
+    id: z.uuid(),
+    ...expectedManagerState,
+  }),
   z.strictObject({ action: z.literal('select'), kernel: accountKernel, id, ...expectedManagerState }),
 ])
 export type ManagerRequest = z.infer<typeof managerRequest>

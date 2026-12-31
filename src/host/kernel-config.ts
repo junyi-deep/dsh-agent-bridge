@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { account } from '../shared/manager.ts'
 import { randomUUID } from 'node:crypto'
-import type { KernelId, ManagerRow } from '../shared/manager.ts'
+import type { KernelId, ManagerRow, ManagerRequest } from '../shared/manager.ts'
 import { names } from '../shared/schema.ts'
 import { ManagerError } from './manager-store.ts'
 
@@ -201,5 +201,40 @@ export function managedChoice(id: string, value: unknown) {
       JSON.stringify(args) === JSON.stringify(spec.args)
     )
       return { kernel, route: 'acp' as const, account: 'default' }
+  }
+}
+
+// Metadata changes must never enable a disabled route or reconstruct a removed one.
+export function updateAccount(
+  settings: Settings,
+  request: Extract<ManagerRequest, { action: 'rename' | 'deleteAccount' }>,
+) {
+  const { kernel, id } = request
+  const choice = selected(settings, kernel)
+  const account = choice.accounts.find((a) => a.id === id)
+  if (!account) throw new ManagerError('账号已移除，请刷新后重试。')
+  if (request.action === 'deleteAccount') {
+    if (choice.active === id) throw new ManagerError('请先选择其他默认账号。')
+    choice.accounts = choice.accounts.filter((a) => a.id !== id)
+    if (choice.excluded) choice.excluded = choice.excluded.filter((item) => item.account !== id)
+  } else {
+    if (choice.accounts.some((a) => a.id !== id && a.label === request.label))
+      throw new ManagerError('账号名称重复。')
+    account.label = request.label
+  }
+  const agents = { ...records(settings.agents) }
+  for (const profile of configuredProfiles(settings, kernel)) {
+    if (profile.account !== id) continue
+    if (request.action === 'deleteAccount') delete agents[profile.id]
+    else
+      agents[profile.id] = {
+        ...records(agents[profile.id]),
+        name: profileFor({ ...choice, kernel, active: id, route: profile.route }).name,
+      }
+  }
+  return {
+    ...settings,
+    agents,
+    kernels: { ...records(settings.kernels), [kernel]: { ...choice, revision: randomUUID() } },
   }
 }
