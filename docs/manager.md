@@ -43,7 +43,7 @@ Kimi 账号只填写环境变量**名称**，例如 `KIMI_API_KEY` 或 `KIMI_WOR
 
 ## 数据位置
 
-- macOS / Linux 的管理根目录是 `~/.local/share/dsh-agent-bridge`，Windows 使用 `%LOCALAPPDATA%\\dsh-agent-bridge`。
+- macOS / Linux 的管理根目录是 `~/.local/share/dsh-agent-bridge`，Windows 使用 `%LOCALAPPDATA%\dsh-agent-bridge`。
 - `cli/<内核>/<安装 ID>/` 存放托管程序，`accounts/<内核>-<账号 ID>/` 保存独立 CLI 账号配置和历史。管理根目录下的 `<内核>.json` 记录账号 ID、别名、协议、安装版本以及密钥变量名。
 - 这些目录不属于项目仓库。请勿将账号目录、登录文件和私有密钥提交到 Git。
 

@@ -1,0 +1,189 @@
+// Optional browser test. Run the installed DSH Web entry under a new disposable
+// home. Only the two local synthetic ACP peers are configured. No real CLI login.
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import {
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  existsSync,
+  mkdirSync,
+  copyFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { parse, stringify } from 'yaml'
+import { setTimeout as wait } from 'node:timers/promises'
+
+const require = createRequire(import.meta.url)
+const deps = process.argv[2]
+assert(deps, 'Pass an npm prefix with @deepseek-ai/dsh and playwright-core')
+const cli = resolve(deps, 'node_modules/@deepseek-ai/dsh/lib/bin.js')
+const { chromium } = require(resolve(deps, 'node_modules/playwright-core'))
+const version = require('../plugins/agent-bridge/package.json').version
+const pkg = resolve('dist/dsh-agent-bridge-' + version + '.tgz')
+assert(existsSync(cli) && existsSync(pkg), 'Install Web test dependencies and pack the plugin first.')
+const root = mkdtempSync(join(tmpdir(), 'bridge-web-'))
+const home = join(root, 'home')
+const dsh = join(home, '.dsh')
+const env = {
+  HOME: home,
+  USERPROFILE: home,
+  DSH_HOME: dsh,
+  DSH_TELEMETRY_DISABLED: '1',
+  PATH: process.env.PATH,
+  XDG_CONFIG_HOME: join(home, '.config'),
+  XDG_CACHE_HOME: join(home, '.cache'),
+  XDG_DATA_HOME: join(home, '.local/share'),
+  APPDATA: join(home, 'AppData/Roaming'),
+  LOCALAPPDATA: join(home, 'AppData/Local'),
+  TMPDIR: root,
+  TEMP: root,
+  TMP: root,
+  LANG: 'zh_CN.UTF-8',
+  SHELL: process.env.SHELL,
+  SystemRoot: process.env.SystemRoot,
+  ComSpec: process.env.ComSpec,
+}
+let web, browser, page
+try {
+  mkdirSync(home)
+  const local = join(root, 'bridge.tgz')
+  copyFileSync(pkg, local)
+  const fixture = join(root, 'fixture.mjs')
+  copyFileSync(resolve('test/fixture.mjs'), fixture)
+  execFileSync(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', local, '--save-exact'], {
+    cwd: root,
+    env,
+    stdio: 'ignore',
+    timeout: 180000,
+  })
+  const patch = join(dsh, 'profiles/web/cordis.patch.yml')
+  const rows = existsSync(patch) ? (parse(readFileSync(patch, 'utf8')) ?? []) : []
+  rows.push({
+    id: 'sat-acp',
+    name: 'dsh-agent-bridge/acp',
+    config: {
+      agents: Object.fromEntries(
+        ['one', 'two'].map((id) => [
+          id,
+          { name: 'Lab ' + id, command: process.execPath, args: [fixture, '--smoke-' + id] },
+        ]),
+      ),
+    },
+  })
+  writeFileSync(patch, stringify(rows))
+  web = spawn(process.execPath, [cli, 'web', '--no-open', '--host', '127.0.0.1', '--port', '0'], {
+    env,
+    cwd: root,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let output = ''
+  for (const stream of [web.stdout, web.stderr])
+    stream.on('data', (data) => {
+      if (output.length < 64000) output += data
+    })
+  for (let i = 0; i < 600 && web.exitCode === null && !output.includes('http://127.0.0.1:'); i++)
+    await wait(100)
+  const url = output.match(/http:\/\/127\.0\.0\.1:\d+\S*/)?.[0]
+  assert(url, 'Isolated DSH did not start')
+  browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    env,
+    args: ['--disable-background-networking', '--disable-sync', '--no-first-run'],
+  })
+  page = await browser.newPage({ viewport: { width: 1200, height: 816 }, locale: 'zh-CN' })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.name))
+  page.setDefaultTimeout(12000)
+  await page.goto(url).catch(() => {
+    throw Error('Could not open the isolated Web session')
+  })
+  const button = (name) => page.getByRole('button', { name, exact: true }).first()
+  const tip = (label) =>
+    page.getByRole('tooltip').filter({ hasText: label }).first().waitFor({ timeout: 2700 })
+  await button('继续').click()
+  const picker = page.locator('button[aria-label^="选择内核，"]').first()
+  if (!(await picker.isVisible())) {
+    const add = page.locator('button[aria-label*="工作区”中新建会话"]').first()
+    await add.or(picker).first().waitFor({ state: 'attached' })
+    if (!(await picker.isVisible())) await add.click({ force: true })
+  }
+  await picker.waitFor()
+  const pick = async (id, confirm) => {
+    await picker.click()
+    const input = page.locator('[data-search-field] input:visible').last()
+    await input.fill('Lab')
+    const clear = page.locator('[data-search-field] button:visible').last()
+    await clear.hover()
+    await tip('清除搜索')
+    await input.fill('')
+    const group = page
+      .locator('button:visible')
+      .filter({ hasText: 'Lab ' + id + ' · ACP' })
+      .last()
+    await group.hover()
+    await tip('Lab ' + id)
+    await group.click()
+    await page.locator('button:visible .sat-model-name').last().click()
+    if (confirm) {
+      await button(confirm).click()
+      await page.getByRole('dialog', { name: '切换内核' }).waitFor({ state: 'hidden', timeout: 3800 })
+    }
+    console.log('Selected', id)
+    await page
+      .locator('button[aria-label^="选择内核，"]')
+      .filter({ hasText: 'Lab ' + id })
+      .waitFor()
+  }
+  const send = async (text, n) => {
+    await page.locator('[contenteditable=true]:visible').last().click()
+    await page.keyboard.insertText(text)
+    await page.keyboard.press('Enter')
+    const result = page.getByText(/^Reply-(one|two)-[a-f0-9-]+$/).nth(n)
+    await result.waitFor()
+    await wait(1000)
+    return result.innerText()
+  }
+  await pick('one')
+  const one = await send('hello 1', 0)
+  assert.match(one, /^Reply-one-/)
+  await pick('two', '在此切换')
+  const two = await send('hello 2', 1)
+  assert.match(two, /^Reply-two-/)
+  assert.notEqual(one.slice(10), two.slice(10))
+  await pick('one', '返回原线程')
+  assert.equal(await send('hello 3', 2), one)
+  assert.equal(await page.getByText('Agent 活动暂时不可用。', { exact: false }).count(), 0)
+  console.log('DSH Web switched A → B → A and resumed the original thread.')
+  const panel = button('原生会话 · 子代理、上下文和分支')
+  await panel.focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await tip('原生会话')
+  await panel.click()
+  await page.getByRole('region', { name: '工具活动' }).waitFor()
+  await button('80%').click()
+  await page.locator('button[aria-pressed=true]').filter({ hasText: '80%' }).waitFor()
+  await button('关闭原生会话面板').click()
+  assert.equal(await send('hello 4', 3), one)
+  await page
+    .getByText(/^Compact-one-/)
+    .first()
+    .waitFor()
+  await wait(600)
+  assert.equal(await page.getByText(/^Compact-one-/).count(), 1)
+  assert.deepEqual(errors, [])
+  console.log('Web tool activity, hover, focus and opt-in automatic compaction passed.')
+} finally {
+  await browser?.close()
+  if (web && web.exitCode === null) {
+    web.kill()
+    for (let i = 0; i < 40 && web.exitCode === null && web.signalCode === null; i++) await wait(100)
+    if (web.exitCode === null && web.signalCode === null) web.kill('SIGKILL')
+  }
+  rmSync(root, { recursive: true, force: true, maxRetries: 4 })
+}

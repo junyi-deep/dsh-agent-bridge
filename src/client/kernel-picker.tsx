@@ -102,6 +102,7 @@ export function KernelPicker({ directory, sid, blank, locked, adapter, actions, 
         blank={blank}
         locked={locked}
         actions={actions}
+        providerName={(id) => kernelName(id, state.groups.find((g) => g.id === id)?.name)}
         current={{ provider: current, model: state.current?.model ?? '' }}
         destination={destination}
         requestSwitch={setDestination}

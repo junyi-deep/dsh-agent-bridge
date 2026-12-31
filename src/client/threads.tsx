@@ -75,7 +75,7 @@ export function installThreads(ctx: Context, remote: BridgeRemote) {
           })
           .slice(0, query ? 24 : 6)
           .map((c) => {
-            const label = kernelName(c.provider) + ' · ' + c.caption
+            const label = c.group.label + ' · ' + c.caption
             return {
               name: label,
               section: '委派模型 · 发送后启动原生子代理',
@@ -138,6 +138,7 @@ export function ThreadPicker({
   current,
   destination,
   requestSwitch,
+  providerName,
   reset,
 }: {
   sid: string
@@ -147,6 +148,7 @@ export function ThreadPicker({
   current: Route
   destination?: Route
   requestSwitch: (to: Route) => void
+  providerName: (id: string) => string
   reset: () => void
 }) {
   const [mode, setMode] = useState<'find' | 'timeline' | 'branch'>()
@@ -396,7 +398,7 @@ export function ThreadPicker({
             {mode === 'branch' ? (
               <>
                 <p>
-                  <AgentIcon agent={engine(to.provider)} /> {kernelName(to.provider)} ·{' '}
+                  <AgentIcon agent={engine(to.provider)} /> {providerName(to.provider)} ·{' '}
                   {modelLabel(to.provider, plan?.model ?? to.model)}
                 </p>
                 {destination && loading && <p role="status">正在核对原线程…</p>}
@@ -473,11 +475,14 @@ export function ThreadPicker({
                           key={k.provider}
                           disabled={locked || saving}
                           title={
-                            '返回此会话的 ' + kernelName(k.provider) + ' · ' + modelLabel(k.provider, k.model)
+                            '返回此会话的 ' +
+                            providerName(k.provider) +
+                            ' · ' +
+                            modelLabel(k.provider, k.model)
                           }
                           onClick={() => requestSwitch(k)}
                         >
-                          <AgentIcon agent={engine(k.provider)} /> 返回 {kernelName(k.provider)}
+                          <AgentIcon agent={engine(k.provider)} /> 返回 {providerName(k.provider)}
                         </Action>
                       ))}
                     </div>

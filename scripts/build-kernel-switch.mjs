@@ -7,6 +7,7 @@ import { join } from 'node:path'
 export async function buildKernelSwitch(dest) {
   const base = join(dest, 'lib/host/composition')
   await copyFile(new URL('./kernel-switch.mjs', import.meta.url), join(base, 'kernel-switch.mjs'))
+  await copyFile(new URL('./kernel-activity.mjs', import.meta.url), join(base, 'kernel-activity.mjs'))
   async function adapt(name, changes, imports = '') {
     const file = join(base, name + '.js')
     let text = await readFile(file, 'utf8')
@@ -23,7 +24,7 @@ export async function buildKernelSwitch(dest) {
         'const profileAdapters = new Map();',
         `$&
     const bridgeSwitch = sidecar && createKernelSwitch(ctx, sidecar, profileAdapters, {
-        ownsProvider, select: selectSessionModel, persisted: hasPersistedModelSelection,
+        ownsProvider, select: selectSessionModel, persisted: hasPersistedKernelSelection,
         compatible: acpLaunchFingerprintsCompatible, recovery: toRecoveryState,
     });
     if (bridgeSwitch) ctx.provide('agentBridgeKernelSwitch', bridgeSwitch);`,
@@ -31,6 +32,21 @@ export async function buildKernelSwitch(dest) {
       [
         'return session.requestHeader()?.config.provider;',
         `return bridgeSwitch?.active(sessionId)?.provider ?? session.requestHeader()?.config.provider;`,
+      ],
+      [
+        'return (await ownedSidecar?.hasDurableActivityOwner(sessionId)) ?? false;',
+        'return journalOwner(ownedSidecar, sessionId);',
+      ],
+      [
+        `if (await input.sidecar.hasDurableActivityOwner(input.sessionId))
+        return 'owned';
+    const binding = await input.sidecar.readLatestBinding(input.sessionId);`,
+        `if (await journalOwner(input.sidecar, input.sessionId)) return 'owned';
+    const binding = await input.sidecar.readLatestBinding(input.sessionId);`,
+      ],
+      [
+        'liveProvider = sessionStore?.get(sessionId)?.requestHeader()?.config.provider;',
+        'liveProvider = bridgeSwitch?.active(sessionId)?.provider ?? sessionStore?.get(sessionId)?.requestHeader()?.config.provider;',
       ],
       [
         'return bindings.filter((entry) => entry.binding.provider === provider).length;',
@@ -41,9 +57,9 @@ export async function buildKernelSwitch(dest) {
         'listBoundProviders: async () => [...new Set([...(await sidecar.listBoundProviders()), ...(bridgeSwitch?.providers() ?? [])])],',
       ],
     ],
-    `import { createKernelSwitch } from './kernel-switch.mjs';
+    `import { createKernelSwitch,hasPersistedKernelSelection } from './kernel-switch.mjs';
+import { journalOwner } from './kernel-activity.mjs';
 import { selectSessionModel } from './session-model-selection.js';
-import { hasPersistedModelSelection } from '../teams/persisted-model-selection.js';
 import { acpLaunchFingerprintsCompatible } from '../../domain/session/launch-fingerprint.js';
 import { toRecoveryState } from '../../persistence/binding-records.js';
 `,

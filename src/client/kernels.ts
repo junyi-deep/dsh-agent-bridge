@@ -293,9 +293,11 @@ export function modelChoices(groups: readonly ModelProviderGroup[]) {
       // model first so a long service name cannot hide every option on mobile.
       const separator = model.name.lastIndexOf('/')
       const split = model.id.includes('/') && separator > 0 && separator < model.name.length - 1
-      const caption = split
-        ? model.name.slice(separator + 1)
-        : model.name.replace(/^Default \(recommended\)$/i, '默认（推荐）')
+      const caption =
+        agentModelLabel(group.id, model.id) ??
+        (split
+          ? model.name.slice(separator + 1)
+          : model.name.replace(/^Default \(recommended\)$/i, '默认（推荐）'))
       const service = split
         ? model.name.slice(0, separator)
         : model.id.includes('/')

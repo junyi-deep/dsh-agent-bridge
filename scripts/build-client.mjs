@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { buildAcpTooltips } from './build-acp-tooltips.mjs'
 import { build } from 'esbuild'
 import { codexRestoreMessage } from './acp-recovery.mjs'
 
@@ -110,7 +111,7 @@ async function adapterClient(pkg) {
     adapter = replaceOnce(adapter, entry, entry + ', satWorkflowNext: ' + JSON.stringify(hint))
   }
 
-  return adapter
+  return buildAcpTooltips(adapter)
 }
 
 await mkdir('lib', { recursive: true })

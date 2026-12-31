@@ -2,6 +2,7 @@
 import { createInterface } from 'node:readline'
 import { randomUUID } from 'node:crypto'
 const send = (value) => console.log(JSON.stringify({ jsonrpc: '2.0', ...value }))
+const smoke = process.argv.find((arg) => /^--smoke-(one|two)$/.test(arg))?.slice(8)
 const pending = new Map()
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params, result: reply } = JSON.parse(line)
@@ -43,6 +44,38 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
   if (method === 'session/new') result = { sessionId: randomUUID() }
   if (method === 'session/prompt') {
+    if (smoke) {
+      const emit = (update) =>
+        send({ method: 'session/update', params: { sessionId: params.sessionId, update } })
+      emit({
+        sessionUpdate: 'available_commands_update',
+        availableCommands: [{ name: 'compact', description: 'Compress this test thread' }],
+      })
+      const compact = params.prompt.some((p) => p.type === 'text' && p.text.trim() === '/compact')
+      if (compact) emit({ sessionUpdate: 'compaction_update', status: 'completed' })
+      emit({ sessionUpdate: 'usage_update', used: compact ? 10 : 90, size: 100 })
+      if (!compact && !JSON.stringify(params.prompt).includes('hello 1')) {
+        const toolCallId = randomUUID()
+        emit({
+          sessionUpdate: 'tool_call',
+          toolCallId,
+          title: 'Inspect',
+          kind: 'read',
+          status: 'in_progress',
+          rawInput: { path: '/synthetic/file.txt' },
+        })
+        emit({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' })
+      }
+      emit({
+        sessionUpdate: 'agent_message_chunk',
+        content: {
+          type: 'text',
+          text: (compact ? 'Compact' : 'Reply') + '-' + smoke + '-' + params.sessionId,
+        },
+      })
+      send({ id, result: { stopReason: 'end_turn' } })
+      continue
+    }
     if (JSON.stringify(params.prompt).includes('SAT_PERMISSION')) {
       const toolCallId = randomUUID()
       const toolCall = {

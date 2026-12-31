@@ -73,7 +73,18 @@ export function Choice({
     x.provider ? (
       <>
         <AgentIcon agent={x.engine ?? engine(x.provider)} />
-        {(x.caption ?? x.label) && <span>{x.caption ?? x.label}</span>}
+        {(x.caption ?? x.label) && (
+          <span>
+            {grouped &&
+            x.group &&
+            (x.group.id.includes('-account-') ||
+              x.group.id.endsWith('-native') ||
+              engine(x.group.id) === 'external')
+              ? x.group.label + ' · '
+              : ''}
+            {x.caption ?? x.label}
+          </span>
+        )}
       </>
     ) : (
       <span>{x.label}</span>
@@ -115,7 +126,8 @@ export function Choice({
     <>
       {name && <input type="hidden" name={name} disabled={disabled} value={selected?.id ?? ''} />}
       <Menu
-        className={'sat-choice ' + menuId}
+        className="sat-choice"
+        listClassName={menuId}
         open={open && !disabled && !!items.length}
         portal
         autoFocus
@@ -208,11 +220,9 @@ function MenuCaption({
     row?.setAttribute('aria-expanded', String(expanded))
     return () => row?.removeAttribute('aria-expanded')
   }, [expanded])
-  useLayoutEffect(() => {
-    const row = clear
-      ? document.querySelector<HTMLButtonElement>('.' + clear + ' [data-search-field] button')
-      : ref.current?.closest('button')
-    if (!row) return
+  useEffect(() => {
+    // The menu surface is portaled and may remount after a search.
+    let row = ref.current?.closest('button')
     let timer: ReturnType<typeof setTimeout> | undefined
     const hide = () => {
       if (dismissMenuHint === hide) dismissMenuHint = undefined
@@ -223,10 +233,10 @@ function MenuCaption({
       dismissMenuHint?.()
       dismissMenuHint = hide
       clearTimeout(timer)
-      set(row.getBoundingClientRect())
+      if (row?.isConnected) set(row.getBoundingClientRect())
     }
     const focus = () => {
-      if (row.matches(':focus-visible')) show()
+      if (row?.matches(':focus-visible')) show()
     }
     const enter = (event: PointerEvent) => {
       if (event.pointerType !== 'touch') {
@@ -235,7 +245,29 @@ function MenuCaption({
         timer = setTimeout(show, 100)
       }
     }
-    row.addEventListener('pointerenter', enter)
+    if (clear) {
+      const listener = (event: Event) => {
+        const target = event.target
+        if (!(target instanceof Element)) return
+        const button = target.closest<HTMLButtonElement>('.' + clear + ' [data-search-field] button')
+        if (!button) return
+        row = button
+        if (event.type === 'focusin') focus()
+        else if (event instanceof PointerEvent && event.type === 'pointerover') enter(event)
+        else hide()
+      }
+      const controller = new AbortController()
+      for (const type of ['focusin', 'focusout', 'pointerover', 'pointerout', 'pointerdown'])
+        document.addEventListener(type, listener, { capture: true, signal: controller.signal })
+      return () => {
+        controller.abort()
+        if (dismissMenuHint === hide) dismissMenuHint = undefined
+        clearTimeout(timer)
+      }
+    }
+    if (!row) return
+    const target = row
+    target.addEventListener('pointerenter', enter)
     row.addEventListener('pointerleave', hide)
     row.addEventListener('focus', focus)
     row.addEventListener('blur', hide)
@@ -244,13 +276,13 @@ function MenuCaption({
     return () => {
       if (dismissMenuHint === hide) dismissMenuHint = undefined
       clearTimeout(timer)
-      row.removeEventListener('pointerenter', enter)
-      row.removeEventListener('pointerleave', hide)
-      row.removeEventListener('focus', focus)
-      row.removeEventListener('blur', hide)
-      row.removeEventListener('pointerdown', hide)
+      target.removeEventListener('pointerenter', enter)
+      target.removeEventListener('pointerleave', hide)
+      target.removeEventListener('focus', focus)
+      target.removeEventListener('blur', hide)
+      target.removeEventListener('pointerdown', hide)
     }
-  }, [])
+  }, [clear])
   useEffect(() => {
     if (!bounds) return
     const hide = () => set(undefined)

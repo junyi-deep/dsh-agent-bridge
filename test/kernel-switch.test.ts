@@ -66,7 +66,7 @@ async function fixture(t: TestContext) {
   const { createAcpSidecar } = await mod('persistence/sidecar.js')
   const { createKernelSwitch } = await mod('host/composition/kernel-switch.mjs')
   const { selectSessionModel } = await mod('host/composition/session-model-selection.js')
-  const { hasPersistedModelSelection } = await mod('host/teams/persisted-model-selection.js')
+  const { hasPersistedKernelSelection } = await mod('host/composition/kernel-switch.mjs')
   const { acpLaunchFingerprintsCompatible } = await mod('domain/session/launch-fingerprint.js')
   const { toRecoveryState } = await mod('persistence/binding-records.js')
   const { installAcpBackendGuard } = await mod('host/composition/backend-guard.js')
@@ -110,7 +110,7 @@ async function fixture(t: TestContext) {
     sessionPersistence: {
       async open() {
         return {
-          header: session.header,
+          header: { ...session.header, delegationDepth: 0 },
           read: async (seq: number) => ({ events: events.slice(seq) }),
           [Symbol.asyncDispose]: async () => {},
         }
@@ -149,7 +149,7 @@ async function fixture(t: TestContext) {
     createKernelSwitch(ctx, store, profiles, {
       ownsProvider,
       select: selectSessionModel,
-      persisted: hasPersistedModelSelection,
+      persisted: hasPersistedKernelSelection,
       compatible: acpLaunchFingerprintsCompatible,
       recovery: toRecoveryState,
     })
@@ -685,3 +685,38 @@ test(
     assert.equal((await store.readLatestBinding(sid)).binding.committedPromptOrdinal, 2)
   },
 )
+
+test('selection receipts normalize only absent root depth and still bind exact owner, event and workspace', async () => {
+  const { hasPersistedKernelSelection } = await mod('host/composition/kernel-switch.mjs')
+  const session = { id: sid, header: { id: sid, cwd: 'workspace' } }
+  let header: Record<string, unknown> = { ...session.header, delegationDepth: 0 }
+  const selection = { provider: 'acp-one', model: 'test' }
+  let data = { ...selection }
+  const ctx = {
+    get: (key: string) =>
+      key === 'sessions'
+        ? { get: () => session }
+        : {
+            open: async () => ({
+              header,
+              read: async () => ({ events: [{ seq: 3, type: 'model/selection', data }] }),
+              [Symbol.asyncDispose]: async () => {},
+            }),
+          },
+  }
+  const verify = () => hasPersistedKernelSelection(ctx, { session }, 3, selection)
+  assert.equal(await verify(), true)
+  for (const patch of [
+    { delegationDepth: 1 },
+    { cwd: 'other' },
+    { origin: 'subagent' },
+    { parentSession: 'other' },
+    { id: 'missing' },
+  ]) {
+    header = { ...session.header, ...patch }
+    assert.equal(await verify(), false)
+  }
+  header = session.header
+  data = { ...selection, provider: 'acp-two' }
+  assert.equal(await verify(), false)
+})

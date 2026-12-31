@@ -2,6 +2,29 @@
 // activities and child projections keep the original session ID throughout a switch.
 // The mutable single-owner ACP rows move as a unit, under the adapter's own DB lock.
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+
+// Fresh DSH workspace sessions and sessions read back from SQLite may differ
+// only in whether root delegationDepth is written explicitly as zero. Never
+// normalize any other field or apply this rule to seeded child identities.
+function rootHeader(header) {
+  if (header?.origin !== undefined || header?.parentSession !== undefined || !header) return header
+  return header.delegationDepth === undefined ? { ...header, delegationDepth: 0 } : header
+}
+export async function hasPersistedKernelSelection(ctx, agent, seq, selection) {
+  const persistence = ctx.get('sessionPersistence', false)
+  if (!persistence) return false
+  const session = agent.session
+  await using stored = await persistence.open(session.id, 'read')
+  const event = (await stored.read(seq, 1)).events[0]
+  return (
+    ctx.get('sessions', false)?.get(session.id) === session &&
+    isDeepStrictEqual(rootHeader(stored.header), rootHeader(session.header)) &&
+    event?.seq === seq &&
+    event.type === 'model/selection' &&
+    isDeepStrictEqual(event.data, selection)
+  )
+}
 
 const tables = [
   'bindings',

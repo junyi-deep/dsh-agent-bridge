@@ -18,6 +18,7 @@
     "market:update": "node scripts/update-market.mjs",
     "prepack": "pnpm build",
     "probe": "node scripts/probe.mjs",
+    "test:web": "node scripts/check-web.mjs",
     "test:codex": "node scripts/check-codex.mjs",
     "pack:plugins": "node scripts/pack-plugins.mjs",
     "build:bridge": "pnpm build",
