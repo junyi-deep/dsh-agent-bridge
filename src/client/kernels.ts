@@ -1,4 +1,3 @@
-import { productFor } from '../shared/profiles.ts'
 import type {
   ModelCatalogFailure,
   ModelCatalogSelection,
@@ -49,12 +48,6 @@ const states = {
 export function kernelName(id: string, name?: string) {
   if (!id.startsWith('acp-')) return name ? 'DSH · ' + name : 'DSH'
   const key = engine(id)
-  const profile = productFor(id)
-  if (profile?.account || profile?.native)
-    return (
-      name ||
-      [names[key], profile.native ? '原生' : 'ACP', profile.account?.slice(0, 8)].filter(Boolean).join(' · ')
-    )
   return key === 'external' ? name || id.slice(4) : names[key]
 }
 

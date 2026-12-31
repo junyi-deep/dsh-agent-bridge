@@ -1,66 +1,91 @@
 import { Context } from '@deepseek-ai/cordis'
-import { attachProfile, resolvedProfile, scanProfiles } from './managed-profiles.ts'
+import { resolvedProfile, scanProfiles } from './managed-profiles.ts'
 import { KernelManager } from './manager.ts'
 import type { ManagerRow } from '../shared/manager.ts'
 import { probeQueue } from '../shared/probes.ts'
 import { profileEngine } from './local-agents.ts'
-import { commandScope, launchAgent, seedAgents } from './acp-defaults.ts'
+import { commandScope } from './acp-defaults.ts'
 import type { BridgeConfig } from './acp.ts'
 
 export function createProfiles(ctx: Context, config: BridgeConfig) {
   const entry = ctx.fiber.entry
-  const manager = new KernelManager()
+  const read = () => {
+    const raw = entry?.options.config
+    const kernels = config.kernels?.get()
+    return {
+      ...(entry ? (raw ?? {}) : { agents: config.agents.get() }),
+      ...(kernels === undefined ? {} : { kernels }),
+    }
+  }
+  function owns(provider: string) {
+    return ctx.get('agentBridgeReload', false)?.ownsProvider(provider) === true
+  }
+  const manager = new KernelManager(undefined, undefined, {
+    read,
+    async edit(change) {
+      const editor = ctx.get('configEditor', false)
+      if (!entry || !editor) throw Error('DSH configuration editor unavailable')
+      await editor.edit(entry, change)
+    },
+  })
   let active = true
+  let started = false
   ctx.effect(() => () => {
     active = false
   })
   return {
     manager,
+    lookup: manager.lookup.bind(manager),
+    target(...args: Parameters<typeof manager.target>) {
+      const target = manager.target(...args)
+      return target && owns(target.provider) ? target : undefined
+    },
     agents: {
-      get: (): ReturnType<BridgeConfig['agents']['get']> =>
-        Object.fromEntries(
-          Object.entries(config.agents.get()).map(([id, agent]) => [
-            id,
-            launchAgent(resolvedProfile(id, agent)),
-          ]),
-        ),
+      get: (): ReturnType<BridgeConfig['agents']['get']> => {
+        const settings = read()
+        return Object.fromEntries(
+          Object.entries(config.agents.get()).flatMap(([id, agent]) => {
+            const launch = resolvedProfile(manager, settings, id, agent)
+            return launch ? [[id, launch]] : []
+          }),
+        )
+      },
     },
-    async activate(row: ManagerRow) {
-      const editor = ctx.get('configEditor', false)
-      if (!entry || !editor) throw Error('DSH configuration editor unavailable')
-      await editor.edit(entry, (current) => attachProfile(current, row))
-      ctx.get('agentBridgeReload', false)?.refresh()
-    },
-    scan: () => scanProfiles(config.agents.get()),
+    activate: (row: ManagerRow) => manager.activate(row),
+    scan: () => scanProfiles(manager, config.agents.get()),
     commandScope: (id: string) => {
       const profiles = config.agents.get()
-      return Object.hasOwn(profiles, id) ? commandScope(id, profiles[id]!) : undefined
+      if (!Object.hasOwn(profiles, id)) return
+      const identity = manager.lookup('acp-' + id)
+      return commandScope(id, profiles[id]!, process.env, identity)
     },
     kind: (id: string) => {
       const profiles = config.agents.get()
-      return Object.hasOwn(profiles, id) ? profileEngine(id, profiles[id]!) : undefined
+      if (Object.hasOwn(profiles, id))
+        return manager.lookup('acp-' + id)?.kernel ?? profileEngine(id, profiles[id]!)
     },
     warmup() {
-      const ready = ctx[Context.root].loader.await()
-      void ready
+      if (started) return
+      started = true
+      void ctx[Context.root].loader
+        .await()
         .then(async () => {
           if (!active) return
-          if (entry && !Object.hasOwn(entry.options.config ?? {}, 'agents')) {
-            await ctx.configEditor.edit(entry, seedAgents)
-          }
-          const local = await scanProfiles(config.agents.get())
+          if (entry) await manager.discover()
+          if (!active) return
+          const local = await scanProfiles(manager, config.agents.get())
           await probeQueue(
-            local.filter((row) => row.found),
+            local.filter((row) => row.found && row.standard),
             async ({ id }) => {
               const provider = 'acp-' + id
-              if (!ctx.get('agentBridgeReload', false)?.ownsProvider(provider)) return
+              if (!owns(provider)) return
               await ctx.llm.listModels(provider).catch(() => undefined)
             },
             () => active,
           )
         })
         .catch(() => {
-          if (active) ctx.logger.warn('外部内核自动检查失败，可在设置中重新扫描。')
+          if (active) ctx.logger.warn('外部内核自动检查失败，请检查配置写入权限并重新扫描。')
         })
     },
   }

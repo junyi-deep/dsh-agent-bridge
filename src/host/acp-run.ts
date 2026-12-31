@@ -1,4 +1,5 @@
-import { parseLaunch } from './managed-profiles.ts'
+import { parseLaunch } from './kernel-config.ts'
+import { account } from '../shared/manager.ts'
 import { kernelRuntime, applyKernelEnvironment } from './manager.ts'
 import { external } from './manager-process.ts'
 // This process runs with the profile's actual environment, including changes
@@ -15,7 +16,18 @@ const mode = parseLaunch(process.argv.slice(3))
 const kernel = bridge.cli as 'claude' | 'codex' | 'pi'
 if (mode && kernel === 'pi') throw Error('Invalid Pi profile')
 const override = explicit || !!process.env[bridge.variable]
-const runtime = mode || !override ? kernelRuntime(kernel, undefined, mode?.account ?? 'default') : undefined
+const metadata = process.env.DSH_BRIDGE_ACCOUNT_OPTIONS
+delete process.env.DSH_BRIDGE_ACCOUNT_OPTIONS
+const selection =
+  mode && mode.account !== 'default'
+    ? {
+        active: mode.account,
+        route: mode.route,
+        accounts: [account.parse(JSON.parse(metadata ?? 'null'))],
+      }
+    : undefined
+const runtime =
+  mode || !override ? kernelRuntime(kernel, undefined, mode?.account ?? 'default', selection) : undefined
 const cli = override
   ? await findCli(bridge, process.env)
   : (runtime?.executable ?? (await external(kernel, process.env)))
