@@ -108,14 +108,6 @@ try {
     add(plugin)
   }
   const acp = join(installed(bridge), 'lib/acp')
-  const host = join(acp, 'lib/host/composition')
-  // Git for Windows may check out CRLF. Compare shipped bytes with the source blob.
-  assert.deepEqual(
-    readFileSync(join(host, 'claude-settings.mjs')),
-    execFileSync('git', ['cat-file', 'blob', 'HEAD:scripts/claude-settings.mjs']),
-  )
-  assert.match(readFileSync(join(host, 'installed-profile-registry.js'), 'utf8'), /new ClaudeSettings\(/)
-  assert.match(readFileSync(join(host, 'profile-adapter.js'), 'utf8'), /satSettings\.beforeUse\(/)
   run(process.execPath, [resolve('scripts/check-claude-handback.mjs'), acp])
   remove(bridge)
   add(bridge)

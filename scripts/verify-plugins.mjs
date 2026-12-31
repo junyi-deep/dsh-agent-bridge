@@ -3,21 +3,10 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createRequire, registerHooks } from 'node:module'
+import { createRequire } from 'node:module'
 import { verifyLifecycle } from './verify-lifecycle.mjs'
 import { verifyAcpSettings } from './verify-acp-settings.mjs'
 import { verifyAcpClient } from './verify-acp-client.mjs'
-// pnpm isolates undeclared DSH peers. In this dev-only import smoke test,
-// resolve those peers from the pinned adapter's own peer set. The installed
-// profile uses DSH's loader, never this hook.
-const peers = import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')
-registerHooks({
-  resolve(spec, context, next) {
-    if (spec.startsWith('@deepseek-ai/') && context.parentURL?.includes('/lib/acp/'))
-      return next(spec, { ...context, parentURL: peers })
-    return next(spec, context)
-  },
-})
 const read = (p) => readFileSync(p, 'utf8')
 const id = 'agent-bridge'
 const root = resolve('dist', id),

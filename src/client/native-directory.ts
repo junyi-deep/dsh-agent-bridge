@@ -1,4 +1,4 @@
-import type { AcpAgentSessionSnapshotView } from '@zaimokuza/dsh-acp-adapter/client'
+import type { AcpAgentSessionSnapshotView } from 'dsh-agent-bridge.protocol/client'
 import { commandName, commandToken, nativeSpelling } from '../shared/native-command.ts'
 import { builtins, commandCaption } from './command-captions.ts'
 import type { LocalCommand } from '../shared/bridge-remote.ts'

@@ -48,9 +48,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Read-only child transcript format adapted from @zaimokuza/dsh-acp-adapter v0.2.3-alpha.4.5 (external-projector and catalog-publication).
-Host runtime, client module and styles (settings namespace and plugin card adapted) from @zaimokuza/dsh-acp-adapter v0.4.0-rc.1.4.
-Native command forwarding, per-model reasoning, and Claude child replay handling adapt v0.4.0-rc.1.4 for Agent Bridge.
-https://github.com/zaimokuza-yoshiteru/dsh-acp-adapter
+Vendor sources in vendor/acp, scripts/gen-acp.ts and the CSS loader in scripts/build-client.mjs
+were adapted from @zaimokuza/dsh-acp-adapter v0.4.0-rc.1.4.
+https://github.com/zaimokuza-yoshiteru/dsh-acp-adapter/tree/0c54bdfd998d1b3f076b973b3f303c6242a6ddc5
+Agent Bridge changes include a single configuration and lifecycle, isolated RPC and storage,
+profile and session switching, recovery, child sessions, commands, model reasoning, MCP tool
+naming and permissions, workflow scheduling, usage reporting and accessible control hints.
+Registry and icon provenance is retained under lib/acp/assets.
 
 MIT License
 
