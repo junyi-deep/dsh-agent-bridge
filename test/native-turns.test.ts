@@ -120,15 +120,20 @@ test('Claude active registry prevents adoption while another writer owns the ses
 
 test('native transcript discovery requires the exact default profile and a non-redirected CLI root', () => {
   for (const kernel of ['codex', 'claude']) {
-    const scope = (projectOnly: boolean) =>
+    const provider = 'acp-p-5d3edd6d-b742-4559-a8dc-208bdcd6cc11'
+    const scope = (account?: string, projectOnly = false) =>
       ({
         get: () => ({
-          commandScope: (id: string) => (id === kernel + '-native' ? { kernel, projectOnly } : undefined),
+          commandScope: () => ({ kernel, projectOnly }),
+          lookup: (route: string) =>
+            route === provider && account ? { kernel, account, available: true } : undefined,
         }),
       }) as never
-    assert.equal(nativeProfile(scope(false), 'acp-' + kernel + '-native'), kernel)
-    assert.equal(nativeProfile(scope(true), 'acp-' + kernel + '-native'), undefined)
-    assert.equal(nativeProfile(scope(false), 'acp-' + kernel), undefined)
+    assert.equal(nativeProfile(scope('default'), provider), kernel)
+    assert.equal(nativeProfile(scope('default', true), provider), undefined)
+    assert.equal(nativeProfile(scope('isolated'), provider), undefined)
+    assert.equal(nativeProfile(scope(), provider), undefined)
+    assert.equal(nativeProfile(scope('default'), 'acp-' + kernel), undefined)
   }
 })
 

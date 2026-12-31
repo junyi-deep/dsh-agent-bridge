@@ -95,7 +95,7 @@ export class BridgeResources {
       const skillNames = commands
         .map((x) => x?.name)
         .filter((x) => typeof x === 'string' && /^(\$|skill:)/.test(x))
-      if (provider === 'acp-codex' || skillNames.length)
+      if (skillNames.length || this.ctx?.get('bridgeProfiles', false)?.lookup(provider)?.kernel === 'codex')
         data.skills = names(skillNames.map((s) => s.replace(/^(\$|skill:)/, '')))
     }
     for (const key of ['agents', 'hooks', 'skills'] as const) {

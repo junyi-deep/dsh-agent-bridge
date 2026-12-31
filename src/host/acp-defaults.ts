@@ -43,7 +43,7 @@ export function commandScope(
   identity?: ProfileIdentity,
 ) {
   const kernel = profileEngine(id, profile)
-  const standard = identity?.kernel === kernel && identity.available
+  const standard = identity?.id === id && identity.kernel === kernel && identity.available
   if (kernel === 'external' || kernel === 'agy' || Object.keys(profile.env).length) return
   const command = { claude: 'claude-agent-acp', codex: 'codex-acp', pi: 'pi-acp', opencode: 'opencode' }[
     kernel
@@ -62,6 +62,6 @@ export function commandScope(
     pi: ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_CONFIG_DIR', 'PI_ACP_PI_COMMAND'],
   }[kernel]
   if (Object.keys(inherited).some((k) => redirects.includes(k.toUpperCase()))) return
-  if (!standard && id !== kernel && kernel !== 'claude' && kernel !== 'codex') return
-  return { kernel, projectOnly: standard ? identity.account !== 'default' : id !== kernel } as const
+  if (!standard && kernel !== 'claude' && kernel !== 'codex') return
+  return { kernel, projectOnly: !standard || identity.account !== 'default' } as const
 }

@@ -180,7 +180,7 @@ test('an alias of a bundled Codex or Claude launch previews only the selected pr
     await mkdir(nested, { recursive: true })
     assert.deepEqual(await localCommands('acp-work', nested, home, scope), [])
     assert.deepEqual(await localCommands('acp-work', home, home, scope), [])
-    assert.equal(commandScope(kernel, profile, {})?.projectOnly, false)
+    assert.equal(commandScope(kernel, profile, {})?.projectOnly, true)
     const customized: Parameters<typeof commandScope>[1][] = [
       { ...profile, env: { HOME: '/elsewhere' } },
       { ...profile, env: { CLAUDE_CONFIG_DIR: '/elsewhere' } },

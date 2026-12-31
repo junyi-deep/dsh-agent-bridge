@@ -21,7 +21,7 @@ export function resolvedProfile<T extends Agent>(
     if (records(records(settings.agents)[id]).disabled) return
     const identity = manager.lookup('acp-' + id)
     if (!identity) {
-      if ('nativeKernel' in agent) return
+      if ('nativeKernel' in agent || 'acpKernel' in agent) return
       if (managedChoice(id, agent) || agent.args.some((arg) => arg.startsWith('--dsh-bridge='))) return
       return launchAgent(agent)
     }
@@ -48,11 +48,12 @@ export function resolvedProfile<T extends Agent>(
         },
       }
     }
-    if (account === 'default') return launchAgent(agent)
+    if (account === 'default') return launchAgent({ ...agent, acpKernel: kernel })
     const record = selected(settings, kernel).accounts.find((a) => a.id === account)
     if (!record) return
     return launchAgent({
       ...agent,
+      acpKernel: kernel,
       env: {
         ...runtime.env,
         DSH_BRIDGE_ACCOUNT_OPTIONS: JSON.stringify({ ...record, label: 'Bridge' }),

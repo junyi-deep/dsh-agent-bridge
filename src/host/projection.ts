@@ -24,7 +24,6 @@ type Journal = {
     signal: AbortSignal,
   ) => Promise<{ activities: Activity[]; head: number; hasMore: boolean; nextCursor: number | null }>
 }
-const supported = new Set(['acp-codex', 'acp-opencode'])
 export function transcript(parent: SessionHeader, provider: string, child: Delegation) {
   const hash = createHash('sha256')
     .update(JSON.stringify([parent.id, provider, child.nativeId]))
@@ -160,9 +159,12 @@ export class NativeChildren {
     const { ctx, signal } = this
     const session = ctx.sessions.get(sid)
     const provider = session?.requestHeader()?.config.provider
-    if (!session || !provider || !supported.has(provider) || session.header.origin === 'subagent') return
+    if (!session || !provider || session.header.origin === 'subagent') return
+    const kernel = ctx.get('bridgeProfiles', false)?.lookup(provider)?.kernel
+    if (kernel !== 'codex' && kernel !== 'opencode') return
+    if (ctx.get('agentBridgeV1', false)?.describe(provider)?.engine !== kernel) return
     // Standard ACP owns Codex children, including reused and nested sessions.
-    if (provider === 'acp-codex' && ctx.get('agentBridgeChildren', false)) return
+    if (kernel === 'codex' && ctx.get('agentBridgeChildren', false)) return
     const journal = ctx.get('bridgeAcp' as never, false) as Journal | undefined
     if (!journal?.activityPage || !journal.recoverySnapshot) return
     const binding = await journal.recoverySnapshot(sid)
@@ -184,7 +186,7 @@ export class NativeChildren {
       head ??= page.head
       rows.push(...page.activities)
       if (!page.hasMore) {
-        for (const child of collect(provider, sid, binding.acpSessionId, rows)) {
+        for (const child of collect(kernel, sid, binding.acpSessionId, rows)) {
           signal.throwIfAborted()
           await commit(ctx, session, transcript(session.header, provider, child), signal)
         }

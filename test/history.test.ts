@@ -200,6 +200,10 @@ function historyProfiles() {
       const provider = ids.get(kernel + '/' + route)
       return provider && { provider, kernel, route, account, available: true }
     },
+    lookup(route: string) {
+      const key = [...ids].find(([, provider]) => provider === route)?.[0]
+      return key && { kernel: key.split('/')[0], account: 'default', available: true }
+    },
     commandScope(id: string) {
       const key = [...ids].find(([, provider]) => provider === 'acp-' + id)?.[0]
       return key && { kernel: key.split('/')[0] }

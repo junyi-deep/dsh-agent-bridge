@@ -7,6 +7,7 @@ import { BridgeResources } from './bridge-resources.ts'
 import type {} from './bridge-runtime.ts'
 import type { SessionRequest, SessionView } from '../shared/bridge-session.ts'
 import { Threads } from './threads.ts'
+import { nativeProfile } from './native-feed.ts'
 import { localClaudeUsage } from './claude-usage.ts'
 import { link, type Link, type ThreadsRequest } from '../shared/threads.ts'
 import { SessionHistory } from './history.ts'
@@ -168,7 +169,9 @@ class BridgeService extends TypertRemoteService {
     const workspace = ws.list().find((w) => w.sessionIds.some((id) => id === sid))
     if (!workspace || ws.archivedSessionIds.some((id) => id === sid)) return null
     const agent = this.ctx.agents.get(workspace.sessionIds.find((id) => id === sid)!)
-    if (agent?.session.header.origin === 'subagent') return null
+    if (!agent || agent.session.header.origin === 'subagent') return null
+    const provider = agent.session.requestHeader()?.config.provider ?? agent.model.current()?.provider
+    if (!provider || nativeProfile(this.ctx, provider) !== 'claude') return null
     const home = (this.ctx as unknown as { get(name: string): ((dir: string) => string) | undefined }).get(
       'dshHomePath',
     )
@@ -176,8 +179,9 @@ class BridgeService extends TypertRemoteService {
       ? localClaudeUsage(
           home('dsh-agent-bridge'),
           sid,
+          provider,
           workspace.id,
-          agent?.session.header.cwd ?? ws.environments.mainDirectory(workspace.defaultEnvironmentId),
+          agent.session.header.cwd ?? ws.environments.mainDirectory(workspace.defaultEnvironmentId),
         )
       : null
   }

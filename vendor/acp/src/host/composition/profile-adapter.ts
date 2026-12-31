@@ -1111,6 +1111,11 @@ export class AcpProfileAdapter extends LlmAdapter {
     return this.firstTurnControls(sessionId) ?? preview
   }
 
+  private supportsWorkflow() {
+    const profile = this.readConfig()
+    return (profile?.acpKernel ?? profile?.nativeKernel) === 'claude'
+  }
+
   /** Session-scoped view used by the existing Remote API. */
   async agentSessionSnapshot(sessionId: string): Promise<AgentSessionSnapshotView> {
     const raw = await this.sessionControls.agentSessionSnapshot(sessionId)
@@ -1136,6 +1141,7 @@ export class AcpProfileAdapter extends LlmAdapter {
     }
     return {
       ...this.bridgeWorkflows.snapshot(session, this.runtimeForSession(sessionId), view),
+      ...(this.supportsWorkflow() && { canScheduleWorkflow: true }),
       ...this.approvalReviewStatus(sessionId, this.runtimeForSession(sessionId)),
       ...this.nativeCommandView(sessionId),
     }
@@ -1225,7 +1231,7 @@ export class AcpProfileAdapter extends LlmAdapter {
   ): Promise<AgentSessionSnapshotView> {
     const provider = `acp-${this.profileId}`
     const session = this.sessionOf(sessionId)
-    const workflow = this.profileId === 'claude' && request.kind === 'config' && request.id === 'ultracode'
+    const workflow = request.kind === 'config' && request.id === 'ultracode' && this.supportsWorkflow()
     if (workflow && session?.facts.turnOpen) {
       requestSignal?.throwIfAborted()
       const runtime = this.runtimeForSession(sessionId)
@@ -2384,7 +2390,6 @@ export class AcpProfileAdapter extends LlmAdapter {
           }
           if (
             binding.executionHost === 'local' &&
-            ['acp-claude', 'acp-claude-native'].includes(binding.provider) &&
             (await self.hostRoot
               ?.get('agentBridgeHistory', false)
               ?.occupied(
@@ -3278,7 +3283,8 @@ export class AcpProfileAdapter extends LlmAdapter {
         const queue: StreamChunk[] = []
         let currentAnchor = admissionProof?.anchorMessageId ?? `prompt:${dispatchKey}`
         let activityIndexOffset = 0
-        const profileKind = effectiveRuntimeOf(self.profileId, profile) ?? self.profileId
+        const profileKind =
+          profile.nativeKernel ?? profile.acpKernel ?? effectiveRuntimeOf(self.profileId, profile) ?? 'external'
         const turnLocale = () => {
           try {
             return self.resolveQuestions?.(sessionKey)?.locale ?? hostLocale(self.hostRoot)
@@ -5517,21 +5523,11 @@ export class AcpProfileAdapter extends LlmAdapter {
     if (!this.subprocess.ok) throw LlmError.fromFailure({ message: this.subprocess.message, code: 'ACP_SPAWN_FAILURE' })
     const processSeam = this.subprocess.seam
     const runtime = effectiveRuntimeOf(this.profileId, profile)
-    const bridgeProduct = profile.nativeKernel ?? (
-      profile.command === process.execPath &&
-      profile.args.length === 3 &&
-      /(?:^|[\\/])acp-run[.]js$/.test(profile.args[0]!) &&
-      /^--dsh-bridge=acp:(?:default|[0-9a-f-]{36})$/.test(profile.args[2]!)
-        ? profile.args[1] === 'claude-agent-acp'
-          ? 'claude'
-          : profile.args[1] === 'codex-acp'
-            ? 'codex'
-            : runtime
-        : runtime)
+    const bridgeProduct = profile.nativeKernel ?? profile.acpKernel ?? runtime
     const provider = `acp-${this.profileId}`
     const session = this.sessionOf(sessionId)
     // Discovery identifies the configured peer before a conversation advertises plan-only delivery.
-    const probe = runtime === 'codex' ? this.probeSnapshot(provider) : undefined
+    const probe = bridgeProduct === 'codex' ? this.probeSnapshot(provider) : undefined
     const enablePlanUpdates =
       probe?.result.kind === 'ok' &&
       probe.result.agentInfo?.name === '@agentclientprotocol/codex-acp' &&

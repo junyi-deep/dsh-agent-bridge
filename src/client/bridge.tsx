@@ -225,9 +225,16 @@ export async function apply(ctx: Context) {
           )
           const running = useSession((s: SessionSnapshot) => s.running)
           profiles.useValue()
-          if (engine(selection?.lastUsed?.provider ?? selection?.next?.provider ?? '') !== 'claude')
-            return null
-          return <ClaudeUsagePanel key={sessionId} remote={remote} sid={sessionId} running={running} />
+          const provider = selection?.lastUsed?.provider ?? selection?.next?.provider
+          if (!provider || engine(provider) !== 'claude') return null
+          return (
+            <ClaudeUsagePanel
+              key={sessionId + ':' + provider}
+              remote={remote}
+              sid={sessionId}
+              running={running}
+            />
+          )
         },
       ),
     )
