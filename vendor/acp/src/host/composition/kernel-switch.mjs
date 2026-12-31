@@ -1,6 +1,7 @@
 // Only the bundled adapter installs this service. The DSH event log, permission audit,
 // activities and child projections keep the original session ID throughout a switch.
 // The mutable single-owner ACP rows move as a unit, under the adapter's own DB lock.
+import { redactSecretText } from '../../contract/redaction.js'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -53,7 +54,7 @@ END;
 CREATE TABLE IF NOT EXISTS bridge_kernel_slots (
   sid TEXT NOT NULL, route TEXT NOT NULL, workspace TEXT NOT NULL,
   provider TEXT NOT NULL, model TEXT NOT NULL, effort TEXT, native_id TEXT,
-  entered_at INTEGER NOT NULL, left_at INTEGER, payload TEXT, share_from INTEGER, digest TEXT, grant_key TEXT,
+  entered_at INTEGER NOT NULL, left_at INTEGER, payload TEXT, share_from INTEGER, digest TEXT, grant_key TEXT, retired INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (sid, route),
   CHECK ((left_at IS NULL) = (payload IS NULL))
 ) STRICT;
@@ -127,15 +128,11 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
   const hasSlots = (db) =>
     db?.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='bridge_kernel_slots'").get()
   const active = (sid, db = sidecar.openIfExists()) =>
-    hasSlots(db)
-      ? db.prepare('SELECT * FROM bridge_kernel_slots WHERE sid=? AND left_at IS NULL').get(sid)
-      : undefined
+    hasSlots(db) ? db.prepare('SELECT * FROM bridge_kernel_slots WHERE sid=? AND left_at IS NULL').get(sid) : undefined
   const parked = (sid, db = sidecar.openIfExists()) =>
     hasSlots(db)
       ? db
-          .prepare(
-            'SELECT * FROM bridge_kernel_slots WHERE sid=? AND left_at IS NOT NULL ORDER BY left_at DESC',
-          )
+          .prepare('SELECT * FROM bridge_kernel_slots WHERE sid=? AND left_at IS NOT NULL ORDER BY left_at DESC')
           .all(sid)
       : []
   const installed = (provider) => route(provider) === 'dsh' || hooks.ownsProvider(provider)
@@ -167,11 +164,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
     )
       return 'blocked'
     const event = agent.session.snapshotEvents(slot.entered_at, slot.entered_at + 1)[0]
-    if (
-      event?.type !== 'model/selection' ||
-      event.data.provider !== slot.provider ||
-      event.data.model !== slot.model
-    )
+    if (event?.type !== 'model/selection' || event.data.provider !== slot.provider || event.data.model !== slot.model)
       return 'blocked'
     const crossing = route(agent.session.requestHeader()?.config.provider ?? '') !== slot.route
     if (slot.route === 'dsh') return crossing ? 'resume' : 'current'
@@ -183,6 +176,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
   }
 
   function assertIdle(sid) {
+    let cannotRestore = false
     for (const profile of profiles.values()) {
       const runtime = profile.runtimeForSession(sid)
       check(
@@ -200,12 +194,23 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
         busy,
       )
       const caps = runtime?.liveAgentCapabilities
-      if (caps && runtime.acpSessionId)
-        check(
-          caps.loadSession === true || caps.sessionCapabilities?.resume != null,
-          '当前内核不支持恢复原线程，请派生新会话。',
-        )
+      if (caps && runtime.acpSessionId && !caps.loadSession && caps.sessionCapabilities?.resume == null)
+        cannotRestore = true
     }
+    return cannotRestore
+  }
+  // An absent session or an unsupported resume operation is conclusive.
+  // Timeouts, missing replies and mismatched IDs never justify starting over.
+  function lost(rows) {
+    if (!rows.recovery_states) return false
+    const r = hooks.recovery(JSON.parse(rows.recovery_states.payload))
+    return (
+      !!r?.acpSessionId &&
+      !r.disconnectedDispatchKey &&
+      !r.interruptedTurnId &&
+      ((r.kind === 'session-lost' && r.cause === 'id-not-found') ||
+        (r.kind === 'reconciliation-required' && r.cause === 'capability-missing'))
+    )
   }
 
   function validate(sid, workspace, provider, rows, expectedId, departing = false) {
@@ -221,18 +226,19 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
       )
       const profile = profiles.get(binding.profileId)
       const config = profile?.readConfig()
-      if (!departing) check(
-        config &&
-          profile.matchesExecutionHost(binding) &&
-          hooks.compatible(binding.launchFingerprint, profile.launchFingerprint(config)),
-        '内核启动配置已改变，请先恢复原来的账号、协议和路径。',
-      )
+      if (!departing)
+        check(
+          config &&
+            profile.matchesExecutionHost(binding) &&
+            hooks.compatible(binding.launchFingerprint, profile.launchFingerprint(config)),
+          '内核启动配置已改变，请先恢复原来的账号、协议和路径。',
+        )
     }
     if (expectedId !== undefined) check((binding?.agentSessionId ?? null) === expectedId)
     if (rows.recovery_states) {
       const state = hooks.recovery(JSON.parse(rows.recovery_states.payload))
       check(
-        state?.kind === 'healthy' &&
+        (state?.kind === 'healthy' || lost(rows)) &&
           state.dshSessionId === sid &&
           state.lastUserAction !== 'rebind-blank' &&
           (!state.provider || state.provider === provider) &&
@@ -241,8 +247,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
       )
     }
     check(
-      !rows.dispatch_ledger ||
-        (rows.dispatch_ledger.state === 'settled' && rows.dispatch_ledger.provider === provider),
+      !rows.dispatch_ledger || (rows.dispatch_ledger.state === 'settled' && rows.dispatch_ledger.provider === provider),
       recovery,
     )
     check(!rows.managed_model_intents || rows.managed_model_intents.confirmed === 1, recovery)
@@ -257,9 +262,10 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
     const slot = active(sid, db)
     // A recorded identity may be retired. Its binding can be parked but must
     // pass full validation if it is ever restored.
-    const recorded = current && hasSlots(db) && db.prepare(
-      'SELECT 1 FROM bridge_account_origins WHERE sid=? AND provider=?',
-    ).get(sid,current.provider)
+    const recorded =
+      current &&
+      hasSlots(db) &&
+      db.prepare('SELECT 1 FROM bridge_account_origins WHERE sid=? AND provider=?').get(sid, current.provider)
     check(
       agent.session.header.origin === undefined &&
         !agent.session.header.parentSession &&
@@ -274,17 +280,27 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
         installed(target.provider) &&
         (recorded || installed(current.provider)),
     )
-    check((slot?.route ?? route(header?.provider ?? current.provider)) === route(current.provider), '请先选回上次使用的内核。')
+    check(
+      (slot?.route ?? route(header?.provider ?? current.provider)) === route(current.provider),
+      '请先选回上次使用的内核。',
+    )
     check(!db.prepare('SELECT 1 FROM pending_permission_withdrawals WHERE dsh_session_id=?').get(sid), busy)
     check(!db.prepare('SELECT 1 FROM deleted_sessions WHERE session_id=?').get(sid), changed)
     const rows = snapshot(db, sid)
-    const original = validate(sid, workspace, current.provider, rows, slot?.native_id, !!recorded && !installed(current.provider))
+    const original = validate(
+      sid,
+      workspace,
+      current.provider,
+      rows,
+      slot?.native_id,
+      !!recorded && !installed(current.provider),
+    )
     if (route(current.provider) !== 'dsh')
       check(original || slot?.native_id === null || recorded, '请先完成原内核的首次连接。')
     const prior = parked(sid, db).find((r) => r.route === route(target.provider))
     check(!prior || prior.workspace === workspace)
-    const restoreRows = prior ? JSON.parse(prior.payload) : {}
-    const restoring = validate(sid, workspace, target.provider, restoreRows, prior?.native_id)
+    const restoreRows = prior && !prior.retired ? JSON.parse(prior.payload) : {}
+    const restoring = validate(sid, workspace, target.provider, restoreRows, prior?.retired ? null : prior?.native_id)
     const selection = restoring
       ? {
           provider: prior.provider,
@@ -292,8 +308,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
           ...(prior.effort ? { reasoningEffort: prior.effort } : {}),
         }
       : target
-    const saved =
-      original && header?.provider === current.provider && header.model !== current.model ? header : current
+    const saved = original && header?.provider === current.provider && header.model !== current.model ? header : current
     return {
       db,
       prior,
@@ -329,12 +344,14 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
       check(!db.prepare('SELECT 1 FROM pending_permission_withdrawals WHERE dsh_session_id=?').get(sid), busy)
       check(
         digest(snapshot(db, sid)) === digest(rows) &&
-          digest(parked(sid, db).find((r) => r.route === route(selection.provider)) ?? null) ===
-            digest(prior ?? null),
+          digest(parked(sid, db).find((r) => r.route === route(selection.provider)) ?? null) === digest(prior ?? null),
         changed,
       )
-      if(options.remember) db.prepare('INSERT OR REPLACE INTO bridge_history_grants VALUES (?,?)')
-        .run(options.remember.key, JSON.stringify(options.remember))
+      if (options.remember)
+        db.prepare('INSERT OR REPLACE INTO bridge_history_grants VALUES (?,?)').run(
+          options.remember.key,
+          JSON.stringify(options.remember),
+        )
       const previous = active(sid, db)
       check(!previous || previous.route === route(current.provider), changed)
       db.prepare('DELETE FROM bridge_kernel_slots WHERE sid=? AND route IN (?,?)').run(
@@ -344,8 +361,8 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
       )
       db.prepare(
         `INSERT INTO bridge_kernel_slots
-        (sid, route, workspace, provider, model, effort, native_id, entered_at, left_at, payload)
-        VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        (sid, route, workspace, provider, model, effort, native_id, entered_at, left_at, payload, retired)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
       ).run(
         sid,
         route(current.provider),
@@ -357,6 +374,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
         previous?.entered_at ?? 0,
         at,
         JSON.stringify(rows),
+        Number(options.cannotRestore || lost(rows)),
       )
       db.prepare(
         `INSERT INTO bridge_kernel_slots
@@ -387,25 +405,44 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
   return {
     identity(sid, provider, source) {
       const db = database()
-      if (source) db.prepare('INSERT OR IGNORE INTO bridge_account_origins VALUES (?,?,?)')
-        .run(sid,provider,JSON.stringify(source))
-      const row = db.prepare('SELECT identity FROM bridge_account_origins WHERE sid=? AND provider=?').get(sid,provider)
+      if (source)
+        db.prepare('INSERT OR IGNORE INTO bridge_account_origins VALUES (?,?,?)').run(
+          sid,
+          provider,
+          JSON.stringify(source),
+        )
+      const row = db
+        .prepare('SELECT identity FROM bridge_account_origins WHERE sid=? AND provider=?')
+        .get(sid, provider)
       return row && JSON.parse(row.identity)
     },
+    safeText(text) {
+      return redactSecretText(text) === text
+    },
     grants() {
-      return database().prepare('SELECT endpoints FROM bridge_history_grants').all().map(row=>JSON.parse(row.endpoints))
+      return database()
+        .prepare('SELECT endpoints FROM bridge_history_grants')
+        .all()
+        .map((row) => JSON.parse(row.endpoints))
     },
     revoke(key) {
-      database().prepare('DELETE FROM bridge_history_grants WHERE scope=?').run(key)
-    },
-    pinned(sid,kernel) {
-      return database().prepare('SELECT provider FROM bridge_account_pins WHERE sid=? AND kernel=?').get(sid,kernel)?.provider
-    },
-    pin(sid,kernel,provider) {
-      check(!switching.has(sid),busy)
       const db = database()
-      if (provider) db.prepare('INSERT OR REPLACE INTO bridge_account_pins VALUES (?,?,?)').run(sid,kernel,provider)
-      else db.prepare('DELETE FROM bridge_account_pins WHERE sid=? AND kernel=?').run(sid,kernel)
+      sidecar.transaction(() => {
+        db.prepare('DELETE FROM bridge_history_grants WHERE scope=?').run(key)
+        db.prepare('UPDATE bridge_kernel_slots SET grant_key=NULL, share_from=NULL, digest=NULL WHERE grant_key=?').run(
+          key,
+        )
+      })
+    },
+    pinned(sid, kernel) {
+      return database().prepare('SELECT provider FROM bridge_account_pins WHERE sid=? AND kernel=?').get(sid, kernel)
+        ?.provider
+    },
+    pin(sid, kernel, provider) {
+      check(!switching.has(sid), busy)
+      const db = database()
+      if (provider) db.prepare('INSERT OR REPLACE INTO bridge_account_pins VALUES (?,?,?)').run(sid, kernel, provider)
+      else db.prepare('DELETE FROM bridge_account_pins WHERE sid=? AND kernel=?').run(sid, kernel)
     },
     gate,
     active,
@@ -430,8 +467,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
             .map((row) => row.provider)
         : []
     },
-    parked: (sid) =>
-      parked(sid).map(({ provider, model, native_id }) => ({ provider, model, nativeId: native_id })),
+    parked: (sid) => parked(sid).map(({ provider, model, native_id }) => ({ provider, model, nativeId: native_id })),
     preview(agent, workspace, target) {
       check(!switching.has(agent.id), busy)
       const p = plan(agent, workspace, target)
@@ -446,12 +482,11 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
       let selected
       try {
         check(current() && owner(agent, workspace), changed)
-        assertIdle(sid)
+        const cannotRestore = assertIdle(sid)
         const first = plan(agent, workspace, target)
         check(first.revision === options.revision, changed)
         for (const profile of profiles.values()) {
-          if (profile.runtimeForSession(sid))
-            await profile.disposeSession({ id: sid, identity: agent.session })
+          if (profile.runtimeForSession(sid)) await profile.disposeSession({ id: sid, identity: agent.session })
         }
         assertIdle(sid)
         const before = plan(agent, workspace, target)
@@ -459,14 +494,19 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
         selected = before.selection
         hooks.select(agent, selected)
         const saved =
-          (await ctx.get('sessions').flush(agent.session)) &&
-          (await hooks.persisted(ctx, agent, at, selected))
+          (await ctx.get('sessions').flush(agent.session)) && (await hooks.persisted(ctx, agent, at, selected))
         check(saved && current(selected) && owner(agent, workspace), changed)
         assertIdle(sid)
-        commit(agent, workspace, before, options, at)
+        commit(agent, workspace, before, { ...options, cannotRestore }, at)
       } catch (error) {
         // A lost response must never trigger inference. Roll back only our own append.
-        if (selected && owner(agent, workspace) && current(selected)) {
+        if (
+          selected &&
+          owner(agent, workspace) &&
+          agent.session.seq === at + 1 &&
+          agent.model.current()?.provider === selected.provider &&
+          agent.model.current()?.model === selected.model
+        ) {
           hooks.select(agent, old)
           await ctx.get('sessions').flush(agent.session)
         }

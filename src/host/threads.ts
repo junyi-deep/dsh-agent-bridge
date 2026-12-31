@@ -22,33 +22,36 @@ declare module '@deepseek-ai/dsh-llm' {
 type Agent = Awaited<ReturnType<NativeHost['agent']>>
 type Target = { provider: string; model: string }
 type HistoryGrant = { key: string; source: ProfileIdentity; target: ProfileIdentity }
-type Admission = {scope:HistoryGrant;decision?:'once'|'remember'|'auto'|'none'}
-function identityKey(p:ProfileIdentity){
-  return [p.id,p.kernel,p.route,p.account,p.accountProvider]
+type Admission = { scope: HistoryGrant; decision?: 'once' | 'remember' | 'auto' | 'none' }
+function identityKey(p: ProfileIdentity) {
+  return [p.id, p.kernel, p.route, p.account, p.accountProvider]
 }
-function direction(source: ProfileIdentity,target:ProfileIdentity): HistoryGrant {
-  const key=createHash('sha256').update(JSON.stringify(['visible-dialogue-v1',identityKey(source),identityKey(target)])).digest('hex')
-  return {key,source,target}
+function direction(source: ProfileIdentity, target: ProfileIdentity): HistoryGrant {
+  const key = createHash('sha256')
+    .update(JSON.stringify(['visible-dialogue-v1', identityKey(source), identityKey(target)]))
+    .digest('hex')
+  return { key, source, target }
 }
 // Skip a whole message rather than copying a partial secret or a command reference.
-function transferable(line:Line){
-  return !/(?:authorization\s*:|bearer\s+|[a-z_]*(?:api[-_]?key|token|password|secret|credential)\s*["']?\s*[:=]|(?:sk-|gh[pousr]_|AKIA|eyJ[\w-]+\.)[\w.-]{8,}|BEGIN [\w ]*PRIVATE KEY|dsh-session:|sat-delegate:)/i.test(line.text)
+function transferable(line: Line, store: Context['agentBridgeKernelSwitch']) {
+  return !/(?:dsh-session:|sat-delegate:)/i.test(line.text) && store.safeText(line.text)
 }
 type Switch = Extract<ThreadsRequest, { action: 'switch-preview' | 'switch' }>
 declare module '@deepseek-ai/cordis' {
   interface Context {
     agentBridgeKernelSwitch: {
-      identity(sid:string,provider:string,source?:ProfileIdentity):ProfileIdentity|undefined
-      grants():HistoryGrant[]
-      revoke(key:string):void
-      pin(sid:string,kernel:string,provider:string|null):void
-      pinned(sid:string,kernel:string):string|undefined
+      identity(sid: string, provider: string, source?: ProfileIdentity): ProfileIdentity | undefined
+      safeText(text: string): boolean
+      grants(): HistoryGrant[]
+      revoke(key: string): void
+      pin(sid: string, kernel: string, provider: string | null): void
+      pinned(sid: string, kernel: string): string | undefined
       gate(agent: Agent, target: Target): 'none' | 'blocked' | 'new' | 'resume' | 'current'
       active(sid: string):
         | {
             provider: string
             workspace: string
-            grant_key: string|null
+            grant_key: string | null
             share_from: number | null
             digest: string | null
             entered_at: number
@@ -69,7 +72,14 @@ declare module '@deepseek-ai/cordis' {
         agent: Agent,
         workspace: string,
         target: Target,
-        options: { revision: string; share: boolean; digest: string; from:number; grant?:string; remember?: HistoryGrant },
+        options: {
+          revision: string
+          share: boolean
+          digest: string
+          from: number
+          grant?: string
+          remember?: HistoryGrant
+        },
         current: (selection?: Target) => boolean,
       ): Promise<void>
     }
@@ -165,7 +175,14 @@ export class Threads {
     )
   }
 
-  allowRoute(agent: Agent, target: Target, previous?: string) {
+  allowRoute(agent: Agent, target: Target, previous?: string, firstPrompt = false) {
+    if (firstPrompt && agent.session.header?.origin === undefined) {
+      const state = this.account(agent.id, target.provider)
+      // Pre-step already captured the model. A caller bypassing the composer
+      // must never send under a stale account or change an in-flight step.
+      if (state ? state.target?.provider !== target.provider : /^acp-p-[0-9a-f-]{36}$/.test(target.provider))
+        return false
+    }
     const slot = this.ctx.get('agentBridgeKernelSwitch', false)?.gate?.(agent, target)
     if (slot && slot !== 'none') return slot !== 'blocked'
     return !previous || route(previous) === route(target.provider)
@@ -173,54 +190,97 @@ export class Threads {
 
   private account(sid: string, provider: string) {
     const directory = this.ctx.get('bridgeProfiles', false)
-    const store = this.ctx.get('agentBridgeKernelSwitch',false)
+    const store = this.ctx.get('agentBridgeKernelSwitch', false)
     if (!directory?.lookup || !store?.identity || !provider.startsWith('acp-')) return
-    const source = store.identity(sid,provider,directory.lookup(provider))
+    const live = directory.lookup(provider)
+    const source = store.identity(sid, provider, live)
     if (!source) return
-    const pinned = store.pinned(sid,source.kernel)
+    const pinned = store.pinned(sid, source.kernel)
     const pin = pinned && directory.lookup(pinned)
-    const target = !pinned ? directory.target(source) : pin ? directory.target(source,pin.account) : undefined
-    return {source,pinned,target:pinned && target?.provider!==pinned ? undefined : target}
+    const target = !pinned
+      ? directory.target(source)
+      : pin
+        ? directory.target(source, pin.account)
+        : undefined
+    const changed = live && JSON.stringify(identityKey(source)) !== JSON.stringify(identityKey(live))
+    return {
+      source: changed ? { ...source, persistent: false } : source,
+      pinned,
+      target:
+        (pinned && target?.provider !== pinned) || (changed && target?.provider === provider)
+          ? undefined
+          : target,
+    }
   }
 
-  private async accountRequest(input: Extract<ThreadsRequest,{action:'pin'|'admit'|'account'|'revoke'}>):Promise<ThreadsResult> {
-    const {sid}=input
-    const space=this.ctx.workspaceRegistry.list().find(w=>w.sessionIds.includes(sid as SessionId))
-    if(!space || !this.inWorkspace(sid,space.id))return invalid('请先打开工作区主会话。')
-    const agent=await this.host.agent(sid)
-    const current=agent.model.current()
-    if(!current || agent.session.header.origin!==undefined)return invalid('请先选择主会话内核。')
-    const account=this.account(sid,current.provider)
-    if(!account) return {ok:true}
-    const {source,target,pinned}=account
-    const store=this.ctx.agentBridgeKernelSwitch
-    if(input.action==='revoke')store.revoke(input.key)
-    if(input.action==='account'||input.action==='revoke')return {ok:true,account,grants:store.grants()}
-    if(input.action==='pin'){
-      const pin=input.provider && this.ctx.bridgeProfiles.lookup(input.provider)
-      if(input.provider && (!pin || this.ctx.bridgeProfiles.target(source,pin.account)?.provider!==input.provider))
+  private async accountRequest(
+    input: Extract<ThreadsRequest, { action: 'pin' | 'admit' | 'account' | 'revoke' }>,
+  ): Promise<ThreadsResult> {
+    const { sid } = input
+    const space = this.ctx.workspaceRegistry.list().find((w) => w.sessionIds.includes(sid as SessionId))
+    if (!space || !this.inWorkspace(sid, space.id)) return invalid('请先打开工作区主会话。')
+    const agent = await this.host.agent(sid)
+    const current = agent.model.current()
+    if (!current || agent.session.header.origin !== undefined) return invalid('请先选择主会话内核。')
+    const account = this.account(sid, current.provider)
+    if (!account)
+      return input.action === 'admit' && (input.decision || /^acp-p-[0-9a-f-]{36}$/.test(current.provider))
+        ? invalid('无法确认账号，请在管理页重新选择。')
+        : { ok: true }
+    const { source, target, pinned } = account
+    const store = this.ctx.agentBridgeKernelSwitch
+    if (input.action === 'revoke') store.revoke(input.key)
+    if (input.action === 'account' || input.action === 'revoke')
+      return { ok: true, account, grants: store.grants() }
+    if (input.action === 'pin') {
+      const pin = input.provider && this.ctx.bridgeProfiles.lookup(input.provider)
+      if (
+        input.provider &&
+        (!pin || this.ctx.bridgeProfiles.target(source, pin.account)?.provider !== input.provider)
+      )
         return invalid('该账号不可用，请重新登录或更换账号。')
-      this.ctx.agentBridgeKernelSwitch.pin(sid,source.kernel,input.provider)
-      return {ok:true,account:this.account(sid,current.provider)}
+      this.ctx.agentBridgeKernelSwitch.pin(sid, source.kernel, input.provider)
+      return { ok: true, account: this.account(sid, current.provider), grants: store.grants() }
     }
-    if(!target)return invalid(pinned?'固定账号不可用，请重新登录、更换账号或解除固定。':'默认账号不可用，请在「Agent 内核」中登录或更换账号。')
-    if(target.provider===current.provider)return {ok:true,account}
-    const request={sid,from:current.provider,provider:target.provider,model:current.model}
-    const scope=direction(source,target)
-    const stable=source.persistent && target.persistent
-    if(input.decision==='remember'&&!stable)return invalid('该账号只支持单次授权。')
-    let decision:Admission['decision']=input.decision
-    if(!decision || !input.revision){
-      const preview=await this.changeKernel({action:'switch-preview',...request},{scope})
-      if(!preview.switch)return preview
-      if(preview.switch.messages && (!stable || !store.grants().some(g=>g.key===scope.key)))return {...preview,account}
-      decision=preview.switch.messages?'auto':'none'
-      input={...input,revision:preview.switch.revision}
+    if (!target)
+      return invalid(
+        pinned
+          ? '固定账号不可用，请重新登录、更换账号或解除固定。'
+          : '默认账号不可用，请在「Agent 内核」中登录或更换账号。',
+      )
+    if (pinned) {
+      if (!(await this.ctx.bridgeProfiles.manager.canPrompt(target)))
+        return invalid('固定账号未登录或连接失败，请重新登录、更换账号或解除固定。')
+      const latest = this.account(sid, current.provider)
+      if (
+        latest?.pinned !== pinned ||
+        latest.target?.provider !== target.provider ||
+        agent.model.current()?.provider !== current.provider
+      )
+        return invalid('固定账号已变化，请重新核对。')
     }
-    return this.changeKernel({action:'switch',...request,share:decision!=='none',revision:input.revision!},{scope,decision})
+    if (target.provider === current.provider)
+      return input.decision ? invalid('默认账号已变化，请重新核对。') : { ok: true, account }
+    const request = { sid, from: current.provider, provider: target.provider, model: current.model }
+    const scope = direction(source, target)
+    const stable = source.persistent && target.persistent
+    if (input.decision === 'remember' && !stable) return invalid('该账号只支持单次授权。')
+    let decision: Admission['decision'] = input.decision
+    if (!decision || !input.revision) {
+      const preview = await this.changeKernel({ action: 'switch-preview', ...request }, { scope })
+      if (!preview.switch) return preview
+      if (preview.switch.messages && (!stable || !store.grants().some((g) => g.key === scope.key)))
+        return { ...preview, account }
+      decision = preview.switch.messages ? 'auto' : 'none'
+      input = { ...input, revision: preview.switch.revision }
+    }
+    return this.changeKernel(
+      { action: 'switch', ...request, share: decision !== 'none', revision: input.revision! },
+      { scope, decision },
+    )
   }
 
-  private async changeKernel(input: Switch,admission?:Admission): Promise<ThreadsResult> {
+  private async changeKernel(input: Switch, admission?: Admission): Promise<ThreadsResult> {
     const { sid, provider, model } = input
     const store = this.ctx.get('agentBridgeKernelSwitch', false)
     if (!store?.preview) return invalid('同一会话切换需要内置适配器。仍可派生新会话。')
@@ -234,11 +294,17 @@ export class Threads {
       const seq = session.seq
       const source = agent.model.current()
       const current = (selection?: Target) => {
-        if(admission){
-          const {scope,decision}=admission
-          const account=this.account(sid,input.from)
-          if(!account?.target || direction(account.source,account.target).key!==scope.key ||
-            (decision==='auto'&&!store.grants().some(g=>g.key===scope.key))) return false
+        if (admission) {
+          const { scope, decision } = admission
+          const account = this.account(sid, input.from)
+          if (
+            !account?.target ||
+            direction(account.source, account.target).key !== scope.key ||
+            ((decision === 'auto' || decision === 'remember') &&
+              (!account.source.persistent || !account.target.persistent)) ||
+            (decision === 'auto' && !store.grants().some((g) => g.key === scope.key))
+          )
+            return false
         }
         const selected = agent.model.current()
         const expected = selection ?? source
@@ -262,11 +328,13 @@ export class Threads {
       const plan = store.preview(agent, space.id, target)
       const external = route(provider) !== 'dsh'
       // A remembered direction never authorizes earlier providers' segments.
-      const from=admission ? Math.max(plan.from,store.active(sid)?.entered_at??0) : plan.from
-      const context = external ? (await this.lines(sid)).filter((l) => l.seq >= from && l.seq < seq && transferable(l)) : []
+      const from = admission ? Math.max(plan.from, store.active(sid)?.entered_at ?? 0) : plan.from
+      const context = external
+        ? (await this.lines(sid)).filter((l) => l.seq >= from && l.seq < seq && transferable(l, store))
+        : []
       const digest = anchor(context)
       const revision = createHash('sha256')
-        .update(plan.revision + digest + (admission?.scope.key??''))
+        .update(plan.revision + digest + (admission?.scope.key ?? ''))
         .digest('hex')
       if (!current()) return invalid('会话已变化，请重新选择内核。')
       if (input.action === 'switch-preview') {
@@ -296,8 +364,11 @@ export class Threads {
         {
           revision: plan.revision,
           from,
-          grant:admission?.decision==='auto'||admission?.decision==='remember'?admission.scope.key:undefined,
-          remember:admission?.decision==='remember'?admission.scope:undefined,
+          grant:
+            admission?.decision === 'auto' || admission?.decision === 'remember'
+              ? admission.scope.key
+              : undefined,
+          remember: admission?.decision === 'remember' ? admission.scope : undefined,
           share: input.share && context.length > 0,
           digest,
         },
@@ -458,7 +529,13 @@ export class Threads {
 
   async run(input: ThreadsRequest): Promise<ThreadsResult> {
     try {
-      if(input.action==='revoke'||input.action==='admit'||input.action==='pin'||input.action==='account')return await this.accountRequest(input)
+      if (
+        input.action === 'revoke' ||
+        input.action === 'admit' ||
+        input.action === 'pin' ||
+        input.action === 'account'
+      )
+        return await this.accountRequest(input)
       if (input.action === 'switch-preview' || input.action === 'switch')
         return await this.changeKernel(input)
       if (input.action === 'native' || input.action === 'fork') return await this.native(input)
@@ -508,6 +585,11 @@ export class Threads {
         }
         return {
           ok: true,
+          transfers: (await this.ctx.sessionQuery.readSurface(sid as SessionId)).events.flatMap((e) =>
+            e.type === 'user/message' && e.data.source.kind === 'bridge-switch'
+              ? [{ seq: e.seq, time: e.time, summary: e.data.source.summary }]
+              : [],
+          ),
           kernels: this.ctx
             .get('agentBridgeKernelSwitch', false)
             ?.parked?.(sid)
@@ -677,10 +759,10 @@ export class Threads {
         )
     ) {
       const lines = (await this.lines(agent.id)).filter(
-        (l) => l.seq >= slot.share_from! && l.seq < slot.entered_at && transferable(l),
+        (l) => l.seq >= slot.share_from! && l.seq < slot.entered_at && transferable(l, switcher!),
       )
       if (
-        (slot.grant_key && !switcher?.grants().some(g=>g.key===slot.grant_key)) ||
+        (slot.grant_key && !switcher?.grants().some((g) => g.key === slot.grant_key)) ||
         anchor(lines) !== slot.digest ||
         !this.inWorkspace(agent.id, slot.workspace) ||
         switcher?.active(agent.id)?.entered_at !== slot.entered_at ||
@@ -693,7 +775,7 @@ export class Threads {
             kind: 'bridge-switch',
             form: 'notice',
             seq: slot.entered_at,
-            summary: '已同步切换前的可见对话摘录',
+            summary: '已将对话摘录加入请求 · 接收配置 ' + selected.provider.slice(-6),
           },
           content: [
             {
