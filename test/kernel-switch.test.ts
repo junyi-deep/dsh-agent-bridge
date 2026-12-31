@@ -720,3 +720,107 @@ test('selection receipts normalize only absent root depth and still bind exact o
   data = { ...selection, provider: 'acp-two' }
   assert.equal(await verify(), false)
 })
+
+function manageAccounts(f: Awaited<ReturnType<typeof fixture>>) {
+  let active = claude.provider
+  const records = new Map([claude, second].map(({ provider }, index) => [provider, {
+    id: provider.slice(4), provider, kernel: 'claude', route: 'native', account: index ? 'work' : 'home',
+    accountProvider: 'isolated', persistent: true, available: true,
+  }]))
+  f.ctx.provide('bridgeProfiles', {
+    lookup: (provider: string) => records.get(provider),
+    target: (source: {kernel: string, route: string}, account?: string) =>
+      [...records.values()].find(r => r.available && r.kernel === source.kernel && r.route === source.route &&
+        (account ? account === r.account : r.provider === active)),
+  } as never)
+  return {
+    records,
+    select: (target: Target) => { active = target.provider },
+    request: async (action: string, data: object = {}) => threadsResult.parse(await f.threads.run(
+      threadsRequest.parse({sid, action, ...data}),
+    )),
+  }
+}
+
+test('pinning an account survives restart, blocks a missing pin and follows the new default only on send', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  assert.equal((await a.request('pin', {provider: claude.provider})).ok,true)
+  f.reopen()
+  a.select(second)
+  assert.equal((await a.request('admit')).ok, true)
+  a.records.get(claude.provider)!.available = false
+  const failed = await a.request('admit')
+  assert.equal(failed.ok,false)
+  assert.match(failed.note!,/固定.*登录/)
+  assert.equal((await a.request('pin',{provider:null})).ok,true)
+  assert.deepEqual(f.model.current(),claude)
+  const challenge = await a.request('admit')
+  assert.equal(challenge.account?.target?.provider,second.provider)
+  assert.equal(challenge.switch?.messages,2)
+  assert.deepEqual(f.model.current(),claude)
+  const agreed = await a.request('admit',{revision:challenge.switch!.revision,decision:'none'})
+  assert.equal(agreed.ok,true,agreed.note)
+  assert.deepEqual(f.model.current(),second)
+  await f.guard(second)
+  const msg = createUserMessage({source:{kind:'user'},content:[{type:'text',text:'go'}]})
+  assert.deepEqual((await f.threads.prepare(f.agent,msg,signal,second)).extra,[])
+})
+
+test('a removed source cannot block a fresh target, but uncertainty still prevents switching', async t => {
+  const f=await fixture(t)
+  const a=manageAccounts(f)
+  assert.equal((await a.request('admit')).ok,true)
+  a.select(second)
+  a.records.delete(claude.provider)
+  f.profiles.delete('claude')
+  await f.store.beginDispatch({dshSessionId:sid,key:'lost',state:'dispatch-uncertain',createdAt:1,...claude})
+  assert.equal((await a.request('admit')).ok,false)
+  await f.store.settleDispatch(sid,'lost')
+  const result=await a.request('admit')
+  assert.equal(result.ok,true,result.note)
+  const changed=await a.request('admit',{decision:'none',revision:result.switch!.revision})
+  assert.equal(changed.ok,true,changed.note)
+  await f.guard(second)
+  assert.equal(await f.store.readLatestBinding(sid),undefined)
+})
+
+test('remembered history is directional, limited to new dialogue, revocable, and survives restart', async t => {
+  const f=await fixture(t)
+  const a=manageAccounts(f)
+  const msg=createUserMessage({source:{kind:'user'},content:[{type:'text',text:'go'}]})
+  const send=async(to:Target,body:string,decision?:'once'|'none'|'remember')=>{
+    a.select(to)
+    const result=await a.request('admit')
+    assert.equal(result.ok,true,result.note)
+    if(decision){
+      assert.ok(result.switch?.messages)
+      const accepted=await a.request('admit',{revision:result.switch.revision,decision})
+      assert.equal(accepted.ok,true,accepted.note)
+    } else assert.equal(result.switch,undefined)
+    assert.deepEqual(f.model.current(),to)
+    const {extra}=await f.threads.prepare(f.agent,msg,signal,to)
+    extra.forEach(m=>f.session.append('user/message',m))
+    f.accept(to,body)
+    if(!await f.store.readLatestBinding(sid))await f.bind(to,'native-second')
+    return JSON.stringify(extra)
+  }
+  f.accept(claude,'API_KEY=sk-donotcopy1234567890')
+  const first=await send(second,'from B','remember')
+  assert.match(first,/original/)
+  assert.doesNotMatch(first,/private|donotcopy/)
+  f.reopen()
+  const back=await send(claude,'more A','once')
+  assert.match(back,/from B/)
+  assert.doesNotMatch(back,/original/)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId,'native-claude')
+  const auto=await send(second,'second B')
+  assert.match(auto,/more A/)
+  assert.doesNotMatch(auto,/original|from B/)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId,'native-second')
+  const grants=(await a.request('account')).grants!
+  assert.equal(grants.length,1)
+  assert.equal((await a.request('revoke',{key:grants[0]!.key})).ok,true)
+  assert.equal(await send(claude,'last A','none'),'[]')
+  await send(second,'last B','once')
+})

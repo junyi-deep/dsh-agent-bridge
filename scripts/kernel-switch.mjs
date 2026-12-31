@@ -36,10 +36,24 @@ const tables = [
 ]
 const schema =
   `
+CREATE TABLE IF NOT EXISTS bridge_history_grants (
+  scope TEXT PRIMARY KEY, endpoints TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS bridge_account_pins (
+  sid TEXT NOT NULL, kernel TEXT NOT NULL, provider TEXT NOT NULL, PRIMARY KEY (sid,kernel)
+) STRICT;
+CREATE TABLE IF NOT EXISTS bridge_account_origins (
+  sid TEXT NOT NULL, provider TEXT NOT NULL, identity TEXT NOT NULL, PRIMARY KEY (sid,provider)
+) STRICT;
+CREATE TRIGGER IF NOT EXISTS bridge_account_delete AFTER INSERT ON deleted_sessions
+BEGIN
+  DELETE FROM bridge_account_pins WHERE sid=NEW.session_id;
+  DELETE FROM bridge_account_origins WHERE sid=NEW.session_id;
+END;
 CREATE TABLE IF NOT EXISTS bridge_kernel_slots (
   sid TEXT NOT NULL, route TEXT NOT NULL, workspace TEXT NOT NULL,
   provider TEXT NOT NULL, model TEXT NOT NULL, effort TEXT, native_id TEXT,
-  entered_at INTEGER NOT NULL, left_at INTEGER, payload TEXT, share_from INTEGER, digest TEXT,
+  entered_at INTEGER NOT NULL, left_at INTEGER, payload TEXT, share_from INTEGER, digest TEXT, grant_key TEXT,
   PRIMARY KEY (sid, route),
   CHECK ((left_at IS NULL) = (payload IS NULL))
 ) STRICT;
@@ -194,7 +208,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
     }
   }
 
-  function validate(sid, workspace, provider, rows, expectedId) {
+  function validate(sid, workspace, provider, rows, expectedId, departing = false) {
     const binding = rows.bindings && sidecar.parseBindingRow(rows.bindings)
     if (rows.bindings) {
       check(
@@ -207,7 +221,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
       )
       const profile = profiles.get(binding.profileId)
       const config = profile?.readConfig()
-      check(
+      if (!departing) check(
         config &&
           profile.matchesExecutionHost(binding) &&
           hooks.compatible(binding.launchFingerprint, profile.launchFingerprint(config)),
@@ -241,10 +255,15 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
     const current = agent.model?.current?.()
     const header = agent.session.requestHeader()?.config
     const slot = active(sid, db)
+    // A recorded identity may be retired. Its binding can be parked but must
+    // pass full validation if it is ever restored.
+    const recorded = current && hasSlots(db) && db.prepare(
+      'SELECT 1 FROM bridge_account_origins WHERE sid=? AND provider=?',
+    ).get(sid,current.provider)
     check(
       agent.session.header.origin === undefined &&
         !agent.session.header.parentSession &&
-        header &&
+        (header || recorded) &&
         current &&
         owner(agent, workspace) &&
         (!slot || slot.workspace === workspace),
@@ -253,15 +272,15 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
     check(
       route(current.provider) !== route(target.provider) &&
         installed(target.provider) &&
-        installed(current.provider),
+        (recorded || installed(current.provider)),
     )
-    check((slot?.route ?? route(header.provider)) === route(current.provider), '请先选回上次使用的内核。')
+    check((slot?.route ?? route(header?.provider ?? current.provider)) === route(current.provider), '请先选回上次使用的内核。')
     check(!db.prepare('SELECT 1 FROM pending_permission_withdrawals WHERE dsh_session_id=?').get(sid), busy)
     check(!db.prepare('SELECT 1 FROM deleted_sessions WHERE session_id=?').get(sid), changed)
     const rows = snapshot(db, sid)
-    const original = validate(sid, workspace, current.provider, rows, slot?.native_id)
+    const original = validate(sid, workspace, current.provider, rows, slot?.native_id, !!recorded && !installed(current.provider))
     if (route(current.provider) !== 'dsh')
-      check(original || slot?.native_id === null, '请先完成原内核的首次连接。')
+      check(original || slot?.native_id === null || recorded, '请先完成原内核的首次连接。')
     const prior = parked(sid, db).find((r) => r.route === route(target.provider))
     check(!prior || prior.workspace === workspace)
     const restoreRows = prior ? JSON.parse(prior.payload) : {}
@@ -274,7 +293,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
         }
       : target
     const saved =
-      original && header.provider === current.provider && header.model !== current.model ? header : current
+      original && header?.provider === current.provider && header.model !== current.model ? header : current
     return {
       db,
       prior,
@@ -314,6 +333,8 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
             digest(prior ?? null),
         changed,
       )
+      if(options.remember) db.prepare('INSERT OR REPLACE INTO bridge_history_grants VALUES (?,?)')
+        .run(options.remember.key, JSON.stringify(options.remember))
       const previous = active(sid, db)
       check(!previous || previous.route === route(current.provider), changed)
       db.prepare('DELETE FROM bridge_kernel_slots WHERE sid=? AND route IN (?,?)').run(
@@ -339,8 +360,8 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
       )
       db.prepare(
         `INSERT INTO bridge_kernel_slots
-        (sid, route, workspace, provider, model, effort, native_id, entered_at, share_from, digest)
-        VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        (sid, route, workspace, provider, model, effort, native_id, entered_at, share_from, digest, grant_key)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
       ).run(
         sid,
         route(selection.provider),
@@ -350,14 +371,42 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
         selection.reasoningEffort ?? null,
         returnId,
         at,
-        options.share ? before.from : null,
+        options.share ? options.from : null,
         options.share ? options.digest : null,
+        options.grant ?? null,
       )
       restore(db, sid, restoreRows)
     })
   }
 
+  function database() {
+    const db = sidecar.ensureDb()
+    if (!hasSlots(db)) db.exec(schema)
+    return db
+  }
   return {
+    identity(sid, provider, source) {
+      const db = database()
+      if (source) db.prepare('INSERT OR IGNORE INTO bridge_account_origins VALUES (?,?,?)')
+        .run(sid,provider,JSON.stringify(source))
+      const row = db.prepare('SELECT identity FROM bridge_account_origins WHERE sid=? AND provider=?').get(sid,provider)
+      return row && JSON.parse(row.identity)
+    },
+    grants() {
+      return database().prepare('SELECT endpoints FROM bridge_history_grants').all().map(row=>JSON.parse(row.endpoints))
+    },
+    revoke(key) {
+      database().prepare('DELETE FROM bridge_history_grants WHERE scope=?').run(key)
+    },
+    pinned(sid,kernel) {
+      return database().prepare('SELECT provider FROM bridge_account_pins WHERE sid=? AND kernel=?').get(sid,kernel)?.provider
+    },
+    pin(sid,kernel,provider) {
+      check(!switching.has(sid),busy)
+      const db = database()
+      if (provider) db.prepare('INSERT OR REPLACE INTO bridge_account_pins VALUES (?,?,?)').run(sid,kernel,provider)
+      else db.prepare('DELETE FROM bridge_account_pins WHERE sid=? AND kernel=?').run(sid,kernel)
+    },
     gate,
     active,
     count(provider) {

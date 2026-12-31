@@ -6,6 +6,10 @@ const sid = { sid: id }
 const destination = { ...sid, provider: id, model: id, from: id }
 const revision = z.string().regex(/^[a-f0-9]{64}$/)
 export const threadsRequest = z.discriminatedUnion('action', [
+  z.strictObject({action:z.literal('revoke'),...sid,key:revision}),
+  z.strictObject({action:z.literal('account'),...sid}),
+  z.strictObject({action:z.literal('pin'),...sid,provider:id.nullable()}),
+  z.strictObject({action:z.literal('admit'),...sid,revision:revision.optional(),decision:z.enum(['none','once','remember']).optional()}),
   z.strictObject({ action: z.literal('switch-preview'), ...destination }),
   z.strictObject({ action: z.literal('switch'), ...destination, revision, share: z.boolean() }),
   z.strictObject({ action: z.literal('find'), ...sid, query: z.string().max(240) }),
@@ -49,8 +53,11 @@ export const link = z.object({
   native: z.literal(true).optional(),
 })
 export const threadRow = session.extend({ workspace: z.string(), link: link.optional() })
+const identity = z.object({provider:id,account:id,kernel:id,route:id,accountProvider:id,persistent:z.boolean()})
 export const threadsResult = z.object({
   ok: z.boolean(),
+  grants:z.array(z.object({key:revision,source:identity,target:identity})).optional(),
+  account: z.object({source:identity,target:identity.optional(),pinned:id.optional()}).optional(),
   note: z.string().optional(),
   sid: id.optional(),
   token: z.string().optional(),
