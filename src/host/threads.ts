@@ -371,8 +371,20 @@ export class Threads {
       if (!current() || source?.provider !== input.from || route(input.from) === route(provider))
         return invalid('请在会话空闲时重新选择目标内核。')
       const target = { provider, model }
-      const plan = store.preview(agent, space.id, target)
+      let plan = store.preview(agent, space.id, target)
       const external = route(provider) !== 'dsh'
+      let available: string[] | undefined
+      if (admission && !plan.resume) {
+        // A fresh account may have a disjoint catalog. A verified thread,
+        // however, keeps its saved model even when it cannot be used today.
+        available = await this.host.models(provider)
+        if (!this.host.resolveSelection(provider, available, model)) {
+          const fallback = this.host.resolveSelection(provider, available)
+          if (!fallback) return invalid('目标账号暂无可用模型，请检查登录和连接。')
+          target.model = fallback
+          plan = store.preview(agent, space.id, target)
+        }
+      }
       // A remembered direction never authorizes earlier providers' segments.
       const from = admission ? Math.max(plan.from, store.active(sid)?.entered_at ?? 0) : plan.from
       const context = external
@@ -390,7 +402,7 @@ export class Threads {
         }
       }
       if (input.revision !== revision) return invalid('历史或绑定已变化，请重新选择内核。')
-      const models = await this.host.models(provider)
+      const models = available ?? (await this.host.models(provider))
       if (
         !(external ? this.host.resolveSelection(provider, models, plan.model) : models.includes(plan.model))
       )

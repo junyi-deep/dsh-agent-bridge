@@ -134,8 +134,8 @@ async function fixture(t: TestContext, sid = 'chat-original') {
     agent: async () => agent,
     catalog: async () => ({ sessions: [{ id: sid, wid: workspaceId }], workspaces: [] }),
     models: async () => ['sonnet', 'gpt', 'chat', 'dsh-acp:current-config'],
-    resolveSelection: (_provider: string, models: string[], name: string) =>
-      models.includes(name) ? name : undefined,
+    resolveSelection: (_provider: string, models: string[], name?: string) =>
+      !name ? models[0] : models.includes(name) ? name : undefined,
   } as unknown as NativeHost
   const threads = new Threads(ctx, host, signal, { get: () => undefined, put: async () => {} })
   function accept(target: Target, body: string) {
@@ -205,6 +205,7 @@ async function fixture(t: TestContext, sid = 'chat-original') {
   await bind(claude, 'native-claude')
   return {
     ctx,
+    host,
     agent,
     accept,
     bind,
@@ -1022,6 +1023,24 @@ test('pinning an account survives restart, blocks a missing pin and follows the 
   await f.guard(second)
   const msg = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'go' }] })
   assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
+})
+
+test('an unbound account follows its own available model when the source model is missing', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  f.host.models = async () => ['kimi-k2']
+  const review = await a.request('admit')
+  assert.equal(review.switch?.model, 'kimi-k2')
+  const sent = await a.request('admit', { decision: 'none', revision: review.switch!.revision })
+  assert.ok(sent.ok, sent.note)
+  assert.deepEqual(f.model.current(), { provider: second.provider, model: 'kimi-k2' })
+  f.accept({ ...second, model: 'kimi-k2' }, 'continue')
+  await f.bind(second, 'native-second')
+  a.select(claude)
+  const resume = await a.request('admit')
+  assert.equal(resume.switch?.model, claude.model)
+  assert.equal((await a.request('admit', { decision: 'none', revision: resume.switch!.revision })).ok, false)
 })
 
 test('a removed source cannot block a fresh target, but uncertainty still prevents switching', async (t) => {
