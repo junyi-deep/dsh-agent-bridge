@@ -410,7 +410,7 @@ export interface AcpAuditTimelinePage {
  * never authorizes execution; it is an observable Agent activity record. */
 export type AcpActivityKindView =
   'tool' | 'plan' | 'terminal' | 'diff' | 'resource' | 'delegated' | 'review-decline' | 'review-decision' | 'other'
-export type AcpActivityStatusView = 'running' | 'completed' | 'failed' | 'cancelled' | 'unfinished'
+export type AcpActivityStatusView = 'running' | 'completed' | 'failed' | 'cancelled' | 'unfinished' | 'rejected' | 'unknown'
 export interface AcpActivityView {
   /** Large detail is fetched on expansion, at this exact revision. */
   readonly detailDeferred?: boolean

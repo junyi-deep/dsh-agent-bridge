@@ -546,7 +546,7 @@ async function profileStreams(
       emit: (toolCallId: string, status: string, fields?: object) => void,
     ): Promise<void>
   },
-  first?: { id: string; kernel: 'claude' | 'codex'; custom?: boolean },
+  first?: { id: string; kernel: 'claude' | 'codex'; custom?: boolean; outcomes?: boolean },
 ) {
   const { plugin, events, activity } = eventObserver()
   const listener = f.ctx.plugin(plugin)
@@ -678,6 +678,13 @@ async function profileStreams(
               })
               assert.deepEqual(answer, { outcome: { outcome: 'selected', optionId: 'no' } })
               report('private-rejected', 'failed')
+              if (first?.outcomes) {
+                for (const outcome of ['cancelled', 'unknown']) {
+                  report(outcome, 'in_progress')
+                  report(outcome, 'failed', { _meta: { 'dsh/outcome': outcome } })
+                  report(outcome, 'failed')
+                }
+              }
             }
             send({
               method: 'session/update',
@@ -818,6 +825,27 @@ test(
     assert.equal((await store.readLatestBinding(sid)).binding.committedPromptOrdinal, 2)
   },
 )
+
+test('durable activity agrees with the observer after reopening rejected, cancelled, and uncertain tool calls', async (t) => {
+  const f = await fixture(t)
+  const { a, send, activity } = await profileStreams(t, f, undefined, {
+    id: 'synthetic',
+    kernel: 'claude',
+    custom: true,
+    outcomes: true,
+  })
+  await send(a)
+  f.reopen()
+  const records = await f.store.activityPage(sid, 0)
+  const terminal = (status: string) => !['running', 'in_progress'].includes(status)
+  const persisted = records
+    .filter((r: { kind: string }) => r.kind === 'tool')
+    .map((r: { status: string }) => r.status)
+    .filter(terminal)
+  const observed = activity.map((a) => a.state).filter(terminal)
+  assert.deepEqual(observed, ['completed', 'failed', 'rejected', 'cancelled', 'unknown', 'unknown'])
+  assert.deepEqual(persisted, observed)
+})
 
 test('only a current MCP receipt joins its matching DSH execution, once, even for parallel identical calls', async (t) => {
   const f = await fixture(t)

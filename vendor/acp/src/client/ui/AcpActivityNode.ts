@@ -98,6 +98,8 @@ function statusLabel(status: AcpActivityView['status'], t: ActivityNodeProps['t'
     failed: 'activity.status.failed',
     cancelled: 'activity.status.cancelled',
     unfinished: 'activity.status.unfinished',
+    unknown: 'activity.status.unknown',
+    rejected: 'activity.status.rejected',
   } as const
   return t(key[status])
 }
@@ -241,7 +243,7 @@ function failedCommandSummary(output: string, code: number, t?: ActivityNodeProp
 function dotState(status: AcpActivityView['status']): StateDotState {
   if (status === 'running') return 'ongoing'
   if (status === 'completed') return 'done'
-  if (status === 'cancelled' || status === 'unfinished') return 'warning'
+  if (status === 'cancelled' || status === 'unfinished' || status === 'unknown' || status === 'rejected') return 'warning'
   return 'error'
 }
 
@@ -388,7 +390,7 @@ export type ActivityPresentationRow = AcpActivityView & {
 
 /** Unknown tool outcomes stay in the ACP activity surface; never fabricate a native result block. */
 export function usesNativeActivityToolProjection(row: Pick<AcpActivityView, 'kind' | 'status'>): boolean {
-  return row.kind === 'tool' && row.status !== 'unfinished'
+  return row.kind === 'tool' && !['unfinished', 'rejected', 'unknown'].includes(row.status)
 }
 
 function rootKey(row: AcpActivityView, toolCallId: string): string {
@@ -1130,7 +1132,7 @@ export function nativeActivityToolBlock(
   translateOutput?: ActivityNodeProps['t'],
   value: unknown = detailValue(row),
 ): ToolCallBlock {
-  if (row.status === 'unfinished')
+  if (row.status === 'unfinished' || row.status === 'unknown' || row.status === 'rejected')
     throw new Error('An ACP activity without a reported result cannot be projected as a native tool result')
   const detail = record(value) ? value : {}
   const externalDelegations = Array.isArray(detail.externalDelegations)

@@ -3,7 +3,7 @@
 import type { AcpProgramCalls } from '../../contract/program-calls.ts'
 import type { HostFileDiff } from '../tools/file-diff-receipts.ts'
 
-export type AcpToolCallStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+export type AcpToolCallStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'rejected' | 'unknown'
 export type AcpToolCallPatchStatus = AcpToolCallStatus | 'in_progress'
 
 export interface AcpToolCallPatch {
@@ -31,7 +31,7 @@ export interface AcpToolCallSnapshot extends AcpToolCallPatch {
   readonly providerStatus?: 'failed'
 }
 
-const terminalStatuses = new Set<AcpToolCallStatus>(['completed', 'failed', 'cancelled'])
+const terminalStatuses = new Set<AcpToolCallStatus>(['completed', 'failed', 'cancelled', 'rejected', 'unknown'])
 
 function normalizedStatus(value: AcpToolCallPatchStatus | null | undefined): AcpToolCallStatus | undefined {
   if (value === undefined || value === null) return undefined

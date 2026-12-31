@@ -19,7 +19,7 @@ const ACP_ACTIVITY_REF_MAX = 512 as const
 
 export type AcpActivityKind =
   'tool' | 'plan' | 'terminal' | 'diff' | 'resource' | 'delegated' | 'review-decline' | 'review-decision' | 'other'
-export type AcpActivityStatus = 'running' | 'completed' | 'failed' | 'cancelled' | 'unfinished'
+export type AcpActivityStatus = 'running' | 'completed' | 'failed' | 'cancelled' | 'unfinished' | 'rejected' | 'unknown'
 export interface AcpActivityRecord {
   readonly display?: AcpActivityPresentation
   /** First-seen insertion boundary in the native assistant content; absent on legacy records. */
@@ -723,6 +723,8 @@ const ACP_ACTIVITY_STATUSES: readonly AcpActivityStatus[] = [
   'failed',
   'cancelled',
   'unfinished',
+  'rejected',
+  'unknown',
 ]
 
 function isActivityKind(value: unknown): value is AcpActivityKind {
@@ -734,7 +736,7 @@ function isActivityStatus(value: unknown): value is AcpActivityStatus {
 }
 
 function isTerminalActivityStatus(value: AcpActivityStatus): boolean {
-  return value === 'completed' || value === 'failed' || value === 'cancelled' || value === 'unfinished'
+  return value !== 'running'
 }
 
 function validateActivityFilter(filter: AcpActivityFilter): void {

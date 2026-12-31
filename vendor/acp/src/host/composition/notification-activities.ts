@@ -20,6 +20,7 @@ export function activityRawDetail(value: unknown): string {
 }
 
 export function activityStatus(value: unknown): AcpActivityStatus {
+  if (value === 'rejected' || value === 'unknown') return value
   if (value === 'completed') return 'completed'
   if (value === 'failed') return 'failed'
   if (value === 'cancelled') return 'cancelled'
@@ -28,7 +29,7 @@ export function activityStatus(value: unknown): AcpActivityStatus {
 }
 
 export function isTerminalActivityStatus(value: AcpActivityStatus): boolean {
-  return value === 'completed' || value === 'failed' || value === 'cancelled' || value === 'unfinished'
+  return value !== 'running'
 }
 
 export interface NormalizedActivity {

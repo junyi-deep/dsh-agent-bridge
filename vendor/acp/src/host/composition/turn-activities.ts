@@ -189,7 +189,7 @@ export function turnActivities(host: TurnActivityHost) {
     // leave missing results explicit instead of inferring execution exit.
     for (const activity of currentActivities.values()) {
       if (activity.kind !== 'plan' && !isTerminalActivityStatus(activity.status))
-        scheduleActivity({ ...activity, status: 'unfinished' })
+        scheduleActivity({ ...activity, status: activity.kind === 'tool' ? 'unknown' : 'unfinished' })
     }
   }
   const toolStartObservations = new Map<string, { anchor: string; seq: number }>()
@@ -277,18 +277,25 @@ export function turnActivities(host: TurnActivityHost) {
     if (isToolUpdate) {
       const program = (update as typeof update & { [hostProgramCalls]?: AcpProgramCalls | null })[hostProgramCalls]
       const file = (update as typeof update & { [hostFileDiff]?: HostFileDiff | null })[hostFileDiff]
+      // Normalize once, before sparse patches reach either the observer or
+      // the durable activity journal. Later patches cannot overwrite a terminal.
+      const outcome = update._meta?.['dsh/outcome']
+      const status = update.status === 'failed' &&
+        (outcome === 'rejected' || outcome === 'cancelled' || outcome === 'unknown')
+          ? outcome
+          : update.status
       const patch: AcpToolCallPatch = {
         callId: toolId,
         ...(update.title === undefined ? {} : { title: update.title }),
         ...(update.name === undefined ? {} : { name: update.name }),
         ...(update.kind === undefined ? {} : { kind: update.kind }),
-        ...(update.status === undefined
+        ...(status === undefined
           ? {}
           : {
               status:
                 isCodeBuddyConnection(profile, runtime.agentInfo?.name) && codeBuddyBashFailed(update)
                   ? 'failed'
-                  : update.status,
+                  : status,
             }),
         ...(update.rawInput === undefined ? {} : { rawInput: update.rawInput }),
         ...(update.rawOutput === undefined ? {} : { rawOutput: update.rawOutput }),
@@ -298,15 +305,12 @@ export function turnActivities(host: TurnActivityHost) {
         ...(update.content === undefined ? {} : { content: update.content }),
       }
       toolCall = toolCallReducer.apply(patch, { externalSignalAborted: host.signal?.aborted === true })
-      const outcome = update._meta?.['dsh/outcome']
       const mcp = (update as typeof update & { [observedMcp]?: McpObservation })[observedMcp]
       host.toolPrompt?.observe({
         ...toolCall,
         sessionUpdate: 'tool_call',
         toolCallId: toolId,
-        status: outcome === 'rejected' || outcome === 'cancelled' || outcome === 'unknown'
-          ? outcome
-          : toolCall.providerStatus ?? (toolCall.status === 'running' ? 'in_progress' : toolCall.status),
+        status: toolCall.status === 'running' ? 'in_progress' : toolCall.status,
       }, mcp ?? (update._meta?.is_mcp_tool_call || update.name?.startsWith('mcp__') ? {} : undefined))
       const terminal = isTerminalActivityStatus(activityStatus(toolCall.status))
       const previousTerminal = toolContentBoundaries.get(toolId)
