@@ -486,6 +486,8 @@ test('history preview and pending excerpt stay with the exact local profile, eve
   assert.deepEqual(selected, [{ provider: replacement, model: 'm' }])
   assert.equal((await send('next', 'owner', 'test', old)).length, 1)
   assert.equal((await send('next', 'owner', 'test', replacement)).length, 2)
+  profiles.commandScope = () => undefined
+  assert.equal((await send('next', 'owner', 'test', replacement)).length, 1)
   profiles.ids.delete('claude/acp')
   assert.equal((await send('next', 'owner', 'test', replacement)).length, 1)
 })
