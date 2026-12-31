@@ -4,6 +4,9 @@ import { dirname, join } from 'node:path'
 import { after, before, test, type TestContext } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { eventObserver } from './fixtures/event-observer.ts'
+import { freshSession } from './fixtures/session.ts'
 import { defineTool, ToolsService } from '@deepseek-ai/dsh-tools'
 import { ToolStep, NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -243,6 +246,76 @@ test('Codex approvals match the wire name while presenting the native name', asy
   assert.equal(lease.elicitationToolName(legacyRequest, toolCall), undefined)
   assert.equal(lease.elicitationToolName(request, legacyCall), undefined)
   assert.equal(lease.elicitationToolName({ ...request, message: 'different question' }, toolCall), undefined)
+})
+
+test('a DSH plugin sees host and MCP execution, but only logged calls enter session history', async (t) => {
+  const { createDshToolBridge } = await import(pathToFileURL(join(dest, 'lib/host/tools/bridge.js')).href)
+  const ctx = new Context()
+  const session = await freshSession(t, ctx, 'observer-session')
+  const agent = { id: session.id, session, inbox: { nextStep: [], nextTurn: [] } } as unknown as Agent
+  ctx.provide('systemPrompt', { tools() {} } as never)
+  ctx.provide('agents', {
+    get: (id: string) => (id === agent.id ? agent : undefined),
+    withInitiator: (_: unknown, invoke: () => unknown) => invoke(),
+  } as never)
+  const service = ctx.plugin(ToolsService)
+  await service
+  t.after(() => service.dispose())
+  ctx.tools.setRoot(new NativeToolRegistry())
+  const tool = defineTool({
+    name: 'observe_ping',
+    description: 'Return a fixed response',
+    parameters: {},
+    host: 'independent',
+    output: { schema: { type: 'string' }, render: (_, text) => [{ type: 'text', text }] },
+    async execute() {
+      return 'pong'
+    },
+  })
+  ctx.tools.register(tool)
+  const { plugin, events } = eventObserver()
+  const observer = ctx.plugin(plugin)
+  await observer
+  t.after(() => observer.dispose())
+  const stages = ['tools/pre-execute', 'tools/execute', 'tools/post-execute', 'tools/result']
+  const id = ToolCallId('host-probe')
+  const batch = await ctx.tools.execute({
+    calls: [{ type: 'tool-call', name: tool.name, id, arguments: '{}' }],
+    agent,
+    log: { turn: 1, step: 1 },
+    signal: new AbortController().signal,
+  })
+  assert.equal(batch.results[0]?.result.isError, false)
+  assert.deepEqual(
+    events.splice(0),
+    ['tool/call', ...stages, 'tool/result'].map((type) => ({ type, callId: id })),
+  )
+
+  const admission = { toolStep: ToolStep.capture(ctx.tools, agent), isActive: () => true }
+  const lease = await createDshToolBridge(
+    ctx,
+    agent.id,
+    { mcpCapabilities: { http: true } },
+    'claude',
+    [{ name: tool.name, description: tool.description, parameters: tool.parameters }],
+    () => admission,
+  )
+  const client = new Client({ name: 'observer-client', version: '1.0' })
+  t.after(async () => {
+    lease.endPrompt()
+    await client.close()
+    await lease.close()
+  })
+  lease.beginPrompt(new AbortController().signal)
+  await client.connect(new StreamableHTTPClientTransport(new URL(lease.servers[0].url)))
+  const reply = await client.callTool({ name: tool.name, arguments: {} })
+  assert.deepEqual(reply.content, [{ type: 'text', text: 'pong' }])
+  const callId = events[0]?.callId
+  assert.ok(callId && callId !== id)
+  assert.deepEqual(
+    events,
+    stages.map((type) => ({ type, callId })),
+  )
 })
 
 // A DSH registration can exist for one Agent only. Exercise the actual registry,

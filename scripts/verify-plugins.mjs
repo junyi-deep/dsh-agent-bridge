@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -21,6 +21,13 @@ const id = 'agent-bridge'
 const root = resolve('dist', id),
   pkg = JSON.parse(read(root + '/package.json'))
 const req = createRequire(root + '/package.json')
+// The test observer must never become a second shipped plugin, even in a bundle.
+for (const path of readdirSync(root, { recursive: true })) {
+  assert.doesNotMatch(path, /(^|[/\\])(?:test|fixtures)(?:[/\\]|$)|event-observer/)
+  const file = resolve(root, path)
+  if (statSync(file).isFile() && /\.(?:[cm]?js|json|ya?ml)$/.test(path))
+    assert(!read(file).includes('bridge-test-event-observer'), path)
+}
 const self = await import(pathToFileURL(req.resolve(pkg.name)))
 assert.equal(typeof self.apply, 'function')
 assert(!self.inject.includes('dshAcp'))
