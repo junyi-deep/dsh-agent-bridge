@@ -24,14 +24,15 @@ import { z } from 'zod'
 
 const record = 'plugin:dsh-agent-bridge/history'
 const original = 'plugin:dsh-agent-bridge/native-history'
-const originalSchema = historySnapshot
-  .pick({ id: true, nativeId: true, workspace: true, direct: true })
+const excerptSchema = historySnapshot.extend({ provider: z.string().min(1) })
+const originalSchema = excerptSchema
+  .pick({ id: true, nativeId: true, workspace: true, direct: true, provider: true })
   .extend({ agent: z.enum(['claude', 'codex']) })
 const notice = 'agent-bridge-history'
 
 declare module '@deepseek-ai/dsh-session' {
   interface PluginRecordMap {
-    [record]: HistorySnapshot
+    [record]: z.infer<typeof excerptSchema>
     [original]: z.infer<typeof originalSchema>
   }
 }
@@ -61,10 +62,8 @@ const resumePrefix = 'session-bridge-native-'
 const resumedId = (id: string) => SessionId(resumePrefix + id.slice(0, 40))
 const fail = (note: string): HistoryResult => ({ kind: 'error', note })
 const stale = () => fail('本机历史已变化，请刷新列表并重新预览')
-const revision = (file: HistoryFile, direct?: true) =>
-  digest([file.snapshot, file.title, ...(direct ? ['native'] : [])])
-const provider = (source: Pick<HistorySnapshot, 'agent' | 'direct'>) =>
-  'acp-' + source.agent + (source.direct ? '-native' : '')
+const revision = (file: HistoryFile, provider: string | undefined) =>
+  digest([file.snapshot, file.title, provider])
 
 export function resumeRecord(session: Session, currentProvider: string, workspace: string) {
   if (!session.id.startsWith(resumePrefix)) return
@@ -75,7 +74,7 @@ export function resumeRecord(session: Session, currentProvider: string, workspac
     if (
       data &&
       data.workspace === workspace &&
-      currentProvider === provider(data) &&
+      currentProvider === data.provider &&
       data.id === sourceKey(data.agent, data.nativeId) &&
       session.id === resumedId(data.id)
     )
@@ -91,13 +90,13 @@ export function pendingHistory(session: Session, currentProvider: string) {
   for (const event of events) {
     const stored = pluginRecordOf(event)
     if (stored?.type !== record) continue
-    const parsed = historySnapshot.safeParse(stored.data)
+    const parsed = excerptSchema.safeParse(stored.data)
     if (!parsed.success) return
     const data = parsed.data
     if (
       session.id !== importedId(data.id) ||
       data.id !== sourceKey(data.agent, data.nativeId) ||
-      currentProvider !== provider(data)
+      currentProvider !== data.provider
     )
       return
     const label =
@@ -187,7 +186,8 @@ export class SessionHistory {
           if (
             !space ||
             !resumeRecord(agent.session, modelSelection.provider, space.id) ||
-            !nativeProfile(ctx, modelSelection.provider)
+            !nativeProfile(ctx, modelSelection.provider) ||
+            !this.localProviders().has(modelSelection.provider)
           )
             throw Error('请使用原内核和原工作区继续此会话。')
         }
@@ -203,12 +203,34 @@ export class SessionHistory {
           if (typeof m.source.rpcId === 'string' && m.source.rpcId.startsWith('bridge-command-')) return false
           return !m.content.some((c) => c.type === 'text' && c.text.trimStart().startsWith('/'))
         })
-        if (!accepted) return decision
+        if (!accepted || !this.localProviders().has(modelSelection.provider)) return decision
         const history = pendingHistory(agent.session, modelSelection.provider)
         return history ? { ...decision, messages: [history, ...decision.messages] } : decision
       },
       { global: true },
     )
+  }
+
+  // History scans the machine login only. A different active account, a
+  // custom command with the same label or an occupied provider cannot own it.
+  private provider(kernel: HistorySnapshot['agent'], direct?: true) {
+    const profile = this.ctx
+      .get('bridgeProfiles', false)
+      ?.target({ kernel, route: direct ? 'native' : 'acp' }, 'default')
+    if (!profile || (direct && nativeProfile(this.ctx, profile.provider) !== kernel)) return
+    return profile.provider
+  }
+
+  private localProviders() {
+    const providers = new Map<string, HistorySnapshot['agent']>()
+    for (const kernel of historyEngines) {
+      const base = this.provider(kernel)
+      if (base) providers.set(base, kernel)
+      if (kernel !== 'claude' && kernel !== 'codex') continue
+      const direct = this.provider(kernel, true)
+      if (direct) providers.set(direct, kernel)
+    }
+    return providers
   }
 
   private workspaces() {
@@ -240,7 +262,7 @@ export class SessionHistory {
     const work = current()
     if (!agent || !work || agent.session.header.origin === 'subagent') return
     const source = resumeRecord(agent.session, provider, work.id)
-    if (!source || source.agent !== kernel) return
+    if (!source || source.agent !== kernel || this.provider(kernel, source.direct) !== provider) return
     const id = source.nativeId
     if (!(await new NativeFeed(this.home).read({ kernel, cwd, id })) || !(await this.available(kernel, id)))
       return
@@ -267,21 +289,20 @@ export class SessionHistory {
     const result: Bindings = new Map()
     const journal = this.ctx.get('bridgeAcp' as never, false) as Journal | undefined
     const switcher = this.ctx.get('agentBridgeKernelSwitch', false)
-    const engine = (value?: string) =>
-      value && (historyEngines.find((a) => value === 'acp-' + a) ?? nativeProfile(this.ctx, value))
     if (!keys.size) return result
     for (const sid of [...this.ctx.workspaceRegistry.archivedSessionIds, ...attached.map((a) => a.sid)]) {
       const key = created.get(sid)
       if (key) result.set(key, sid)
     }
     if (!journal?.recoverySnapshot) return result
+    const providers = this.localProviders()
     const scoped = new Set(Array.from(keys.values(), (s) => s.workspace))
     for (let i = 0; i < attached.length; i += 6) {
       await Promise.all(
         attached.slice(i, i + 6).map(async ({ sid, wid }) => {
           if (!scoped.has(wid)) return
           for (const saved of switcher?.parked?.(sid) ?? []) {
-            const agent = engine(saved.provider)
+            const agent = providers.get(saved.provider)
             if (!agent || !saved.nativeId) continue
             const id = sourceKey(agent, saved.nativeId)
             if (keys.get(id)?.workspace === wid) result.set(id, sid)
@@ -289,7 +310,7 @@ export class SessionHistory {
           let key = useCache && !switcher?.active?.(sid) ? this.bound.get(sid) : undefined
           if (key === undefined) {
             const entry = await journal.recoverySnapshot(sid).catch(() => undefined)
-            const agent = engine(entry?.provider)
+            const agent = entry?.provider && providers.get(entry.provider)
             key =
               agent && entry?.dshSessionId === sid && entry.acpSessionId
                 ? sourceKey(agent, entry.acpSessionId)
@@ -313,18 +334,19 @@ export class SessionHistory {
 
   private async commit(request: Commit, file: HistoryFile): Promise<HistoryResult> {
     const { id, workspace, model, direct } = request
-    if (revision(file, direct) !== request.revision) return stale()
+    const provider = this.provider(file.snapshot.agent, direct)
+    if (revision(file, provider) !== request.revision) return stale()
     const known = (await this.bindings([file])).get(id)
     if (known) return this.existing(known, workspace)
-    const selected = { provider: provider({ ...file.snapshot, direct }), model }
-    if (direct && !nativeProfile(this.ctx, selected.provider)) return stale()
+    if (!provider) return stale()
+    const selected = { provider, model }
     if (!(await this.host.models(selected.provider)).includes(model))
       return fail('所选模型已不可用，请重新选择')
     await this.ctx.llm.resolveCallConfig(selected)
     const work = this.workspaces().find((w) => w.id === workspace)
     if (!work) return stale()
     const fresh = await reread(file, new Map([[resolve(work.path), workspace]]))
-    if (!fresh || revision(fresh, direct) !== request.revision) return stale()
+    if (!fresh || revision(fresh, provider) !== request.revision) return stale()
     const resume = request.action === 'resume'
     if (resume) {
       const kernel = nativeProfile(this.ctx, selected.provider)
@@ -335,6 +357,7 @@ export class SessionHistory {
         return fail('会话已绑定或仍由其他客户端占用。请先关闭原会话，或通过 @ 联系它。')
     }
     if (!this.workspaces().some((w) => w.id === workspace && w.path === work.path)) return stale()
+    if (this.provider(file.snapshot.agent, direct) !== provider) return stale()
     const sid = resume ? resumedId(id) : importedId(id)
     const created = await this.ctx.sessionController.create({ sessionId: sid, workspaceId: work.id })
     if (created.sessionId !== sid) return fail('宿主返回了不同的会话，请刷新后重试')
@@ -353,13 +376,20 @@ export class SessionHistory {
       appendPluginRecord(
         agent.session,
         original,
-        originalSchema.parse({ id, agent: kernel, nativeId, workspace, ...(direct ? { direct } : {}) }),
+        originalSchema.parse({
+          id,
+          agent: kernel,
+          nativeId,
+          workspace,
+          provider,
+          ...(direct ? { direct } : {}),
+        }),
       )
     } else
       appendPluginRecord(
         agent.session,
         record,
-        historySnapshot.parse({ ...fresh.snapshot, ...(direct ? { direct } : {}) }),
+        excerptSchema.parse({ ...fresh.snapshot, provider, ...(direct ? { direct } : {}) }),
       )
     await this.host
       .rename(sid, names[fresh.snapshot.agent] + ' · ' + fresh.title.slice(0, 60))
@@ -424,20 +454,19 @@ export class SessionHistory {
       }
       const assigned = await this.bindings([file])
       const row = historyRows([file], { action: 'list' }, assigned, archived).rows[0]!
-      const base = provider(file.snapshot)
-      const directProvider = provider({ ...file.snapshot, direct: true })
+      const base = this.provider(file.snapshot.agent)
+      const directProvider = this.provider(file.snapshot.agent, true)
       const [baseModels, directModels] = await Promise.all([
-        row.sid ? [] : this.host.models(base).catch(() => []),
-        row.sid || !nativeProfile(this.ctx, directProvider)
-          ? []
-          : this.host.models(directProvider).catch(() => []),
+        row.sid || !base ? [] : this.host.models(base).catch(() => []),
+        row.sid || !directProvider ? [] : this.host.models(directProvider).catch(() => []),
       ])
       if (key !== directoryKey()) return stale()
       if (!row.sid && request.direct && !directModels.length) return stale()
       const direct =
         !row.sid && (request.direct || (!baseModels.length && directModels.length)) ? true : undefined
       const models = direct ? directModels : baseModels
-      const kernel = nativeProfile(this.ctx, direct ? directProvider : base)
+      const provider = direct ? directProvider : base
+      const kernel = provider && nativeProfile(this.ctx, provider)
       const cwd = spaces.find((w) => w.id === row.workspace)?.path
       const native =
         !row.sid &&
@@ -451,7 +480,7 @@ export class SessionHistory {
         row,
         snapshot: file.snapshot,
         models,
-        revision: revision(file, direct),
+        revision: revision(file, provider),
         ...(direct ? { direct } : {}),
         ...(baseModels.length && directModels.length ? { alternate: true } : {}),
         ...(native ? { native: true } : {}),
