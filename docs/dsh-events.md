@@ -1,45 +1,56 @@
-# DSH 事件兼容性核对
+# DSH 工具事件与协议能力
 
-核对基线为 Agent Bridge 0.3.1（012da16）、本地 DSH 0.4.0-rc.1 和内置 ACP Adapter 0.4.0-rc.1.4。本文描述该版本现状，目标设计见[单插件架构](architecture.md)。
+以 DSH 0.4.0-rc.1 为基线。Agent Bridge 优先建议内核使用自己的文件、搜索和终端工具，保留原有沙箱和审批。经授权的 DSH 工具通过当前会话的 MCP 连接补充能力。监听活动不改变执行方，也不会为了统计而再次调用工具。
 
-## 先看谁执行了工具
+## 按执行方选择订阅
 
-| 一次成功的调用 | DSH 工具执行钩子 | 会话日志内成对的工具事件 | 界面如何得知 |
-| --- | --- | --- | --- |
-| DSH Agent Loop 直接调度宿主工具 | 有 | 有 | DSH 标准工具记录 |
-| 外部内核通过 MCP 调用 DSH 工具 | 经过 DSH 调度时有 | 当前桥接调用没有为根调用开启日志 | 内核回报的活动、部分宿主工具自身记录 |
-| Claude Code 自行执行 Bash，或 Codex 自行运行命令 | 内核的活动通知不会触发 | 没有自动生成 | 协议通知、适配器活动日志及 Bridge 工具卡片 |
-| 从历史记录导入对话 | 不重放 | 不补造 | 可见对话文字 |
+| 路径 | 界面显示 | 插件可观察 | 执行前可拦截 | 历史与回放 |
+| --- | --- | --- | --- | --- |
+| DSH 直接调用 | 宿主工具记录 | `tools/*`，开启日志时另有 `session/event` | DSH 工具策略和中间件 | 有日志时可查成对的 `tool/call`、`tool/result` |
+| 三种协议经 MCP 调用 DSH | 内核回报的卡片 | 宿主执行管线，另有下文的活动通知。收到有效回执时可以关联 | 进入宿主工具管线后适用 DSH 策略。撤权会阻断后续调用，结果可能被扣留 | 根调用不写入模型历史。工具自己提交的子调用、文件记录可单独存在 |
+| ACP 自带工具 | 当前主会话的工具通知、活动日志 | 通过 `tool_call` 与 `tool_call_update` 汇总为只读通知 | 仅在对端事先请求权限或提供可用的执行前策略接口时 | 可查看已保存的活动，恢复阶段的历史不再次发出通知 |
+| Claude Code Stream JSON | `tool_use` 与 `tool_result` | 当前主会话的只读通知 | 仅经 CLI 发起的权限请求 | 可查看 DSH 时间线和已保存活动，恢复原线程不重放工具 |
+| Codex App Server | 项目开始、完成与执行结果 | 当前主线程的只读通知 | 仅经 App Server 发起的审批请求 | 可查看已保存活动，加载时可回放可见对话文字 |
+| 历史导入 | 预览及对话摘录 | 会话中的导入记录 | 无工具执行 | 摘录排除调用和结果，打开历史不重新执行工具 |
 
-只连接到外部终端的活跃会话还走[单独的消息与回执路径](live-sessions.md)，不能据此推断终端内的工具事件进入了当前 DSH 会话。
+DSH 正常运行时，消息流和回合可通过 `agent/status`、`agent/assistant-stream` 和 `session/event` 的 `turn/start`、`assistant/message`、`turn/end` 观察。只有会话真正提交的记录会出现在会话事件里。内核内部的多次模型请求、子任务、工具活动与 DSH 回合没有一一对应关系。外部终端的[活跃会话](live-sessions.md)使用独立的消息路径。
 
-## 两种容易混淆的订阅
+成功执行的宿主工具通常依次经过 `tools/pre-execute`、`tools/execute`、`tools/post-execute` 和 `tools/result`。前三者是中间件，拒绝和取消可能跳过部分阶段。会话中的 `tool/result` 包含模型工具响应。Bridge 不为外部活动追加孤立响应，也不代发执行或审批钩子。
 
-- `tools/pre-execute`、`tools/execute`、`tools/post-execute` 与 `tools/result` 是工具执行管线的事件。前三者是中间件，允许参与策略判断或结果处理。工具被拒绝或取消时不一定经过全部阶段。
-- `session/event` 是会话提交后的通知。`tool/call` 和 `tool/result` 是记录的类型。后者包含给模型的工具响应，不能把它当作任意 UI 活动的容器。它与复数的 `tools/result` 用途不同。
+## 订阅只读活动
 
-在 DSH 主会话正常运行的回合中，可以使用宿主的 `agent/status`、`agent/assistant-stream` 以及会话中的 `turn/start`、`assistant/message` 等。外部 CLI 内部的一次模型请求、一次子任务或一次文件写入不一定对应一个独立的 DSH 回合。
+已有插件需要显式订阅这一 Cordis 事件。它使用当前 Agent 的作用域。每次收到冻结的扁平对象，同一调用的状态和关联信息可更新。返回值无法改变执行或授权。
 
-## 三条可追踪的证据
-
-1. [Claude](../src/host/native/claude.ts#L283) 读取 tool_use 和 tool_result。[Codex](../src/host/native/codex.ts#L389) 处理 item/started、item/completed 等。两者当前在[原生会话实现](../src/host/native/session.ts#L116)中向宿主发送 ACP 更新。[资源采集](../src/host/bridge-resources.ts#L55)和[工具摘要](../src/host/tool-activity.ts#L58)按调用 ID 合并状态，当前连接最多保留 64 条摘要。另一路由适配器[写入活动日志](https://github.com/zaimokuza-yoshiteru/dsh-acp-adapter/blob/0c54bdfd998d1b3f076b973b3f303c6242a6ddc5/src/host/composition/turn-activities.ts#L149)。活动日志和 DSH 会话日志分别保存。
-2. 核对打包前的 `lib/acp/lib/host/tools/bridge.js` 与[上游 MCP 调用](https://github.com/zaimokuza-yoshiteru/dsh-acp-adapter/blob/0c54bdfd998d1b3f076b973b3f303c6242a6ddc5/src/host/tools/bridge.ts#L1027)，调用 tools.execute 时传入 agent 和可选的 toolStep，未传 log。相比之下，本地依赖 `@deepseek-ai/dsh-agent-loop/lib/index.js:992–1002` 传入 log。宿主 `@deepseek-ai/dsh-tools/lib/types/batch.js:203–226` 仅在提供 log 时写入对应工具记录。个别工具另外产生的子调用记录不代表根调用已经成对提交。
-3. [回环 MCP 测试](../test/acp-mcp-bridge.test.ts#L412)用 tools/result 监听器在结果返回前撤销授权。[原生协议测试](../test/native-direct.test.ts#L176)验证模拟 CLI 的审批、子会话归属和工具更新。[历史导入](../src/host/history.ts#L175)不伪造工具执行。
-
-## 验证范围
-
-加入监听插件后，以下命令在本地通过 32 项测试，未调用付费模型。
-
-```sh
-node --import tsx --test test/native-direct.test.ts test/management-integration.test.ts test/acp-mcp-bridge.test.ts test/native-turns.test.ts test/bridge-resources.test.ts test/acp-runtime-bridge.test.ts test/permissions.test.ts
+```js
+ctx.on('dsh-agent-bridge/tool-activity', event => {
+  const key = event.sessionId + '/' + event.callId
+  observations.set(key, event)
+})
 ```
 
-另用本地 DSH 的 ToolExecutionPipeline 和 executeToolBatch 做对照，模拟事件接收器、会话存储及一个成功的工具。传入和省略 log 时均观察到四个工具管线事件，只有传入 log 时产生两次会话追加。此对照不覆盖完整 DSH Web 安装和实际第三方插件。
+| 字段 | 含义 |
+| --- | --- |
+| `sessionId`、`provider`、`turn` | DSH 会话、此次实际使用的提供方和回合号。没有可核对的回合号时省略 `turn` |
+| `protocol` | `acp`、`stream-json` 或 `app-server` |
+| `callId` | Bridge 分配的随机关联 ID，同一请求中保持稳定。后续请求复用厂商 ID 仍是新调用 |
+| `kind` | 受限分类，如 `read`、`edit`、`execute`、`search`、`other`。不发送原始工具名、参数、路径、输出、原生线程 ID 或凭据 |
+| `state` | `pending`、`in_progress`、`completed`、`failed`、`rejected`、`cancelled`、`unknown`。没有终态回执时，即使回合已停止，也只能报告结果未知 |
+| `origin`、`hostCallId` | `kernel` 表示普通内核回报，`mcp` 表示 MCP 活动尚无可核对的宿主关联，`dsh` 表示已匹配宿主调用，并带有对应的 `tools/*` 调用 ID |
 
-## 测试专用的事件监听插件
+**统计时按调用更新，不能按通知条数累加。** 宿主执行以 `tools/result` 为准。收到 `origin: 'dsh'` 时用同一会话的 `hostCallId` 关联，保留内核报告的结果和宿主实际结果两份事实。MCP 服务为每次调用返回独立的 `_meta['dsh/call']` 回执，限当前请求、同一工具和一个内核调用 ID 使用。对端可能丢弃元数据，或授权在返回前已撤销。这时保留未关联活动，不按名称、参数、时间或顺序猜测，不把这类通知当成额外的宿主执行。活动通知不持久化，不提供重连补发。当前连接的工具卡片最多保留 64 条。
 
-已在测试目录加入[只读监听插件](../test/fixtures/event-observer.ts)。[对照测试](../test/acp-mcp-bridge.test.ts#L251)在临时 Cordis 上下文加载它、DSH ToolsService 和 SessionStore，使用内存会话与本机 MCP 回环。直接调用传入 log 时收到两条会话记录和四个工具管线事件，经 MCP 回调时仅收到四个管线事件。它只使用 DSH 公开的订阅机制，不导入 Bridge 内部实现。它不进入正式安装包、插件市场或用户日常配置。测试结束后清理临时环境，成品检查确认只交付 Agent Bridge。
+## 协议能力
 
-下一步将监听插件放入隔离的完整 DSH Web 环境，补测外部 CLI 自行执行和历史导入。验证开始、完成、拒绝、取消、异常、重连及去重。对同一次 MCP 调用，宿主执行与外部通知不能重复计数。对内核自带工具，核对实际执行方没有被更换，并明确记录普通 DSH 插件看不到的活动。
+| 能力 | ACP | Stream JSON | App Server |
+| --- | --- | --- | --- |
+| 恢复和分支 | 取决于对端声明和已保存的绑定、游标 | 原 UUID 续接，按消息 UUID 分支 | 校验线程 ID，按已完成回合游标分支 |
+| 取消与插话 | 取消需终态确认。仅明确支持原子拒绝的连接提供插话 | 支持中断，不提供回合内插话 | 支持中断，不提供回合内插话 |
+| 命令与压缩 | 使用当前命令目录与回执 | CLI 命令目录和压缩通知 | 技能目录和线程压缩 |
+| 子代理 | 按声明和实际更新显示 | 已确认归属的任务 | 已确认归属的线程 |
+| 推理强度与用量 | 以配置项和用量通知为准 | 使用可核对的用量和窗口，不提供独立推理强度设置 | 按模型支持的推理强度及用量更新 |
 
-执行前拦截必须发生在工具运行前。只有收到执行后通知时，只能用于观测，不能声称已由 DSH 审批。若为外部活动提供额外的只读事件，应标记执行来源，限制公开数据，并明确老插件需要适配。不要为显示卡片向模型历史插入没有匹配请求的工具结果。
+子代理不能把自己的工具 ID 或审批冒充为父会话。只有可定位的子任务才提供停止操作。能力随 CLI 版本和当前连接而变，详见[原生协议说明](native-protocols.md)。
+
+## 隔离验证
+
+[只读插件](../test/fixtures/event-observer.ts)仅在测试环境加载，不导入 Bridge 实现，不进入安装包。[DSH 工具与 MCP 回环](../test/acp-mcp-bridge.test.ts)覆盖管线顺序、会话日志及撤权。[ACP 流](../test/kernel-switch.test.ts)使用模拟协议对端、真实 DSH 工具服务和本机 MCP 回环，检查同名并行调用、重复通知、回执冒用、拒绝、未知结果和恢复回放。[历史导入测试](../test/history.test.ts)检查导入记录和工具事件。模拟对端的通过结果不能证明任意 CLI 或第三方插件均保留关联回执。

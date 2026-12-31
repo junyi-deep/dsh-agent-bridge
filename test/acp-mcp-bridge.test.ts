@@ -122,6 +122,12 @@ async function fixture(t: TestContext, profile = 'claude', names = catalog) {
   return { lease, server, client, calls, received, listed, alias, current }
 }
 
+test('the MCP directory prefers native file, search and shell tools while retaining authorized DSH supplements', async (t) => {
+  const { client, listed } = await fixture(t, 'claude', [labTool, 'knowledge_search'])
+  assert.match(client.getInstructions() ?? '', /Prefer .*native.*file.*search.*terminal/)
+  assert.ok(listed.some((item) => item.name === 'knowledge_search'))
+})
+
 test('all 75 DSH MCP entries in a 123-tool request route by exact alias and return original receipts', async (t) => {
   const { lease, server, client, calls, received, listed, alias, current } = await fixture(t)
   assert.match(server, /^dshteam_[a-f0-9]{16}$/)

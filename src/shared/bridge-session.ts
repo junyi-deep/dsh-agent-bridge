@@ -5,6 +5,7 @@ const scope = { sid: z.string().min(1).max(256), provider: z.string().regex(/^ac
 export const budgetThreshold = z.union([z.literal(0), z.literal(70), z.literal(80), z.literal(90)])
 export const toolActivity = z.strictObject({
   order: z.int().positive(),
+  origin: z.enum(['kernel', 'mcp', 'dsh']).optional(),
   kind: z.string(),
   name: z.string(),
   state: z.string(),

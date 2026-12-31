@@ -10,6 +10,7 @@ import {
 import { ACP_ACTIVITY_RAW_MAX, type AcpSidecar } from '../../persistence/sidecar.ts'
 import type { AcpSessionNotification } from '../../protocol/v1/types.ts'
 import type { AcpPromptOptions } from '../../runtime/session/session-runtime.ts'
+import { observedMcp, type McpObservation } from '../tools/tool-receipts.ts'
 import { hostProgramCalls } from '../tools/program-call-receipts.ts'
 import { hostFileDiff, type HostFileDiff } from '../tools/file-diff-receipts.ts'
 import type { AcpProgramCalls } from '../../contract/program-calls.ts'
@@ -35,6 +36,7 @@ type Observation = { anchor: string; seq: number }
 export type ApprovalFailure = { kind: 'denied' } | { kind: 'usageLimit'; retryAt: string | undefined }
 
 interface TurnActivityHost {
+  toolPrompt?: { observe(update: Record<string, unknown>, mcp?: McpObservation): void } | undefined
   sessionId: string
   profile: AcpStubAgentConfig
   profileKind: string
@@ -296,6 +298,16 @@ export function turnActivities(host: TurnActivityHost) {
         ...(update.content === undefined ? {} : { content: update.content }),
       }
       toolCall = toolCallReducer.apply(patch, { externalSignalAborted: host.signal?.aborted === true })
+      const outcome = update._meta?.['dsh/outcome']
+      const mcp = (update as typeof update & { [observedMcp]?: McpObservation })[observedMcp]
+      host.toolPrompt?.observe({
+        ...toolCall,
+        sessionUpdate: 'tool_call',
+        toolCallId: toolId,
+        status: outcome === 'rejected' || outcome === 'cancelled' || outcome === 'unknown'
+          ? outcome
+          : toolCall.providerStatus ?? (toolCall.status === 'running' ? 'in_progress' : toolCall.status),
+      }, mcp ?? (update._meta?.is_mcp_tool_call || update.name?.startsWith('mcp__') ? {} : undefined))
       const terminal = isTerminalActivityStatus(activityStatus(toolCall.status))
       const previousTerminal = toolContentBoundaries.get(toolId)
       if (previousTerminal === undefined || (previousTerminal && !terminal)) {

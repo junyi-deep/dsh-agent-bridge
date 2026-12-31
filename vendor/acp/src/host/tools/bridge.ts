@@ -51,6 +51,7 @@ import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-sto
 import { toolFilesRecord } from '../../contract/tool-files.ts'
 import { confirmedToolFiles } from './tool-files.ts'
 import { FileDiffReceipts, hostFileDiff } from './file-diff-receipts.ts'
+import { observedMcp, ToolReceipts } from './tool-receipts.ts'
 import { hostProgramCalls, isProgramTool, ProgramCallReceipts } from './program-call-receipts.ts'
 import { toolContent } from './tool-content.ts'
 import { generatedContextBlock } from '../../runtime/text-block-boundary.ts'
@@ -443,6 +444,7 @@ export async function createDshToolBridge(
       (teamContext?.isLive() ?? true),
   })
   const programCallReceipts = new ProgramCallReceipts()
+  const toolReceipts = new ToolReceipts()
   const deferredWaitReceipts = new DeferredWaitReceipts(sessionId)
   const identifiedWaitCalls = new Set<string>()
   const waitCallsWithOtherContent = new Set<string>()
@@ -1266,8 +1268,12 @@ export async function createDshToolBridge(
             programTool && programEvents && directory.prompt === executedPrompt && sameAdmission()
               ? programCallReceipts.issue(programTool, hostCallId, programEvents)
               : undefined
-          const responseMeta = programMeta ?? fileMeta
-          return { content, isError: result.isError, ...(responseMeta && { _meta: responseMeta }) }
+          const responseMeta = {
+            ...(programMeta ?? fileMeta),
+            ...(directory.prompt === executedPrompt && sameAdmission() && !bodySignal.aborted &&
+              toolReceipts.issue(definition.name, hostCallId)),
+          }
+          return { content, isError: result.isError, _meta: responseMeta }
         } finally {
           releaseExecution?.()
         }
@@ -1376,6 +1382,7 @@ export async function createDshToolBridge(
       if (liveDiagnosticTraceEnabled()) leasePromptOrdinal++
       adapterPromptOrdinal = promptOrdinal
       presented.clear()
+      toolReceipts.clear()
       programCallReceipts.clear()
       fileDiffReceipts.clear()
       deferredWaitReceipts.clear()
@@ -1411,6 +1418,7 @@ export async function createDshToolBridge(
       onSuccessfulToolResult = undefined
       adapterPromptOrdinal = undefined
       presented.clear()
+      toolReceipts.clear()
       programCallReceipts.clear()
       fileDiffReceipts.clear()
     },
@@ -1480,6 +1488,16 @@ export async function createDshToolBridge(
         (identity.source !== undefined && !reportedTool) ||
         (previousName !== undefined && reportedTool !== undefined && reportedTool !== previousName)
       if ('sessionUpdate' in call) {
+        const resolved = identity.tool === undefined ? undefined : wire.byName.get(identity.tool)?.name
+        const mcp = toolReceipts.observe(
+          call.toolCallId,
+          (identity.source !== undefined && !resolved) ||
+            (displayed !== undefined && (input?.server !== serverName ||
+              (reportedTool !== undefined && displayed !== reportedTool)))
+            ? null : resolved,
+          call.rawOutput,
+        )
+        if (mcp) call = Object.assign({ ...call }, { [observedMcp]: mcp })
         const file = fileDiffReceipts.claim(
           call.toolCallId,
           call.rawOutput,
@@ -1724,6 +1742,7 @@ export async function createDshToolBridge(
         }
         directory.endPrompt()
         presented.clear()
+        toolReceipts.clear()
         programCallReceipts.clear()
         fileDiffReceipts.clear()
         // Revoke execution and stop admission immediately, but keep admitted
