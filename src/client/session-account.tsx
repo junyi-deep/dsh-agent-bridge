@@ -230,7 +230,10 @@ export function SessionAccount({ session, remote, settings, provider }: Props) {
                         <Action
                           key={p.id}
                           title="仅固定这个会话，下次发送时生效"
-                          disabled={busy || account.pinned === acpRouteId(p.id)}
+                          disabled={
+                            busy ||
+                            (account.pinned === p.account && account.target?.provider === acpRouteId(p.id))
+                          }
                           onClick={() => void update({ action: 'pin', sid, provider: acpRouteId(p.id) })}
                         >
                           固定 · {row.accounts.find((a) => a.id === p.account)?.label || p.account.slice(-8)}

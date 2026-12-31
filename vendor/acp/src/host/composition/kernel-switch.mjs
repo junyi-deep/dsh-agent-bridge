@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS bridge_history_grants (
   scope TEXT PRIMARY KEY, endpoints TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS bridge_account_pins (
-  sid TEXT NOT NULL, kernel TEXT NOT NULL, provider TEXT NOT NULL, PRIMARY KEY (sid,kernel)
+  sid TEXT NOT NULL, kernel TEXT NOT NULL, identity TEXT NOT NULL, PRIMARY KEY (sid,kernel)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS bridge_account_origins (
   sid TEXT NOT NULL, provider TEXT NOT NULL, identity TEXT NOT NULL, PRIMARY KEY (sid,provider)
@@ -439,13 +439,13 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
       })
     },
     pinned(sid, kernel) {
-      return database().prepare('SELECT provider FROM bridge_account_pins WHERE sid=? AND kernel=?').get(sid, kernel)
-        ?.provider
+      const row = database().prepare('SELECT identity FROM bridge_account_pins WHERE sid=? AND kernel=?').get(sid, kernel)
+      return row && JSON.parse(row.identity)
     },
-    pin(sid, kernel, provider) {
+    pin(sid, kernel, pin) {
       check(!switching.has(sid), busy)
       const db = database()
-      if (provider) db.prepare('INSERT OR REPLACE INTO bridge_account_pins VALUES (?,?,?)').run(sid, kernel, provider)
+      if (pin) db.prepare('INSERT OR REPLACE INTO bridge_account_pins VALUES (?,?,?)').run(sid, kernel, JSON.stringify(pin))
       else db.prepare('DELETE FROM bridge_account_pins WHERE sid=? AND kernel=?').run(sid, kernel)
     },
     gate,

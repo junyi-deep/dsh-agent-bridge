@@ -976,6 +976,29 @@ test('an unrelated provider with a colliding opaque ID may send, but cannot clai
   assert.equal((await a.request('admit')).ok, false)
 })
 
+test('a session pins the account across an explicit protocol change without adopting a recreated profile', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const other = {
+    ...a.records.get(claude.provider)!,
+    id: second.provider.slice(4),
+    provider: second.provider,
+    route: 'acp',
+  }
+  a.records.set(second.provider, other)
+  assert.ok((await a.request('pin', { provider: claude.provider })).ok)
+  assert.ok((await f.change(second)).ok)
+  f.reopen()
+  const checked = await a.request('admit')
+  assert.equal(checked.ok, true, checked.note)
+  assert.equal(checked.account?.target?.provider, second.provider)
+  assert.equal(checked.account?.pinned, 'home')
+  assert.equal(f.threads.allowRoute(f.agent, second, claude.provider, true), true)
+  a.records.delete(second.provider)
+  a.records.set('acp-recreated', { ...other, id: 'recreated', provider: 'acp-recreated' })
+  assert.equal((await a.request('admit')).ok, false)
+})
+
 test('pinning an account survives restart, blocks a missing pin and follows the new default only on send', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)

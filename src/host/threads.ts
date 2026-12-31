@@ -21,6 +21,9 @@ declare module '@deepseek-ai/dsh-llm' {
 
 type Agent = Awaited<ReturnType<NativeHost['agent']>>
 type Target = { provider: string; model: string }
+type Pin = Pick<ProfileIdentity, 'account' | 'accountProvider'> & {
+  providers: Partial<Record<ProfileIdentity['route'], string>>
+}
 type HistoryGrant = { key: string; source: ProfileIdentity; target: ProfileIdentity }
 type Admission = { rpcId?: string; scope: HistoryGrant; decision?: 'once' | 'remember' | 'auto' | 'none' }
 function identityKey(p: ProfileIdentity) {
@@ -45,8 +48,8 @@ declare module '@deepseek-ai/cordis' {
       grants(): HistoryGrant[]
       revoke(key: string): void
       remember(grant: HistoryGrant): void
-      pin(sid: string, kernel: string, provider: string | null): void
-      pinned(sid: string, kernel: string): string | undefined
+      pin(sid: string, kernel: string, pin: Pin | null): void
+      pinned(sid: string, kernel: string): Pin | undefined
       gate(agent: Agent, target: Target): 'none' | 'blocked' | 'new' | 'resume' | 'current'
       active(sid: string):
         | {
@@ -211,21 +214,15 @@ export class Threads {
     const live = owns ? directory.lookup(provider) : undefined
     const source = store.identity(sid, provider, live)
     if (!source) return
-    const pinned = store.pinned(sid, source.kernel)
-    const pin = pinned && directory.lookup(pinned)
-    const target = !pinned
-      ? directory.target(source)
-      : pin
-        ? directory.target(source, pin.account)
-        : undefined
+    const pin = store.pinned(sid, source.kernel)
+    const target = directory.target(source, pin?.account)
+    const expected = pin?.providers[source.route] ?? provider
+    const mismatch = pin && (target?.provider !== expected || target.accountProvider !== pin.accountProvider)
     const changed = live && JSON.stringify(identityKey(source)) !== JSON.stringify(identityKey(live))
     return {
       source: changed ? { ...source, persistent: false } : source,
-      pinned,
-      target:
-        (pinned && target?.provider !== pinned) || ((!owns || changed) && target?.provider === provider)
-          ? undefined
-          : target,
+      pinned: pin?.account,
+      target: mismatch || ((!owns || changed) && target?.provider === provider) ? undefined : target,
     }
   }
 
@@ -254,7 +251,18 @@ export class Threads {
       const pin = input.provider && profiles.lookup(input.provider)
       if (input.provider && (!pin || profiles.target(source, pin.account)?.provider !== input.provider))
         return invalid('该账号不可用，请重新登录或更换账号。')
-      store.pin(sid, source.kernel, input.provider)
+      const providers: Pin['providers'] = {}
+      if (pin) {
+        for (const route of ['acp', 'native'] as const) {
+          const profile = profiles.target({ kernel: source.kernel, route }, pin.account)
+          if (profile?.accountProvider === pin.accountProvider) providers[route] = profile.provider
+        }
+      }
+      store.pin(
+        sid,
+        source.kernel,
+        pin ? { account: pin.account, accountProvider: pin.accountProvider, providers } : null,
+      )
       return { ok: true, account: this.account(sid, current.provider), grants: store.grants() }
     }
     if (input.decision === 'once' && !input.rpcId) return invalid('请重新提交消息以确认本次授权。')
