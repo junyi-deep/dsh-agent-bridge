@@ -35,3 +35,8 @@ pnpm pack:plugins
 ```
 
 可用 Node 26 和 pnpm 12.6.0 构建。产物在 `dist/agent-bridge`。另见[发布流程](docs/releases.md)、[Market 可选接口](docs/market-integration.md)和[许可声明](NOTICE)。
+
+- [历史导入与原生恢复](docs/session-import.md)
+- [会话引用、委派、交接与分支](docs/threads.md)
+- [与 T3 Code 的会话能力对照](docs/t3-session-comparison.md)
+- [初始配置样例](examples/cordis.patch.yml)仅供核对，已有配置请保留原 ID 和内容。[Claude 旧版回执补丁](examples/patches/claude-handback.patch)仅供追溯，当前构建已处理此问题，无需修改安装目录。
