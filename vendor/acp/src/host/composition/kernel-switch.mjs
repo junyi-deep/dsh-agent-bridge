@@ -335,6 +335,13 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
     }
   }
 
+  function remember(grant) {
+    database().prepare('INSERT OR REPLACE INTO bridge_history_grants VALUES (?,?)').run(
+      grant.key,
+      JSON.stringify(grant),
+    )
+  }
+
   function commit(agent, workspace, before, options, at) {
     const { db, selection, current, originalId, returnId, rows, prior, restoreRows } = before
     const sid = agent.id
@@ -347,11 +354,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
           digest(parked(sid, db).find((r) => r.route === route(selection.provider)) ?? null) === digest(prior ?? null),
         changed,
       )
-      if (options.remember)
-        db.prepare('INSERT OR REPLACE INTO bridge_history_grants VALUES (?,?)').run(
-          options.remember.key,
-          JSON.stringify(options.remember),
-        )
+      if (options.remember) remember(options.remember)
       const previous = active(sid, db)
       check(!previous || previous.route === route(current.provider), changed)
       db.prepare('DELETE FROM bridge_kernel_slots WHERE sid=? AND route IN (?,?)').run(
@@ -425,6 +428,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
         .all()
         .map((row) => JSON.parse(row.endpoints))
     },
+    remember,
     revoke(key) {
       const db = database()
       sidecar.transaction(() => {

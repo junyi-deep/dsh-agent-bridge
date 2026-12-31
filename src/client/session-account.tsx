@@ -46,44 +46,50 @@ export function SessionAccount({ session, remote, settings, provider }: Props) {
 
   useLayoutEffect(() => {
     const lifetime = new AbortController()
-    const stop = guardSubmissions(session, async (signal) => {
-      const abort = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal
-      const call = async (input: ThreadsRequest) => {
-        const r = await remote.threads(input, abort)
-        if (!r.ok || !r.value.ok) throw Error(r.ok ? r.value.note : offline)
-        return r.value
-      }
-      try {
-        const next = await call({ action: 'admit', sid })
-        if (!next.switch) return
-        if (choose.current || abort.aborted) return '已取消发送。'
-        version.current++
-        const plan = next.switch
-        const decision = await new Promise<Decision | undefined>((resolve) => {
-          const cancel = () => choose.current?.()
-          choose.current = (answer) => {
-            abort.removeEventListener('abort', cancel)
-            choose.current = undefined
-            resolve(answer)
-          }
-          abort.addEventListener('abort', cancel, { once: true })
-          setView(next)
-          report('')
-          show(true)
-        })
-        show(false)
-        if (!decision || abort.aborted) return '已取消发送。'
-        const confirmed = await call({ action: 'admit', sid, decision, revision: plan.revision })
-        if (confirmed.switch) throw Error('账号已变化，请重新核对。')
-      } catch (error) {
-        const text = error instanceof Error ? error.message : offline
-        if (!abort.aborted) {
-          report(text)
-          show(true)
+    const stop = guardSubmissions(
+      session,
+      async (signal, rpcId) => {
+        const abort = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal
+        const call = async (input: ThreadsRequest) => {
+          const r = await remote.threads(input, abort)
+          if (!r.ok || !r.value.ok) throw Error(r.ok ? r.value.note : offline)
+          return r.value
         }
-        return text
-      }
-    })
+        try {
+          const next = await call({ action: 'admit', sid, rpcId })
+          if (!next.switch) return
+          if (choose.current || abort.aborted) return '已取消发送。'
+          version.current++
+          const plan = next.switch
+          const decision = await new Promise<Decision | undefined>((resolve) => {
+            const cancel = () => choose.current?.()
+            choose.current = (answer) => {
+              abort.removeEventListener('abort', cancel)
+              choose.current = undefined
+              resolve(answer)
+            }
+            abort.addEventListener('abort', cancel, { once: true })
+            setView(next)
+            report('')
+            show(true)
+          })
+          show(false)
+          if (!decision || abort.aborted) return '已取消发送。'
+          const confirmed = await call({ action: 'admit', sid, rpcId, decision, revision: plan.revision })
+          if (confirmed.switch) throw Error('账号已变化，请重新核对。')
+        } catch (error) {
+          const text = error instanceof Error ? error.message : offline
+          if (!abort.aborted) {
+            report(text)
+            show(true)
+          }
+          return text
+        }
+      },
+      (rpcId) => {
+        void remote.threads({ action: 'abandon', sid, rpcId }).catch(() => {})
+      },
+    )
     return () => {
       lifetime.abort()
       stop()

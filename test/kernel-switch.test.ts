@@ -948,7 +948,11 @@ function manageAccounts(f: Awaited<ReturnType<typeof fixture>>, defaults = { pro
       defaults.provider = target.provider
     },
     request: async (action: string, data: object = {}) =>
-      threadsResult.parse(await f.threads.run(threadsRequest.parse({ sid, action, ...data }))),
+      threadsResult.parse(
+        await f.threads.run(
+          threadsRequest.parse({ sid, action, ...(action === 'admit' ? { rpcId: 'prompt' } : {}), ...data }),
+        ),
+      ),
   }
 }
 
@@ -1001,10 +1005,45 @@ test('a removed source cannot block a fresh target, but uncertainty still preven
   assert.equal(await f.store.readLatestBinding(sid), undefined)
 })
 
+test('a single-use excerpt follows only the admitted submission and expires on mismatch or abandonment', async (t) => {
+  for (const reason of ['mismatch', 'abandon', 'success', 'aborted']) {
+    const f = await fixture(t)
+    const a = manageAccounts(f)
+    a.select(second)
+    const { revision } = (await a.request('admit')).switch!
+    const approved = await a.request('admit', { decision: 'once', revision, rpcId: 'approved' })
+    assert.equal(approved.ok, true, approved.note)
+    const send = async (rpcId: string, abort = signal) => {
+      const message = createUserMessage({
+        source: { kind: 'user', rpcId: rpcId as never },
+        content: [{ type: 'text', text: 'go' }],
+      })
+      return (await f.threads.prepare(f.agent, message, abort, second)).extra
+    }
+    if (reason === 'mismatch') assert.deepEqual(await send('replacement'), [])
+    if (reason === 'abandon') {
+      assert.ok((await a.request('abandon', { rpcId: 'approved' })).ok)
+      const next = await a.request('admit', { rpcId: 'replacement' })
+      assert.ok(next.switch?.messages)
+      assert.ok(
+        (await a.request('admit', { decision: 'none', revision: next.switch.revision, rpcId: 'replacement' }))
+          .ok,
+      )
+      assert.deepEqual(await send('replacement'), [])
+    }
+    if (reason === 'success') assert.match(JSON.stringify(await send('approved')), /original/)
+    if (reason === 'aborted') assert.deepEqual(await send('approved', AbortSignal.abort()), [])
+    assert.deepEqual(await send('approved'), [])
+  }
+})
+
 test('remembered history is directional, limited to new dialogue, revocable, and survives restart', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
-  const msg = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'go' }] })
+  const msg = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: 'go' }],
+  })
   const send = async (to: Target, body: string, decision?: 'once' | 'none' | 'remember') => {
     a.select(to)
     const result = await a.request('admit')

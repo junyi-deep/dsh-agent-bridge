@@ -22,7 +22,7 @@ declare module '@deepseek-ai/dsh-llm' {
 type Agent = Awaited<ReturnType<NativeHost['agent']>>
 type Target = { provider: string; model: string }
 type HistoryGrant = { key: string; source: ProfileIdentity; target: ProfileIdentity }
-type Admission = { scope: HistoryGrant; decision?: 'once' | 'remember' | 'auto' | 'none' }
+type Admission = { rpcId?: string; scope: HistoryGrant; decision?: 'once' | 'remember' | 'auto' | 'none' }
 function identityKey(p: ProfileIdentity) {
   return [p.id, p.kernel, p.route, p.account, p.accountProvider]
 }
@@ -44,6 +44,7 @@ declare module '@deepseek-ai/cordis' {
       safeText(text: string): boolean
       grants(): HistoryGrant[]
       revoke(key: string): void
+      remember(grant: HistoryGrant): void
       pin(sid: string, kernel: string, provider: string | null): void
       pinned(sid: string, kernel: string): string | undefined
       gate(agent: Agent, target: Target): 'none' | 'blocked' | 'new' | 'resume' | 'current'
@@ -152,6 +153,19 @@ const summary = (title: string, text: string) =>
   })
 
 export class Threads {
+  // Never persist one-shot permission. A restart or a lost submission must
+  // not leave a transferable grant on the destination's active slot.
+  private singleUse = new Map<
+    string,
+    {
+      rpcId?: string
+      entered: number
+      from: number
+      digest: string
+      scope: HistoryGrant
+      plan: NonNullable<ThreadsResult['switch']>
+    }
+  >()
   private grants = new Map<string, Grant>()
   private busy = new Set<string>()
   private feed = new NativeFeed()
@@ -241,6 +255,7 @@ export class Threads {
       store.pin(sid, source.kernel, input.provider)
       return { ok: true, account: this.account(sid, current.provider), grants: store.grants() }
     }
+    if (input.decision === 'once' && !input.rpcId) return invalid('请重新提交消息以确认本次授权。')
     if (!target)
       return invalid(
         pinned
@@ -258,8 +273,30 @@ export class Threads {
       )
         return invalid('固定账号已变化，请重新核对。')
     }
-    if (target.provider === current.provider)
-      return input.decision ? invalid('默认账号已变化，请重新核对。') : { ok: true, account }
+    if (target.provider === current.provider) {
+      const pending = this.singleUse.get(sid)
+      if (!pending || pending.entered !== store.active(sid)?.entered_at)
+        return input.decision ? invalid('默认账号已变化，请重新核对。') : { ok: true, account }
+      // A committed switch may outlive its cancelled composer. Re-confirm
+      // the same direction and immutable excerpt before accepting a new ID.
+      if (direction(pending.scope.source, target).key !== pending.scope.key)
+        return invalid('接收账号已变化，请重新选择。')
+      if (pending.rpcId && pending.rpcId === input.rpcId && !input.decision) return { ok: true, account }
+      pending.rpcId = undefined
+      if (!input.decision)
+        return { ok: true, account: { ...account, source: pending.scope.source }, switch: pending.plan }
+      if (input.revision !== pending.plan.revision) return invalid('交接范围已变化，请重新核对。')
+      if (input.decision === 'none') this.singleUse.delete(sid)
+      else {
+        if (!input.rpcId) return invalid('请重新提交消息以确认本次授权。')
+        if (input.decision === 'remember') {
+          if (!pending.scope.source.persistent || !target.persistent) return invalid('该账号只支持单次授权。')
+          store.remember(pending.scope)
+        }
+        pending.rpcId = input.rpcId
+      }
+      return { ok: true, account }
+    }
     const request = { sid, from: current.provider, provider: target.provider, model: current.model }
     const scope = direction(source, target)
     const stable = source.persistent && target.persistent
@@ -275,7 +312,7 @@ export class Threads {
     }
     return this.changeKernel(
       { action: 'switch', ...request, share: decision !== 'none', revision: input.revision! },
-      { scope, decision },
+      { scope, decision, rpcId: input.rpcId },
     )
   }
 
@@ -368,11 +405,21 @@ export class Threads {
               ? admission.scope.key
               : undefined,
           remember: admission?.decision === 'remember' ? admission.scope : undefined,
-          share: input.share && context.length > 0,
+          share: admission?.decision !== 'once' && input.share && context.length > 0,
           digest,
         },
         current,
       )
+      this.singleUse.delete(sid)
+      if (admission?.decision === 'once' && admission.rpcId && context.length)
+        this.singleUse.set(sid, {
+          rpcId: admission.rpcId,
+          entered: seq,
+          from,
+          digest,
+          scope: admission.scope,
+          plan: { revision, model: plan.model, resume: plan.resume, messages: context.length },
+        })
       return { ok: true, sid }
     } catch (error) {
       return invalid(
@@ -528,6 +575,11 @@ export class Threads {
 
   async run(input: ThreadsRequest): Promise<ThreadsResult> {
     try {
+      if (input.action === 'abandon') {
+        const pending = this.singleUse.get(input.sid)
+        if (pending?.rpcId === input.rpcId) pending.rpcId = undefined
+        return { ok: true }
+      }
       if (
         input.action === 'revoke' ||
         input.action === 'admit' ||
@@ -744,7 +796,18 @@ export class Threads {
   ) {
     const extra: UserMessage[] = []
     const switcher = this.ctx.get('agentBridgeKernelSwitch', false)
-    const slot = switcher?.active?.(agent.id)
+    const pending = this.singleUse.get(agent.id)
+    this.singleUse.delete(agent.id)
+    const active = switcher?.active?.(agent.id)
+    const slot =
+      pending?.rpcId &&
+      pending.entered === active?.entered_at &&
+      !signal.aborted &&
+      input.source.kind === 'user' &&
+      'rpcId' in input.source &&
+      input.source.rpcId === pending.rpcId
+        ? { ...active, share_from: pending.from, digest: pending.digest }
+        : active
     if (
       slot?.provider === selected.provider &&
       slot.share_from !== null &&
