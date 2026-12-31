@@ -1,3 +1,4 @@
+import { isBridgeProvider, profiles } from './profile-directory.ts'
 import { NativeSession } from './native-session.tsx'
 import { ThreadPicker, type Route, type ThreadActions } from './threads.tsx'
 import { Choice } from './choice.tsx'
@@ -26,13 +27,17 @@ export function KernelPicker({ directory, sid, blank, locked, adapter, actions, 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const current = state.current?.provider ?? ''
-  const choices = useMemo(() => kernelChoices(state.groups, state.failures), [state.groups, state.failures])
+  const known = profiles.useValue()
+  const choices = useMemo(
+    () => kernelChoices(state.groups, state.failures),
+    [state.groups, state.failures, known],
+  )
   const currentKey = JSON.stringify([current, state.current?.model])
   const selected = choices.find((x) => x.id === currentKey)
   const delegated = agentModelLabel(current, state.current?.model ?? '')
   const online = state.groups.some((g) => g.id === current && g.models.length)
   const scanning = state.status === 'loading' || state.status === 'idle'
-  const offline = !scanning && ((current.startsWith('acp-') && !online) || !choices.some((x) => 'model' in x))
+  const offline = !scanning && ((isBridgeProvider(current) && !online) || !choices.some((x) => 'model' in x))
   const switching = pending || state.status === 'selecting'
   async function change(id: string) {
     const choice = choices.find((x) => x.id === id)
@@ -46,7 +51,7 @@ export function KernelPicker({ directory, sid, blank, locked, adapter, actions, 
       reasoningEffort: model?.reasoning?.defaultEffort,
     })
     if (!target || pending || locked) return
-    const kernel = (id: string) => (id.startsWith('acp-') ? id : 'dsh')
+    const kernel = (id: string) => (isBridgeProvider(id) ? id : 'dsh')
     if (!blank && current && kernel(current) !== kernel(choice.provider)) {
       setDestination({ provider: choice.provider, model: choice.model })
       return
@@ -87,7 +92,7 @@ export function KernelPicker({ directory, sid, blank, locked, adapter, actions, 
               ? '正在切换…'
               : offline && !current
                 ? '暂无可用模型'
-                : !current || (blank && !current.startsWith('acp-') && !online && !offline)
+                : !current || (blank && !isBridgeProvider(current) && !online && !offline)
                   ? '选择内核'
                   : kernelName(current) + (delegated && online ? ' · ' + delegated : '（不可用）')
         }
@@ -108,7 +113,7 @@ export function KernelPicker({ directory, sid, blank, locked, adapter, actions, 
         requestSwitch={setDestination}
         reset={() => setDestination(undefined)}
       />
-      {!blank && current.startsWith('acp-') && (
+      {!blank && isBridgeProvider(current) && (
         <NativeSession
           key={sid + ':' + current}
           sid={sid}

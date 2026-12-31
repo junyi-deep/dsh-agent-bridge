@@ -39,7 +39,7 @@ const groups = [
 test('kernel selection respects opaque provider ids, saved models and provider effort', () => {
   assert.equal(kernelName('account', 'Account'), 'DSH · Account')
   assert.equal(kernelName('acp-custom', 'Local'), 'Local')
-  assert.equal(kernelName('acp-codex'), 'Codex')
+  assert.equal(kernelName('acp-codex'), '外部内核')
   assert.equal(routeFor(groups, 'missing'), undefined)
   assert.deepEqual(routeFor(groups, 'acp-custom', { provider: 'account', model: 'native' }), {
     provider: 'acp-custom',
@@ -120,9 +120,9 @@ test('settings distinguish unavailable, unconfigured and unknown agents and pref
   assert.equal(rows.find((r) => r.id === 'acp-custom')?.version, '1.2.3')
   assert.equal(rows.find((r) => r.id === 'acp-custom')?.status, '需要登录')
   assert.equal(rows.find((r) => r.id === 'acp-pi')?.status, '不可用')
-  assert.equal(rows.find((r) => r.id === 'acp-codex')?.status, '未配置')
-  assert.equal(agentRows([], undefined, false, '—')[1]?.status, '适配器未连接')
-  assert.equal(agentRows([], undefined, true, '—')[1]?.status, '状态未知')
+  assert.ok(!rows.some((r) => r.id === 'acp-codex'))
+  assert.equal(agentRows(groups, undefined, false, '—')[1]?.status, '适配器未连接')
+  assert.equal(agentRows(groups, undefined, true, '—')[1]?.status, '状态未知')
 })
 
 test('model menu preserves exact provider/model pairs, provider badges and reasoning levels', () => {
@@ -372,4 +372,15 @@ test('long provider prefixes leave the distinct model names visible', () => {
     ['Code', 'Code Fast'],
   )
   assert.ok(rows.every((r) => r.detail.startsWith('Long Service · ')))
+})
+
+test('a profile label and opaque route stay distinct from the kernel identity in model pickers', () => {
+  const route = 'acp-p-ee97d621-0023-4fb1-b376-6d609bff379d'
+  const rows = modelChoices([
+    { id: route, name: 'Codex · 原生 · Work', models: [{ id: 'sol', name: 'Sol' }] },
+  ])
+  assert.equal(rows[0]?.group.label, 'Codex · 原生 · Work')
+  assert.equal(rows[0]?.provider, route)
+  assert.equal(agentRows([], [], true, '1.0').length, 1)
+  assert.equal(kernelName('acp-claude', 'Custom agent'), 'Custom agent')
 })
