@@ -33,8 +33,10 @@ export const sessionResources = z.strictObject({
   agents: names.optional(),
   mcp: z.array(z.strictObject({ name: z.string(), status: z.string() })).optional(),
 })
+const contextUsage = z.strictObject({ used: z.int().nonnegative(), size: z.int().positive() })
 export const sessionView = z.strictObject({
   children: z.array(bridgeChild),
+  savedUsage: contextUsage.optional(),
   resources: sessionResources,
   threshold: budgetThreshold.optional(),
   runtime: z
@@ -43,7 +45,7 @@ export const sessionView = z.strictObject({
       followup: z.enum(['none', 'injecting', 'injected', 'promptRequired', 'unknown']),
       steering: z.boolean(),
       compact: z.boolean(),
-      usage: z.strictObject({ used: z.number(), size: z.number() }).optional(),
+      usage: contextUsage.optional(),
       compaction: z.enum(['running', 'completed', 'failed']).optional(),
     })
     .nullable(),

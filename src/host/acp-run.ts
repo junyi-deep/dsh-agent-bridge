@@ -1,4 +1,4 @@
-import { parseLaunch } from './kernel-config.ts'
+import { parseLaunch } from '../shared/profiles.ts'
 import { account } from '../shared/manager.ts'
 import { kernelRuntime, applyKernelEnvironment } from './manager.ts'
 import { external } from './manager-process.ts'

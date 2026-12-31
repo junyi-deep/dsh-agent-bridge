@@ -111,7 +111,7 @@ const zh = {
   auditCopy: '复制技术详情',
 
   settingsWriteRefused: '配置保存未被接受，已重新加载最新配置，请检查后重试。',
-  teamDelegation: '子智能体',
+  teamDelegation: '成员与人工询问',
   teamGlobalModels: '插件 → 子智能体 · 全局默认模型',
   teamModelScope:
     '新成员使用默认模型。若已允许 Agent 选模型，单次委派可从授权列表中选择。下方的人工设置仅适用于本会话。',
@@ -176,7 +176,7 @@ const zh = {
   delegationSettings: '委派与团队',
   delegationInput: '需要人工时',
   delegationInputHint:
-    '此设置适用于 ACP 主会话和成员的后续请求。后台运行时，遇到需要人工的操作会拒绝并报告原因。交互模式可等待用户回答。',
+    '仅决定谁可以向你提问。团队协作由 DSH 控制，内核仍可按自身规则调用子代理。后台运行时，遇到需要人工的操作会拒绝并报告原因。交互模式可等待用户回答。',
   delegationMembers: '仅主会话可询问',
   delegationInteractive: '主会话和成员均可询问',
   delegationTeam: '团队后台运行',
@@ -560,7 +560,6 @@ const zh = {
   agentControlChooseSetting: '确认 Agent 设置',
   agentControlUnconfirmed: '发送前，请重新选择，或使用 Agent 当前设置。',
   agentControlClearPreselection: '使用 Agent 当前设置',
-  agentContextUsage: '上下文：{used} / {size}（{percent}%）',
   agentSessionCost: '会话累计费用（Agent 上报）：{amount} {currency}',
   agentStateStale: '上次 Agent 上报',
   agentControlModePending: '模式已保存，将在下次运行前应用。',
@@ -1021,7 +1020,7 @@ const en: Record<AcpLocaleKey, string> = {
 
   settingsWriteRefused:
     'The configuration change was refused. Latest values have been reloaded; review them and retry.',
-  teamDelegation: 'Subagents',
+  teamDelegation: 'Members and prompts',
   teamGlobalModels: 'Plugins → Subagent · Global default model',
   teamModelScope:
     'New subagents use the default unless an authorized model is chosen for a delegation. The human input setting below is for this session only.',
@@ -1493,7 +1492,6 @@ const en: Record<AcpLocaleKey, string> = {
   agentControlChooseSetting: 'Confirm Agent setting',
   agentControlUnconfirmed: 'Before sending, choose a setting again or use the Agent’s current settings.',
   agentControlClearPreselection: 'Use current Agent settings',
-  agentContextUsage: 'Context: {used} / {size} ({percent}%)',
   agentSessionCost: 'Agent-reported cumulative session cost: {amount} {currency}',
   agentStateStale: 'Last Agent report',
   agentControlModePending: 'Mode saved. It will be applied before the next run.',

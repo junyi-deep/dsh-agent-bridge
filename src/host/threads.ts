@@ -21,9 +21,6 @@ declare module '@deepseek-ai/dsh-llm' {
 
 type Agent = Awaited<ReturnType<NativeHost['agent']>>
 type Target = { provider: string; model: string }
-type Pin = Pick<ProfileIdentity, 'account' | 'accountProvider'> & {
-  providers: Partial<Record<ProfileIdentity['route'], string>>
-}
 type HistoryGrant = { key: string; source: ProfileIdentity; target: ProfileIdentity }
 type Admission = { rpcId?: string; scope: HistoryGrant; decision?: 'once' | 'remember' | 'auto' | 'none' }
 function identityKey(p: ProfileIdentity) {
@@ -51,8 +48,6 @@ declare module '@deepseek-ai/cordis' {
         sid: string,
         pending: { entered: number; scope: HistoryGrant; from: number; digest: string },
       ): void
-      pin(sid: string, kernel: string, pin: Pin | null): void
-      pinned(sid: string, kernel: string): Pin | undefined
       gate(agent: Agent, target: Target): 'none' | 'blocked' | 'new' | 'resume' | 'current'
       active(sid: string):
         | {
@@ -218,21 +213,15 @@ export class Threads {
     const live = owns ? directory.lookup(provider) : undefined
     const source = store.identity(sid, provider, live)
     if (!source) return
-    const pin = store.pinned(sid, source.kernel)
-    const target = directory.target(source, pin?.account)
-    const expected = pin?.providers[source.route] ?? provider
-    const mismatch = pin && (target?.provider !== expected || target.accountProvider !== pin.accountProvider)
+    const target = directory.target(source)
     const changed = live && JSON.stringify(identityKey(source)) !== JSON.stringify(identityKey(live))
     return {
       source: changed ? { ...source, persistent: false } : source,
-      pinned: pin?.account,
-      target: mismatch || ((!owns || changed) && target?.provider === provider) ? undefined : target,
+      target: (!owns || changed) && target?.provider === provider ? undefined : target,
     }
   }
 
-  private async accountRequest(
-    input: Extract<ThreadsRequest, { action: 'pin' | 'admit' | 'account' | 'revoke' }>,
-  ): Promise<ThreadsResult> {
+  private async accountRequest(input: Extract<ThreadsRequest, { action: 'admit' }>): Promise<ThreadsResult> {
     const { sid } = input
     const space = this.ctx.workspaceRegistry.list().find((w) => w.sessionIds.includes(sid as SessionId))
     if (!space || !this.inWorkspace(sid, space.id)) return invalid('请先打开工作区主会话。')
@@ -240,53 +229,11 @@ export class Threads {
     const current = agent.model.current()
     if (!current || agent.session.header.origin !== undefined) return invalid('请先选择主会话内核。')
     const account = this.account(sid, current.provider)
-    if (!account)
-      return input.action === 'admit' && input.decision
-        ? invalid('无法确认账号，请在管理页重新选择。')
-        : { ok: true }
-    const { source, target, pinned } = account
+    if (!account) return input.decision ? invalid('无法确认账号，请在管理页重新选择。') : { ok: true }
+    const { source, target } = account
     const store = this.ctx.get('agentBridgeKernelSwitch', false)
-    const profiles = this.ctx.get('bridgeProfiles', false)
-    if (!store || !profiles) return invalid('无法确认账号，请在管理页重新选择。')
-    if (input.action === 'revoke') store.revoke(input.key)
-    if (input.action === 'account' || input.action === 'revoke')
-      return { ok: true, account, grants: store.grants() }
-    if (input.action === 'pin') {
-      const pin = input.provider && profiles.lookup(input.provider)
-      if (input.provider && (!pin || profiles.target(source, pin.account)?.provider !== input.provider))
-        return invalid('该账号不可用，请重新登录或更换账号。')
-      const providers: Pin['providers'] = {}
-      if (pin) {
-        for (const route of ['acp', 'native'] as const) {
-          const profile = profiles.target({ kernel: source.kernel, route }, pin.account)
-          if (profile?.accountProvider === pin.accountProvider) providers[route] = profile.provider
-        }
-      }
-      store.pin(
-        sid,
-        source.kernel,
-        pin ? { account: pin.account, accountProvider: pin.accountProvider, providers } : null,
-      )
-      return { ok: true, account: this.account(sid, current.provider), grants: store.grants() }
-    }
+    if (!store || !target) return invalid('默认账号不可用，请在「设置 → Agent 内核」中登录或更换账号。')
     if (input.decision === 'once' && !input.rpcId) return invalid('请重新提交消息以确认本次授权。')
-    if (!target)
-      return invalid(
-        pinned
-          ? '固定账号不可用，请重新登录、更换账号或解除固定。'
-          : '默认账号不可用，请在「设置 → Agent 内核」中登录或更换账号。',
-      )
-    if (pinned) {
-      if (!(await profiles.manager.canPrompt(target)))
-        return invalid('固定账号未登录或连接失败，请重新登录、更换账号或解除固定。')
-      const latest = this.account(sid, current.provider)
-      if (
-        latest?.pinned !== pinned ||
-        latest.target?.provider !== target.provider ||
-        agent.model.current()?.provider !== current.provider
-      )
-        return invalid('固定账号已变化，请重新核对。')
-    }
     if (target.provider === current.provider) {
       const pending = this.singleUse.get(sid)
       if (!pending || pending.entered !== store.active(sid)?.entered_at)
@@ -607,13 +554,13 @@ export class Threads {
         if (pending?.rpcId === input.rpcId) pending.rpcId = undefined
         return { ok: true }
       }
-      if (
-        input.action === 'revoke' ||
-        input.action === 'admit' ||
-        input.action === 'pin' ||
-        input.action === 'account'
-      )
-        return await this.accountRequest(input)
+      if (input.action === 'grants' || input.action === 'revoke') {
+        const store = this.ctx.get('agentBridgeKernelSwitch', false)
+        if (!store) return invalid('无法读取交接授权。')
+        if (input.action === 'revoke') store.revoke(input.key)
+        return { ok: true, grants: store.grants() }
+      }
+      if (input.action === 'admit') return await this.accountRequest(input)
       if (input.action === 'switch-preview' || input.action === 'switch')
         return await this.changeKernel(input)
       if (input.action === 'native' || input.action === 'fork') return await this.native(input)

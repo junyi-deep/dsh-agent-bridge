@@ -960,7 +960,6 @@ function manageAccounts(f: Awaited<ReturnType<typeof fixture>>, defaults = { pro
     ]),
   )
   f.ctx.provide('bridgeProfiles', {
-    manager: { canPrompt: async () => true },
     lookup: (provider: string) => records.get(provider),
     target: (source: { kernel: string; route: string }, account?: string) =>
       [...records.values()].find(
@@ -979,7 +978,12 @@ function manageAccounts(f: Awaited<ReturnType<typeof fixture>>, defaults = { pro
     request: async (action: string, data: object = {}) =>
       threadsResult.parse(
         await f.threads.run(
-          threadsRequest.parse({ sid, action, ...(action === 'admit' ? { rpcId: 'prompt' } : {}), ...data }),
+          threadsRequest.parse({
+            ...(['grants', 'revoke'].includes(action) ? {} : { sid }),
+            action,
+            ...(action === 'admit' ? { rpcId: 'prompt' } : {}),
+            ...data,
+          }),
         ),
       ),
   }
@@ -996,16 +1000,16 @@ test('an unrelated provider with a colliding opaque ID may send, but cannot clai
   a.select(other)
   f.session.append('model/selection', other)
   assert.equal(f.threads.allowRoute(f.agent, other, undefined, true), true)
-  assert.equal((await a.request('account')).account, undefined)
+  assert.equal((await a.request('admit')).account, undefined)
   assert.ok((await a.request('admit')).ok)
   owned = true
-  assert.ok((await a.request('account')).account)
+  assert.ok((await a.request('admit')).account)
   owned = false
   assert.equal(f.threads.allowRoute(f.agent, other, undefined, true), false)
   assert.equal((await a.request('admit')).ok, false)
 })
 
-test('a session pins the account across an explicit protocol change without adopting a recreated profile', async (t) => {
+test('a session follows the kernel default on its selected protocol across restart', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
   const other = {
@@ -1015,31 +1019,31 @@ test('a session pins the account across an explicit protocol change without adop
     route: 'acp',
   }
   a.records.set(second.provider, other)
-  assert.ok((await a.request('pin', { provider: claude.provider })).ok)
+  a.select(second)
   assert.ok((await f.change(second)).ok)
   f.reopen()
   const checked = await a.request('admit')
   assert.equal(checked.ok, true, checked.note)
   assert.equal(checked.account?.target?.provider, second.provider)
-  assert.equal(checked.account?.pinned, 'home')
   assert.equal(f.threads.allowRoute(f.agent, second, claude.provider, true), true)
   a.records.delete(second.provider)
   a.records.set('acp-recreated', { ...other, id: 'recreated', provider: 'acp-recreated' })
   assert.equal((await a.request('admit')).ok, false)
 })
 
-test('pinning an account survives restart, blocks a missing pin and follows the new default only on send', async (t) => {
+test('only kernel defaults can route a submission and an unavailable default keeps the draft', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
-  assert.equal((await a.request('pin', { provider: claude.provider })).ok, true)
+  assert.equal(
+    threadsRequest.safeParse({ action: 'pin', sid: f.agent.id, provider: claude.provider }).success,
+    false,
+  )
   f.reopen()
-  a.select(second)
-  assert.equal((await a.request('admit')).ok, true)
   a.records.get(claude.provider)!.available = false
   const failed = await a.request('admit')
   assert.equal(failed.ok, false)
-  assert.match(failed.note!, /固定.*登录/)
-  assert.equal((await a.request('pin', { provider: null })).ok, true)
+  assert.match(failed.note!, /默认账号不可用/)
+  a.select(second)
   assert.deepEqual(f.model.current(), claude)
   const challenge = await a.request('admit')
   assert.equal(challenge.account?.target?.provider, second.provider)
@@ -1156,7 +1160,7 @@ test('a remembered re-authorization after abandonment can be revoked before subm
     (await a.request('admit', { rpcId: 'next', decision: 'remember', revision: challenge.switch!.revision }))
       .ok,
   )
-  const key = (await a.request('account')).grants![0]!.key
+  const key = (await a.request('grants')).grants![0]!.key
   await a.request('revoke', { key })
   const msg = createUserMessage({
     source: { kind: 'user', rpcId: 'next' as never },
@@ -1205,7 +1209,7 @@ test('remembered history is directional, limited to new dialogue, revocable, and
   assert.match(auto, /more A/)
   assert.doesNotMatch(auto, /original|from B/)
   assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-second')
-  const grants = (await a.request('account')).grants!
+  const grants = (await a.request('grants')).grants!
   assert.equal(grants.length, 1)
   assert.equal((await a.request('revoke', { key: grants[0]!.key })).ok, true)
   assert.equal(await send(claude, 'last A', 'none'), '[]')
@@ -1239,12 +1243,7 @@ test('one default change leaves 100 histories and their native threads untouched
     assert.equal((await a.request('admit')).ok, true)
     chats.push({ f, a, seq: f.events.length })
   }
-  const pinned = await fixture(t, 'fixed')
-  const pin = manageAccounts(pinned, defaults)
-  await pin.request('pin', { provider: claude.provider })
-  pin.select(second)
-  assert.equal((await pin.request('admit')).ok, true)
-  assert.deepEqual(pinned.model.current(), claude)
+  defaults.provider = second.provider
   for (const { f, a, seq } of chats) {
     assert.equal(f.events.length, seq)
     assert.deepEqual(f.model.current(), claude)
@@ -1299,7 +1298,7 @@ test('revocation before a prompt receipt drops pending sharing without blocking 
   a.select(second)
   const first = (await a.request('admit')).switch!
   assert.ok((await a.request('admit', { decision: 'remember', revision: first.revision })).ok)
-  const grants = (await a.request('account')).grants!
+  const grants = (await a.request('grants')).grants!
   await a.request('revoke', { key: grants[0]!.key })
   const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'continue' }] })
   assert.deepEqual((await f.threads.prepare(f.agent, input, signal, second)).extra, [])

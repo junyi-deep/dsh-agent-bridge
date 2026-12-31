@@ -61,7 +61,12 @@ export abstract class NativeSession {
   abstract ready(): Promise<void>
   protected abstract start(blocks: ContentBlock[]): Promise<void>
   abstract cancel(id: string): Promise<void>
-  protected async selectModel(_value: string) {}
+  protected async selectModel(model: Model) {
+    return model.defaultEffort
+  }
+  // Codex sends effort with turn/start. Stateful drivers must confirm the
+  // change before we publish the new value in the model directory.
+  protected async selectEffort(_value: string) {}
   get configOptions(): SessionConfigOption[] {
     const options: SessionConfigOption[] = [
       {
@@ -93,14 +98,14 @@ export abstract class NativeSession {
         const model = this.models.find((m) => m.value === value)
         if (!model) throw invalid()
         if (value !== this.model) {
-          await this.selectModel(value)
+          this.effort = await this.selectModel(model)
           this.model = value
-          this.effort = model.defaultEffort
         }
       } else if (
         id === 'reasoning_effort' &&
         this.models.find((m) => m.value === this.model)?.efforts?.includes(value)
       ) {
+        await this.selectEffort(value)
         this.effort = value
       } else throw invalid()
       return { configOptions: this.configOptions }

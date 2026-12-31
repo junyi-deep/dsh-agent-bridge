@@ -7,7 +7,7 @@ import { probeQueue } from '../shared/probes.ts'
 import { chineseEffortName } from './effort-labels.ts'
 import type { LocalAgent } from '../shared/bridge-remote.ts'
 import { acpRouteId, acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
-import { profiles, isBridgeProvider } from './profile-directory.ts'
+import { profiles, isBridgeProvider, selectable } from './profile-directory.ts'
 import { names, type Engine } from '../shared/schema.ts'
 
 export interface Health {
@@ -62,6 +62,38 @@ export function agentModelLabel(provider: string, model: string) {
 export function delegatedModelLabel(model: string) {
   if (model === 'dsh-acp:current-config') return '跟随 Agent 设置'
   if (model === 'dsh-acp:agent-managed') return '由 Agent 管理'
+}
+
+type Profiles = ReturnType<typeof profiles.read>
+
+export function missingKernel(groups: readonly ModelProviderGroup[], known: Profiles) {
+  if (!known) return false
+  for (const [id, profile] of known) {
+    if (profile.label && !profile.inactive && !groups.some((g) => g.id === id && g.models.length)) return true
+  }
+  return false
+}
+
+// Only generic labels need a kernel name to disambiguate the selected model.
+// Never publish this display copy back to the shared directory.
+export function menuGroups(groups: readonly ModelProviderGroup[], known: Profiles) {
+  if (!known?.size) return groups
+  const visible = groups.filter((g) => !known.get(g.id)?.inactive)
+  const display = visible.map((group) => {
+    if (!known.has(group.id)) return group
+    const models = group.models.map((model) => {
+      const caption =
+        delegatedModelLabel(model.id) ??
+        (model.id === 'default' && /^default( \(recommended\))?$/i.test(model.name) ? '默认' : undefined)
+      return caption ? { ...model, name: group.name + ' · ' + caption } : model
+    })
+    return models.some((m, i) => m !== group.models[i]) ? { ...group, models } : group
+  })
+  return display.length === groups.length && display.every((g, i) => g === groups[i]) ? groups : display
+}
+
+export function needsHandoff(current: string, target: string) {
+  return !!current && current !== target && (isBridgeProvider(current) || isBridgeProvider(target))
 }
 
 export function routeFor(
@@ -282,37 +314,39 @@ export function modelDetail(model: ModelProviderGroup['models'][number]) {
 }
 
 export function modelChoices(groups: readonly ModelProviderGroup[]) {
-  return groups.flatMap((group) =>
-    group.models.map((model) => {
-      const agent = providerOption(group)
-      // OpenCode and Pi often return “service/model”. Put the distinguishing
-      // model first so a long service name cannot hide every option on mobile.
-      const separator = model.name.lastIndexOf('/')
-      const split = model.id.includes('/') && separator > 0 && separator < model.name.length - 1
-      const caption =
-        agentModelLabel(group.id, model.id) ??
-        (split
-          ? model.name.slice(separator + 1)
-          : model.name.replace(/^Default \(recommended\)$/i, '默认（推荐）'))
-      const service = split
-        ? model.name.slice(0, separator)
-        : model.id.includes('/')
-          ? model.id.split('/')[0]
-          : agent.caption
-      const detail = [service && !caption.includes(service) ? service : undefined, modelDetail(model)]
-        .filter(Boolean)
-        .join(' · ')
-      return {
-        id: JSON.stringify([group.id, model.id]),
-        provider: group.id,
-        model: model.id,
-        group: modelGroup(group),
-        caption,
-        detail,
-        label: [...new Set([agent.label, model.name, model.id, detail])].join(' · '),
-      }
-    }),
-  )
+  return groups
+    .filter((group) => selectable(group.id))
+    .flatMap((group) =>
+      group.models.map((model) => {
+        const agent = providerOption(group)
+        // OpenCode and Pi often return “service/model”. Put the distinguishing
+        // model first so a long service name cannot hide every option on mobile.
+        const separator = model.name.lastIndexOf('/')
+        const split = model.id.includes('/') && separator > 0 && separator < model.name.length - 1
+        const caption =
+          agentModelLabel(group.id, model.id) ??
+          (split
+            ? model.name.slice(separator + 1)
+            : model.name.replace(/^Default \(recommended\)$/i, '默认（推荐）'))
+        const service = split
+          ? model.name.slice(0, separator)
+          : model.id.includes('/')
+            ? model.id.split('/')[0]
+            : agent.caption
+        const detail = [service && !caption.includes(service) ? service : undefined, modelDetail(model)]
+          .filter(Boolean)
+          .join(' · ')
+        return {
+          id: JSON.stringify([group.id, model.id]),
+          provider: group.id,
+          model: model.id,
+          group: modelGroup(group),
+          caption,
+          detail,
+          label: [...new Set([agent.label, model.name, model.id, detail])].join(' · '),
+        }
+      }),
+    )
 }
 
 // Keep diagnostics in Settings. Native providers retain their disabled rows.

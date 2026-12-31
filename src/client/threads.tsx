@@ -1,4 +1,4 @@
-import { isBridgeProvider } from './profile-directory.ts'
+import { isBridgeProvider, selectable } from './profile-directory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { InputTriggerSource, ReferenceInsert } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -481,7 +481,7 @@ export function ThreadPicker({
                     ))}
                   {!preview && mode === 'timeline' && kernels.length > 0 && (
                     <div className="sab-switch-kernels">
-                      {kernels.map((k) => (
+                      {kernels.filter((k) => selectable(k.provider)).map((k) => (
                         <Action
                           key={k.provider}
                           disabled={locked || saving}

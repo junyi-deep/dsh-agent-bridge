@@ -1,8 +1,9 @@
+import type { ThreadsResult } from '../shared/threads.ts'
 import { CustomAgents, type AgentForm } from './custom-agents.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { BridgeRemote, Manage } from '../shared/bridge-remote.ts'
 import type { Account, KernelId, ManagerRow } from '../shared/manager.ts'
-import { profileId, protocolLabel, providers } from '../shared/profiles.ts'
+import { accountAlias, profileId, protocolLabel, providers } from '../shared/profiles.ts'
 import { names } from '../shared/schema.ts'
 import { Action } from './action.tsx'
 import { Choice } from './choice.tsx'
@@ -43,7 +44,7 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
         <label>
           默认账号
           <Choice
-            label="选择默认账号，未固定账号的会话将在下次发送时跟随"
+            label="选择默认账号，该内核的所有会话将在下次发送时跟随"
             value={active}
             disabled={!!row.busy}
             items={accounts.map((a) => ({ id: a.id, label: a.label }))}
@@ -61,7 +62,7 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
           {adding ? '收起' : '添加账号'}
         </Action>
       </div>
-      <p>未固定账号的会话从下次发送开始跟随默认账号。正在运行的任务继续使用原账号。</p>
+      <p>该内核的所有会话从下次发送开始跟随默认账号。正在运行的任务继续使用原账号。</p>
       <div className="sab-inline">
         <Action
           type="button"
@@ -295,6 +296,66 @@ function ProfileActions({ row, run }: { row: ManagerRow; run: Run }) {
         </>
       )}
     </div>
+  )
+}
+
+function HistoryGrants({ remote, rows }: { remote: BridgeRemote; rows: ManagerRow[] }) {
+  const [grants, setGrants] = useState<ThreadsResult['grants']>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function load(signal?: AbortSignal, key?: string) {
+    setBusy(true)
+    try {
+      const response = await remote.threads(key ? { action: 'revoke', key } : { action: 'grants' }, signal)
+      if (!response.ok || !response.value.ok || !response.value.grants) throw Error()
+      if (!signal?.aborted) {
+        setGrants(response.value.grants)
+        setError('')
+      }
+    } catch {
+      if (!signal?.aborted) setError('无法确认交接授权，请重新读取。')
+    } finally {
+      if (!signal?.aborted) setBusy(false)
+    }
+  }
+  useEffect(() => {
+    const ctrl = new AbortController()
+    void load(ctrl.signal)
+    return () => ctrl.abort()
+  }, [remote])
+  if (!grants?.length && !error) return null
+  return (
+    <>
+      <h3>对话摘录授权</h3>
+      <p>适用于所有会话。撤销后，再次传递摘录需要重新授权。已发送的内容会保留。</p>
+      {error && (
+        <div role="alert">
+          {error}
+          <Action title="重新读取交接授权" disabled={busy} onClick={() => void load()}>
+            重试
+          </Action>
+        </div>
+      )}
+      {grants?.map(({ key, source, target }) => {
+        const direction = accountAlias(rows, source) + ' → ' + accountAlias(rows, target)
+        return (
+          <div className="sab-inline" key={key}>
+            <span>
+              {names[source.kernel as KernelId]} · {protocolLabel(source.kernel, source.route)} · {direction}
+            </span>
+            <Action
+              type="button"
+              disabled={busy}
+              aria-label={'撤销 · ' + direction}
+              title={'停止自动传递对话摘录 · ' + direction}
+              onClick={() => void load(undefined, key)}
+            >
+              撤销
+            </Action>
+          </div>
+        )
+      })}
+    </>
   )
 }
 
@@ -628,6 +689,7 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
           </article>
         )
       })}
+      <HistoryGrants remote={remote} rows={rows} />
       {form && rows.length > 0 && <CustomAgents form={form} rows={rows} refresh={refresh} />}
     </section>
   )

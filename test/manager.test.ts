@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -24,13 +25,20 @@ import { external, externalCli } from '../src/host/manager-process.ts'
 import { stateFor, save } from '../src/host/manager-store.ts'
 
 const win = process.platform === 'win32'
-const binary = (name: string) => name + (win ? '.cmd' : '')
+const binary = (name: string) => name + (win ? (name === 'claude' ? '.exe' : '.cmd') : '')
 const row = (view: ManagerView, kernel: KernelId) => view.rows.find((x) => x.kernel === kernel)!
 async function issue(manager: KernelManager, request: Exclude<ManagerRequest, { action: 'list' }>) {
   const current = row(await manager.request({ action: 'list' }), request.kernel)
   return manager.request({ ...request, expectedActive: current.active, expectedRevision: current.revision })
 }
 function command(path: string, source: string) {
+  if (win && path.endsWith('claude.exe')) {
+    // Claude discovery deliberately ignores .cmd shims. Use a native Node
+    // executable with a test-only preload so the real lookup still runs.
+    copyFileSync(process.execPath, path)
+    writeFileSync(path + '.cjs', source + '\nprocess.exit(0)')
+    return
+  }
   if (win) {
     writeFileSync(path + '.cjs', source)
     writeFileSync(path, '@echo off\r\n"' + process.execPath + '" "%~f0.cjs" %*\r\n')
@@ -57,12 +65,16 @@ function fixture(t: TestContext) {
     PATH: dir,
     TMPDIR: dir,
   }
-  if (win)
+  if (win) {
+    const preload = join(dir, 'preload.cjs')
+    writeFileSync(preload, "if (process.execPath.endsWith('claude.exe')) require('./claude.exe.cjs')")
+    env.NODE_OPTIONS = '--require "' + preload.replaceAll('\\', '/') + '"'
     Object.assign(env, {
       SystemRoot: process.env.SystemRoot,
       ComSpec: process.env.ComSpec,
       PATHEXT: process.env.PATHEXT,
     })
+  }
   let settings: Record<string, unknown> = { aiApproval: false }
   const config = {
     read: () => settings,
@@ -72,9 +84,9 @@ function fixture(t: TestContext) {
   }
   const manager = new KernelManager(root, env, config)
   manager.verifyConnection = async () => {}
-  t.after(() => {
-    manager.dispose()
-    rmSync(dir, { recursive: true, force: true })
+  t.after(async () => {
+    await manager.dispose()
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
   })
   async function settled(kernel: KernelId) {
     for (let i = 0; i < 400; i++) {
@@ -736,24 +748,6 @@ test('an inconclusive login check stays quiet until a fresh visit or focus', asy
   assert.ok(!row(poll, kernel).checkingAccount)
   await manager.request({ action: 'list', accounts: 'refresh' })
   assert.equal((await settled(kernel)).auth, 'signed-in')
-})
-
-test('pinned prompt admission checks only the pinned login even after the default changes', async (t) => {
-  const { manager, dir } = fixture(t)
-  command(
-    join(dir, binary('codex')),
-    `if(process.argv.slice(-2).join(' ')==='login status')process.exit(process.env.CODEX_HOME ? 1:0); console.log("codex 0.140.0")`,
-  )
-  const kernel = 'codex'
-  const work = row(
-    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
-    kernel,
-  )
-  const pin = manager.target(work)!
-  assert.ok(pin)
-  await issue(manager, { action: 'select', kernel, id: 'default' })
-  assert.equal(await manager.canPrompt(pin), false)
-  assert.equal(await manager.canPrompt(manager.target(work)!), true)
 })
 
 test('first discovery verifies a native handshake, falls back to verified ACP only, and never reprobes a saved route', async (t) => {

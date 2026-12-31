@@ -23,6 +23,7 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useState, useId } from 'react'
+import { MainModelMenu } from './model-menu.tsx'
 import { KernelPicker } from './kernel-picker.tsx'
 import { installAcpLocale } from './acp-locale.tsx'
 import { installEffortLocale } from './effort-locale.tsx'
@@ -70,6 +71,11 @@ export const name = bundleName
 export const inject = ['slots', 'remote', 'uiWorkspace', 'sessions']
 export async function apply(ctx: Context) {
   await ctx.remote.$mount(contribution)
+  ctx.provide('agentBridgeModelMenu', {
+    component: (props: Omit<Parameters<typeof MainModelMenu>[0], 'refresh'>) => (
+      <MainModelMenu {...props} refresh={() => ctx.get('modelDirectories', false)?.refreshCatalog?.()} />
+    ),
+  })
   followProfiles(ctx)
   installAcpLocale(ctx)
   installEffortLocale(ctx)

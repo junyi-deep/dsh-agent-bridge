@@ -30,3 +30,19 @@ export function providerLabel(provider: string) {
 export function protocolLabel(kernel: string, route: string) {
   return route === 'acp' ? 'ACP' : kernel === 'claude' ? 'Stream JSON' : 'App Server'
 }
+
+export function parseLaunch(args: readonly string[]) {
+  if (!args[0]?.startsWith('--dsh-bridge=')) return
+  const match = /^--dsh-bridge=(acp|native):(default|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(
+    args[0],
+  )
+  if (!match || args.length !== 1) throw Error('Invalid Agent Bridge launch profile')
+  return { route: match[1] as 'acp' | 'native', account: match[2]! }
+}
+
+export function accountAlias(rows: ManagerRow[], a: { kernel: string; account: string }) {
+  return (
+    rows.find((r) => r.kernel === a.kernel)?.accounts.find((item) => item.id === a.account)?.label ||
+    '账号 ' + a.account.slice(-8)
+  )
+}

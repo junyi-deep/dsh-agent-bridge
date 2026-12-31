@@ -107,12 +107,19 @@ class BridgeService extends TypertRemoteService {
     const sent =
       request.action === 'cancel' ? ((await service?.cancel(sid, request.child)) ?? false) : undefined
     const children = (await service?.list(sid)) ?? []
+    const state = this.ctx.get('agentBridgeRuntime', false)
+    const runtime = state?.read(sid, provider) ?? null
+    const savedUsage =
+      !runtime?.usage && (!runtime || runtime.turn === 'idle')
+        ? await state?.savedUsage(sid, provider).catch(() => undefined)
+        : undefined
     if (!allowed()) return null
     return {
       children,
       sent,
       threshold: budgetThreshold.parse(this.budgets.read(sid, provider)),
-      runtime: this.ctx.get('agentBridgeRuntime', false)?.read(sid, provider) ?? null,
+      runtime,
+      savedUsage,
       resources: this.ctx.get('agentBridgeResources', false)?.read(sid, provider) ?? {},
     }
   }

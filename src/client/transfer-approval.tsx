@@ -1,0 +1,185 @@
+import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { BridgeRemote } from '../shared/bridge-remote.ts'
+import type { ManagerRow } from '../shared/manager.ts'
+import type { ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
+import { Action } from './action.tsx'
+import { IconAction } from './glyph.tsx'
+import { names } from '../shared/schema.ts'
+import { accountAlias, protocolLabel, providerLabel } from '../shared/profiles.ts'
+import { guardSubmissions } from './session-submission.ts'
+
+type Decision = 'once' | 'remember' | 'none'
+type Account = NonNullable<ThreadsResult['account']>
+type Props = { session: ISession; remote: BridgeRemote }
+const offline = '未收到确认。请检查连接和会话状态，草稿已保留。'
+
+function useSubmissionApproval(
+  session: ISession,
+  remote: BridgeRemote,
+  setView: (view: ThreadsResult) => void,
+) {
+  const sid = session.sessionId
+  const choose = useRef<(decision?: Decision) => void>(undefined)
+  const [challenge, setChallenge] = useState(false)
+  useLayoutEffect(() => {
+    const lifetime = new AbortController()
+    const stop = guardSubmissions(
+      session,
+      async (signal, rpcId) => {
+        const abort = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal
+        const call = async (input: ThreadsRequest) => {
+          const r = await remote.threads(input, abort)
+          if (!r.ok || !r.value.ok) throw Error(r.ok ? r.value.note : offline)
+          return r.value
+        }
+        try {
+          const next = await call({ action: 'admit', sid, rpcId })
+          if (!next.switch) return
+          if (choose.current || abort.aborted) return '已取消发送。'
+          const plan = next.switch
+          const decision = await new Promise<Decision | undefined>((resolve) => {
+            const cancel = () => choose.current?.()
+            choose.current = (answer) => {
+              abort.removeEventListener('abort', cancel)
+              choose.current = undefined
+              resolve(answer)
+            }
+            abort.addEventListener('abort', cancel, { once: true })
+            setChallenge(true)
+            setView(next)
+          })
+          setChallenge(false)
+          if (!decision || abort.aborted) return '已取消发送。'
+          const confirmed = await call({ action: 'admit', sid, rpcId, decision, revision: plan.revision })
+          if (confirmed.switch) throw Error('账号已变化，请重新核对。')
+        } catch (error) {
+          // DSH displays promptError and keeps the draft on admission failure.
+          return error instanceof Error ? error.message : offline
+        }
+      },
+      (rpcId) => {
+        void remote.threads({ action: 'abandon', sid, rpcId }).catch(() => {})
+      },
+    )
+    return () => {
+      lifetime.abort()
+      stop()
+    }
+  }, [session, remote, sid])
+
+  return { challenge, decide: (answer?: Decision) => choose.current?.(answer) }
+}
+
+function TransferDecision({
+  account,
+  target,
+  label,
+  plan,
+  decide,
+}: {
+  account: Account
+  target: Account['source']
+  label: (identity: Account['source']) => string
+  plan: NonNullable<ThreadsResult['switch']>
+  decide: (answer: Decision) => void
+}) {
+  return (
+    <>
+      <p>
+        {label(account.source)} → {label(target)}
+      </p>
+      <p>
+        {names[target.kernel as keyof typeof names]} · {protocolLabel(target.kernel, target.route)} ·{' '}
+        {plan.resume ? '恢复已绑定线程' : '建立独立线程'}
+      </p>
+      <small>
+        将从当前账号的 {plan.messages} 条可见消息中摘录最多 12,000
+        字符，只传对话文字。排除工具、附件、审批和检测到的凭据。授权不会改变工具权限。
+      </small>
+      <Action title="仅随这条消息传递摘录" onClick={() => decide('once')}>
+        仅本次允许
+      </Action>
+      {account.source.persistent && target.persistent && (
+        <Action
+          title="在所有会话中允许相同账号、方向、服务商和文字范围的交接"
+          onClick={() => decide('remember')}
+        >
+          记住此方向 · 所有会话
+        </Action>
+      )}
+      <Action title="不传递历史，直接发送当前消息" onClick={() => decide('none')}>
+        不带历史继续
+      </Action>
+    </>
+  )
+}
+
+export function TransferApproval({ session, remote }: Props) {
+  const [view, setView] = useState<ThreadsResult>()
+  const [rows, setRows] = useState<ManagerRow[]>([])
+  const panel = useRef<HTMLDivElement>(null)
+  const { decide, challenge } = useSubmissionApproval(session, remote, setView)
+  const account = view?.account
+  const plan = view?.switch
+  const close = () => decide()
+  useEffect(() => {
+    if (!challenge) return
+    const ctrl = new AbortController()
+    const previous = document.activeElement
+    setRows([])
+    void remote
+      .manage({ action: 'list' }, ctrl.signal)
+      .then((r) => {
+        if (!ctrl.signal.aborted && r.ok) setRows(r.value.rows)
+      })
+      .catch(() => {})
+    const away = (e: PointerEvent) => {
+      if (e.target instanceof Node && !panel.current?.contains(e.target)) close()
+    }
+    panel.current?.querySelector('button')?.focus()
+    document.addEventListener('pointerdown', away, true)
+    return () => {
+      ctrl.abort()
+      document.removeEventListener('pointerdown', away, true)
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
+    }
+  }, [challenge, remote])
+  const label = (a: Account['source']) =>
+    accountAlias(rows, a) + ' · ' + providerLabel(a.accountProvider) + ' · 配置 ' + a.provider.slice(-6)
+  return (
+    <>
+      {challenge &&
+        account?.target &&
+        plan &&
+        createPortal(
+          <div
+            className="sab sab-threads sab-transfer"
+            ref={panel}
+            role="dialog"
+            aria-label="交接对话摘录"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                close()
+              }
+            }}
+          >
+            <header>
+              <strong>交接对话摘录</strong>
+              <IconAction name="close" label="关闭并保留草稿" onClick={close} />
+            </header>
+            <TransferDecision
+              account={account}
+              target={account.target}
+              label={label}
+              plan={plan}
+              decide={decide}
+            />
+          </div>,
+          document.body,
+        )}
+    </>
+  )
+}

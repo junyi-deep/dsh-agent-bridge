@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ContentBlock, ToolCall, ToolKind } from '@agentclientprotocol/sdk/unstable'
-import { NativeSession, content, httpServers, toolOutput } from './session.ts'
+import { NativeSession, type Model, content, httpServers, toolOutput } from './session.ts'
 import {
   failed,
   identifier,
@@ -47,7 +47,7 @@ export class ClaudeSession extends NativeSession {
   private streams = new Map<string, { id: string; streamed: boolean }>()
   private lastMessage?: { id: string; uuid: string }
   private visible = false
-  private used = 0
+  private used?: number
 
   async ready() {
     const { source, fork, cursor, servers } = this.launch
@@ -80,9 +80,13 @@ export class ClaudeSession extends NativeSession {
       .map((m) => ({
         value: m.value,
         name: identifier(m.displayName) ? m.displayName : m.value,
+        efforts:
+          m.supportsEffort === true ? [...new Set(strings(m.supportedEffortLevels).filter(identifier))] : [],
       }))
     if (!this.models.length) this.models.push({ value: 'default', name: 'Claude Code' })
-    this.model = this.models.find((m) => m.value === 'default')?.value ?? this.models[0]!.value
+    const model = this.models.find((m) => m.value === 'default') ?? this.models[0]!
+    this.model = model.value
+    this.effort = await this.currentEffort(model)
     if (servers.length) {
       // Dynamic leases travel over the private pipe. Do not persist their URLs
       // in project settings or expose them in process listings.
@@ -101,8 +105,26 @@ export class ClaudeSession extends NativeSession {
     )
     this.resources({ agents: items(init.agents).map((a) => a.name) })
   }
-  protected override async selectModel(value: string) {
-    await this.pipe.control('set_model', { model: value })
+  private async currentEffort(model: Model): Promise<string | undefined> {
+    if (!model.efforts?.length) return
+    const settings = await this.pipe.control('get_settings').catch(() => undefined)
+    const value = settings?.applied?.effort
+    return model.efforts.includes(value) ? value : undefined
+  }
+  protected override async selectModel(model: Model) {
+    await this.pipe.control('set_model', { model: model.value })
+    return this.currentEffort(model)
+  }
+  protected override async selectEffort(value: string) {
+    const before = await this.pipe.control('get_settings')
+    if (!identifier(before.applied?.effort)) throw invalid()
+    // A lone effortLevel also disables an active ultracode workflow on some CLIs.
+    const keepWorkflow = before.applied.ultracodeRequested === true
+    await this.pipe.control('apply_flag_settings', {
+      settings: { effortLevel: value, ...(keepWorkflow && { ultracode: true }) },
+    })
+    const after = await this.pipe.control('get_settings')
+    if (after.applied?.effort !== value || (keepWorkflow && !after.applied.ultracodeRequested)) throw failed()
   }
   protected async start(blocks: ContentBlock[]) {
     this.streams.clear()
@@ -110,7 +132,7 @@ export class ClaudeSession extends NativeSession {
     this.denied.clear()
     this.lastMessage = undefined
     this.visible = false
-    this.used = 0
+    this.used = undefined
     const parts = blocks
       .map(content)
       .map((block) =>
@@ -369,7 +391,7 @@ export class ClaudeSession extends NativeSession {
       if (!this.visible && typeof m.result === 'string') this.text(m.result, randomUUID())
       if (this.lastMessage) this.cursor(this.lastMessage.uuid, this.lastMessage.id)
       const modelUsage = Object.values(m.modelUsage ?? {})
-      if (modelUsage.length === 1 && isPacket(modelUsage[0]))
+      if (this.used !== undefined && modelUsage.length === 1 && isPacket(modelUsage[0]))
         this.usage(this.used, modelUsage[0].contextWindow)
       this.finish({ stopReason: m.stop_reason === 'max_tokens' ? 'max_tokens' : 'end_turn' })
     }

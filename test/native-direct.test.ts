@@ -35,6 +35,7 @@ const id = codex ? '${id}' : arg('--session-id') ?? arg('--resume')
 const child = '${child}'
 const cursor = '${cursor}'
 const tool = { id:'tool', type:'commandExecution', command:'fixture', cwd:process.cwd() }
+let effort = 'medium'
 let input
 const emit = packet => console.log(JSON.stringify(packet))
 const event = (method,params={}) => emit({ method, params:{threadId:id,turnId:'turn',...params} })
@@ -96,8 +97,12 @@ for await (const line of createInterface({ input: process.stdin })) {
         continue
       }
       if(request.subtype==='initialize' && args.includes('--fork-session')) assert.equal(arg('--resume-session-at'),cursor)
+      if(request.subtype==='apply_flag_settings'){
+        assert.equal(request.settings.ultracode,true)
+        if(request.settings.effortLevel!=='low') effort=request.settings.effortLevel
+      }
       emit({type:'control_response',response:{subtype:'success',request_id:m.request_id,
-        response:{models:[{value:'m'}],commands:[{name:'compact'}],secret:'TEST_SECRET'}}})
+        response:{applied:{effort,ultracodeRequested:true},models:[{value:'m',supportsEffort:true,supportedEffortLevels:['medium','high','low']}],commands:[{name:'compact'}],secret:'TEST_SECRET'}}})
       if(request.subtype==='interrupt') claude({type:'result',subtype:'error_during_execution',is_error:true})
     } else if (m.type === 'user') {
       input = m.message.content[0].text
@@ -275,4 +280,11 @@ test('an unknown Claude child never acquires the root permission prompt', { time
   assert.equal((await prompt('unknown-child')).stopReason, 'end_turn')
   assert.equal(requests.length, 0)
   await agent.closeSession(sessionId)
+})
+
+test('Claude effort changes preserve the workflow and require CLI confirmation', async (t) => {
+  const { agent, sessionId } = await launch(t, 'claude')
+  const result = await agent.setConfigOption(sessionId, 'reasoning_effort', 'high')
+  assert.equal(result.configOptions.find((option) => option.id === 'reasoning_effort')?.currentValue, 'high')
+  await assert.rejects(agent.setConfigOption(sessionId, 'reasoning_effort', 'low'))
 })

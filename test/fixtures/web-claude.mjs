@@ -25,13 +25,31 @@ if (args[0] === 'auth' && args[1] === 'status') {
 if (!args.includes('--print')) process.exit(1)
 const emit = (value) => console.log(JSON.stringify(value))
 let servers
+let effort = 'medium'
 for await (const line of createInterface({ input: process.stdin })) {
   const { type, request_id, request, session_id } = JSON.parse(line)
   if (type === 'control_request') {
     if (request.subtype === 'mcp_set_servers') servers = request.servers
-    emit({ type: 'control_response', response: { subtype: 'success', request_id, response: {} } })
+    if (request.subtype === 'apply_flag_settings') effort = request.settings.effortLevel
+    const response =
+      request.subtype === 'initialize'
+        ? {
+            models: [
+              {
+                value: 'default',
+                displayName: 'Claude test',
+                supportsEffort: true,
+                supportedEffortLevels: ['medium', 'high'],
+              },
+            ],
+          }
+        : request.subtype === 'get_settings'
+          ? { applied: { effort } }
+          : {}
+    emit({ type: 'control_response', response: { subtype: 'success', request_id, response } })
   } else if (type === 'user') {
     appendFileSync(new URL('./claude-turns.jsonl', import.meta.url), '1\n')
+    appendFileSync(new URL('./effort.jsonl', import.meta.url), JSON.stringify(effort) + '\n')
     assert.equal(
       process.cwd(),
       fileURLToPath(new URL('./Documents/deepseek-harness/default-workspace', import.meta.url)),
@@ -59,6 +77,21 @@ for await (const line of createInterface({ input: process.stdin })) {
     } finally {
       await client.close()
     }
-    emit({ type: 'result', session_id, subtype: 'success', result: 'Web Stream JSON reply' })
+    emit({
+      type: 'assistant',
+      session_id,
+      message: {
+        id: 'answer',
+        content: [{ type: 'text', text: 'Web Stream JSON reply' }],
+        usage: { input_tokens: 15000, cache_read_input_tokens: 500, output_tokens: 100 },
+      },
+    })
+    emit({
+      type: 'result',
+      session_id,
+      subtype: 'success',
+      result: 'Web Stream JSON reply',
+      modelUsage: { claude: { contextWindow: 200000 } },
+    })
   }
 }

@@ -9,6 +9,9 @@ import {
   agentRows,
   kernelName,
   kernelChoices,
+  needsHandoff,
+  menuGroups,
+  missingKernel,
   routeFor,
   modelChoices,
   groupedModels,
@@ -384,4 +387,40 @@ test('a profile label and opaque route stay distinct from the kernel identity in
   assert.equal(rows[0]?.provider, route)
   assert.equal(agentRows([], [], true, '1.0').length, 1)
   assert.equal(kernelName('acp-claude', 'Custom agent'), 'Custom agent')
+})
+
+test('only a change of kernel on an established conversation needs handoff', () => {
+  assert.equal(needsHandoff('account', 'another-dsh-provider'), false)
+  assert.equal(needsHandoff('acp-custom', 'acp-custom'), false)
+  assert.equal(needsHandoff('acp-custom', 'acp-other'), true)
+  assert.equal(needsHandoff('', 'acp-other'), false)
+  assert.equal(needsHandoff('account', 'acp-other'), true)
+  assert.equal(needsHandoff('acp-other', 'account'), true)
+})
+
+test('the native model menu excludes parked accounts without changing shared selections', () => {
+  const known = new Map([
+    ['acp-custom', { engine: 'claude' as const, label: 'Claude Code' }],
+    ['acp-parked', { engine: 'codex' as const, label: 'Old', inactive: true }],
+    ['acp-history', { engine: 'external' as const }],
+  ])
+  const models = [
+    { id: 'default', name: 'Default (recommended)' },
+    { id: 'm', name: 'Custom' },
+  ]
+  const catalog = [
+    groups[0]!,
+    { id: 'acp-custom', name: 'Claude Code', models },
+    { id: 'acp-parked', name: 'Hidden', models },
+  ]
+  const visible = menuGroups(catalog, known)
+  assert.equal(visible[0], catalog[0])
+  assert.equal(visible[1]?.models[0]?.name, 'Claude Code · 默认')
+  assert.equal(visible[1]?.models[1], models[1])
+  assert.equal(visible.length, 2)
+  assert.equal(catalog.length, 3)
+  assert.equal(models[0]?.name, 'Default (recommended)')
+  assert.equal(missingKernel(visible, known), false)
+  assert.equal(missingKernel(visible.slice(0, 1), known), true)
+  assert.equal(menuGroups(groups, undefined), groups)
 })

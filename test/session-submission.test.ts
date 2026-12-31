@@ -25,7 +25,7 @@ test('DSH composer retains its draft when admission fails and never retries a lo
     session as unknown as ISession,
     async (_signal, rpcId) => {
       assert.equal(rpcId, 'one')
-      return ready ? undefined : '固定账号已失效'
+      return ready ? undefined : '默认账号不可用'
     },
     (id) => invalidated.push(id),
   )

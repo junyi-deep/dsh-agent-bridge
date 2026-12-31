@@ -1,3 +1,4 @@
+import type {} from './main-model-menu.ts'
 import { createElement, useSyncExternalStore, type ComponentType } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -101,6 +102,7 @@ export function installMemberModelPickerGuard(
   offerAlternative?: (sessionId: SessionId, target: Parameters<ModelSelectInjected['select']>[0]) => boolean,
 ): void {
   const ModelPicker = createModelPicker(sources)
+  const menu = ctx.get('agentBridgeModelMenu', false)
   composeNativeSlot(
     ctx,
     'conversation.input.model',
@@ -122,9 +124,16 @@ export function installMemberModelPickerGuard(
       const native = props as unknown as ModelSelectInjected
       const address = sessions.subagentAddress(sessionId)
       if (address === undefined && offerAlternative) {
-        const select: ModelSelectInjected['select'] = async (target) =>
-          offerAlternative(sessionId, target) ? { ok: true, value: undefined } : native.select(target)
-        return createElement(ModelPicker, { Native, nativeProps: { ...props, select } })
+        // Only compose the stock main-session picker. Removed routes retain
+        // their recovery flow, and member sessions keep the guard below.
+        const render = (picker: ModelSelectInjected) => {
+          const select: ModelSelectInjected['select'] = async (target) =>
+            offerAlternative(sessionId, target) ? { ok: true, value: undefined } : picker.select(target)
+          return createElement(ModelPicker, { Native, nativeProps: { ...props, directory: picker.directory, load: picker.load, select } })
+        }
+        return menu && native.available
+          ? createElement(menu.component, { picker: native, render })
+          : render(native)
       }
       if (address?.mode !== 'continuable') return createElement(ModelPicker, { Native, nativeProps: props })
       const select: ModelSelectInjected['select'] = async (target) => {

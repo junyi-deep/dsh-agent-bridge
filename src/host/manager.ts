@@ -145,6 +145,7 @@ async function auth(
 
 export class KernelManager {
   private readonly jobs = new Map<KernelId, Job>()
+  private readonly probes = new Set<Promise<void>>()
   private readonly reports = new Map<KernelId, Report>()
   private disposed = false
   private readonly stop = new AbortController()
@@ -170,25 +171,6 @@ export class KernelManager {
 
   runtime(kernel: KernelId, account?: string) {
     return kernelRuntime(kernel, this.root, account, selected(this.read(), kernel))
-  }
-
-  // Check a fixed identity before DSH admits the draft. The manager's
-  // cached status is for the default account, which may be different.
-  async canPrompt(profile: ProfileIdentity) {
-    const { kernel, account, accountProvider } = profile
-    try {
-      const runtime = this.runtime(kernel, account)
-      const bin = this.executable(kernel)
-      if (!bin || runtime.provider !== accountProvider) return false
-      directory(this.root, true)
-      const env = childEnvironment(this.host)
-      applyKernelEnvironment(kernel, runtime, env)
-      if (accountProvider === 'kimi' || accountProvider === 'kimi-global' || accountProvider === 'cc-switch')
-        return true
-      return (await auth(kernel, bin, this.root, env, this.stop.signal)) !== 'signed-out'
-    } catch {
-      return false
-    }
   }
 
   executable(kernel: KernelId) {
@@ -329,22 +311,27 @@ export class KernelManager {
     if (!this.disposed) this.onChanged?.()
   }
 
-  dispose() {
+  async dispose() {
     this.disposed = true
     this.stop.abort()
     for (const job of this.jobs.values()) job.stop.abort()
+    // A cancelled CLI (or its Windows launcher) can still hold the profile
+    // open until its pipes close. Finish teardown before the next mount.
+    await Promise.allSettled(this.probes)
   }
 
   // A passive check never takes the installation/login lock. Changing identity or
   // starting a job replaces the report, so a late result can only update its old copy.
   private checkAccount(kernel: KernelId, state: Selection, bin: string, report: Report) {
     report.checkingAccount = true
-    void this.readAccount(kernel, state, bin)
+    const probe = this.readAccount(kernel, state, bin)
       .catch(() => 'unknown' as const)
       .then((result) => {
         report.auth = result
         report.checkingAccount = false
       })
+      .finally(() => this.probes.delete(probe))
+    this.probes.add(probe)
   }
 
   private async readAccount(kernel: KernelId, state: Selection, bin: string): Promise<ManagerRow['auth']> {

@@ -1,3 +1,4 @@
+import { parseLaunch } from '../shared/profiles.ts'
 import { z } from 'zod'
 import { account } from '../shared/manager.ts'
 import { randomUUID } from 'node:crypto'
@@ -155,15 +156,6 @@ export function saveChoice(
     next = addProfile(next, { kernel, active, route: protocol, accounts })
   }
   return next
-}
-
-export function parseLaunch(args: readonly string[]) {
-  if (!args[0]?.startsWith('--dsh-bridge=')) return
-  const match = /^--dsh-bridge=(acp|native):(default|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(
-    args[0],
-  )
-  if (!match || args.length !== 1) throw Error('Invalid Agent Bridge launch profile')
-  return { route: match[1] as 'acp' | 'native', account: match[2]! }
 }
 
 export function managedChoice(id: string, value: unknown) {

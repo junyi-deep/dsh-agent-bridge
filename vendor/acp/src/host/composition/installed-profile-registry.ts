@@ -393,6 +393,19 @@ export async function installInstalledProfileRegistry(
     })
   if (bridgeSwitch) ctx.provide('agentBridgeKernelSwitch', bridgeSwitch)
   ctx.provide('agentBridgeRuntime', {
+    // A cold session can still display its last verified reading. Never feed
+    // a saved measurement into automatic compaction or billing.
+    async savedUsage(sid: string, provider: string) {
+      if (!sidecar || !isSafeSessionId(sid) || !ownsProvider(provider)) return
+      const [binding, snapshot] = await Promise.all([
+        sidecar.readLatestBinding(sid as SessionId),
+        sidecar.readOptionSnapshot(sid as SessionId),
+      ])
+      if (binding?.status !== 'ok' || binding.binding.provider !== provider) return
+      const usage = snapshot?.contextUsage
+      if (usage && Number.isSafeInteger(usage.size) && usage.size > 0 && Number.isSafeInteger(usage.used) && usage.used >= 0)
+        return { used: usage.used, size: usage.size }
+    },
     read(sid: string, provider: string) {
       const profile = acpAgentIdFromRoute(provider)
       return profile === undefined ? null : runtimeView(profileAdapters.get(profile), sid)
