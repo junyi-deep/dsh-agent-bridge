@@ -3377,7 +3377,25 @@ export class AcpProfileAdapter extends LlmAdapter {
         const managedTurn = managedDispatch
           ? new ManagedModelTurnObservation(managedDispatch.target, managedDispatch.binding.agentSessionId)
           : undefined
+        // The live prompt is the only source of observable tools. session/load
+        // replay and unsolicited updates never count as new executions.
+        const nativeKernel = profile.nativeKernel
+        const profileRef = new WeakRef(self)
+        const runtimeRef = new WeakRef(runtime)
+        const nativeId = runtime.acpSessionId
+        const toolPrompt = self.hostRoot?.get('agentBridgeResources', false)?.prompt(
+          {
+            sessionId: sessionKey,
+            provider: 'acp-' + self.profileId,
+            protocol: nativeKernel === 'claude' ? 'stream-json' : nativeKernel === 'codex' ? 'app-server' : 'acp',
+            ...(admissionProof && { turn: admissionProof.turn }),
+          },
+          runtime,
+          () => profileRef.deref()?.runtimeForSession(sessionKey) === runtimeRef.deref() &&
+            runtimeRef.deref()?.acpSessionId === nativeId,
+        )
         const activities = turnActivities({
+          toolPrompt,
           sessionId: sessionKey,
           profileId: self.profileId,
           profile,
@@ -3394,7 +3412,10 @@ export class AcpProfileAdapter extends LlmAdapter {
           owner: () => ({ anchor: currentAnchor, offset: activityIndexOffset }),
           observe: () => ({ anchor: currentAnchor, seq: ++responseObservationSeq }),
         })
-        stopWatchingTerminalOutcomes = activities.stopWatchingTerminalOutcomes
+        stopWatchingTerminalOutcomes = () => {
+          activities.stopWatchingTerminalOutcomes?.()
+          toolPrompt?.settle()
+        }
         // Interrupt only the ACP execution. The native turn remains alive and
         // owns the queued message, its pre-step hooks, and its eventual commit.
         // No second prompt may cross the wire before the first one settles.
@@ -5460,8 +5481,8 @@ export class AcpProfileAdapter extends LlmAdapter {
           void this.persistRuntimeSnapshot(sessionId, runtime)
         recordCodeBuddyReview?.(runtime.agentInfo?.name, notification)
         if (
-          notification.update?._meta?.['dsh/resources'] ||
-          ['available_commands_update', 'tool_call', 'tool_call_update'].includes(notification.update?.sessionUpdate)
+          kind === 'available_commands_update' ||
+          (kind !== 'tool_call' && kind !== 'tool_call_update' && notification.update?._meta?.['dsh/resources'])
         ) {
           const ref = new WeakRef(runtime),
             native = notification.sessionId,
