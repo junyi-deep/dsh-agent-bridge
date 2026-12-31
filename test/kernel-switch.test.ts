@@ -1,6 +1,6 @@
 import { test, after, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { PassThrough } from 'node:stream'
@@ -14,6 +14,10 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { buildForkSeed, SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { eventObserver } from './fixtures/event-observer.ts'
 import { BridgeResources } from '../src/host/bridge-resources.ts'
+import { KernelManager } from '../src/host/manager.ts'
+import { initialChoice, profileFor } from '../src/host/kernel-config.ts'
+import { resolvedProfile } from '../src/host/managed-profiles.ts'
+import { SessionHistory } from '../src/host/history.ts'
 import { Threads } from '../src/host/threads.ts'
 import type { NativeHost } from '../src/host/runtime.ts'
 import { boundNativeIds } from '../src/host/live.ts'
@@ -474,7 +478,10 @@ test('a restored direct profile registers an exact ordinary fork without consumi
       key === 'bridgeAcp'
         ? journal
         : key === 'bridgeProfiles'
-          ? { commandScope: () => ({ kernel: 'codex' }) }
+          ? {
+              commandScope: () => ({ kernel: 'codex' }),
+              lookup: () => ({ kernel: 'codex', account: 'default', available: true }),
+            }
           : undefined,
     workspaceRegistry: { list: () => [{ id: workspaceId, sessionIds }], archivedSessionIds: [] },
     sessionController: {
@@ -506,6 +513,27 @@ test('a restored direct profile registers an exact ordinary fork without consumi
   assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'thread-native')
 })
 
+function managedLaunch(t: TestContext, home: string, id: string, kernel: 'claude' | 'codex') {
+  const env = {
+    HOME: home,
+    USERPROFILE: home,
+    CODEX_PATH: process.execPath,
+    CLAUDE_CODE_EXECUTABLE: process.execPath,
+  }
+  const profile = { ...profileFor(initialChoice(kernel)), env: {}, name: 'Custom label' }
+  const settings = { agents: { [id]: profile } }
+  const manager = new KernelManager(home, env, {
+    read: () => settings,
+    async edit() {
+      throw Error()
+    },
+  })
+  t.after(() => manager.dispose())
+  const launch = resolvedProfile(manager, settings, id, profile)
+  assert.ok(launch)
+  return launch
+}
+
 type McpServer = { name: string; url: string }
 async function profileStreams(
   t: TestContext,
@@ -517,6 +545,7 @@ async function profileStreams(
       emit: (toolCallId: string, status: string, fields?: object) => void,
     ): Promise<void>
   },
+  first?: { id: string; kernel: 'claude' | 'codex'; custom?: boolean },
 ) {
   const { plugin, events, activity } = eventObserver()
   const listener = f.ctx.plugin(plugin)
@@ -526,13 +555,15 @@ async function profileStreams(
   const { AcpProfileAdapter } = await mod('host/composition/profile-adapter.js')
   const { AcpSessionRuntime } = await mod('runtime/session/session-runtime.js')
   const calls: string[] = []
-  const a = { provider: 'acp-nova', model: 'dsh-acp:current-config' }
+  const a = { provider: 'acp-' + (first?.id ?? 'nova'), model: 'dsh-acp:current-config' }
   const b = { provider: 'acp-ember', model: 'dsh-acp:current-config' }
   let proof = { turn: 1, step: 1, startSeq: 0, messageIds: [] as string[] }
   const view = {
     identity: f.session,
     header: f.session.header,
     workingDirectory: f.dbRoot,
+    publishPlan() {},
+    firstTurnAcpRoute: (route: string) => first?.kernel === 'codex' && route === a.provider,
     get seq() {
       return f.session.seq
     },
@@ -543,7 +574,11 @@ async function profileStreams(
   const store = f.store
   for (const { provider } of [a, b]) {
     const id = provider.slice(4)
-    const config = { command: 'mock-acp', args: [id], env: {} }
+    const peer = first?.id === id ? first.kernel : undefined
+    const config =
+      peer && !first?.custom
+        ? managedLaunch(t, f.dbRoot, id, peer)
+        : { command: 'mock-acp', args: [id], env: {} }
     const seam = {
       localExecution: true,
       spawn: () => {
@@ -579,16 +614,39 @@ async function profileStreams(
                 },
               },
             })
+          const models = (currentValue: string) => [
+            {
+              id: 'model',
+              category: 'model',
+              name: 'Model',
+              type: 'select',
+              currentValue,
+              options: [
+                { name: 'Base', value: 'base' },
+                { name: 'Pro', value: 'pro' },
+              ],
+            },
+          ]
           if (method === 'initialize') {
+            if (params.clientCapabilities.plan) calls.push('plan:' + id)
             respond({
               protocolVersion: 1,
               agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } },
-              agentInfo: { name: id, version: '1' },
+              agentInfo: { name: peer === 'codex' ? '@agentclientprotocol/codex-acp' : id, version: '1' },
             })
           } else if (method === 'session/new') {
             server = params.mcpServers[0]
             calls.push('new:' + id)
-            respond({ sessionId: 'native-' + id })
+            respond({
+              sessionId: 'native-' + id,
+              configOptions:
+                peer === 'codex'
+                  ? models('base')
+                  : [{ id: 'ultracode', name: 'Ultracode', type: 'boolean', currentValue: false }],
+            })
+          } else if (method === 'session/set_config_option') {
+            calls.push('config:' + params.configId + ':' + params.value)
+            respond({ configOptions: models(params.value) })
           } else if (method === 'session/load') {
             calls.push('load:' + params.sessionId)
             report('private-history', 'in_progress')
@@ -653,7 +711,7 @@ async function profileStreams(
         settle: store.settleDispatch.bind(store),
         read: store.readDispatch.bind(store),
       },
-      () => ({ close: async () => {} }),
+      undefined,
       (options: object) =>
         new AcpSessionRuntime({
           ...options,
@@ -1078,4 +1136,71 @@ test('revocation before a prompt receipt drops pending sharing without blocking 
   await a.request('revoke', { key: grants[0]!.key })
   const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'continue' }] })
   assert.deepEqual((await f.threads.prepare(f.agent, input, signal, second)).extra, [])
+})
+
+test('a live Claude writer prevents loading an existing session under an opaque profile ID', async (t) => {
+  const f = await fixture(t)
+  const id = 'p-5d3edd6d-b742-4559-a8dc-208bdcd6cc11'
+  const { a, b, send, calls } = await profileStreams(t, f, undefined, { id, kernel: 'claude' })
+  f.ctx.provide('bridgeProfiles', {
+    commandScope: (key: string) => (key === id ? { kernel: 'claude', projectOnly: false } : undefined),
+    lookup: (route: string) =>
+      route === a.provider ? { kernel: 'claude', account: 'default', available: true } : undefined,
+  } as never)
+  new SessionHistory(f.ctx, {} as NativeHost, f.dbRoot)
+  await send(a)
+  await send(b)
+  const registry = join(f.dbRoot, '.claude', 'sessions')
+  await mkdir(registry, { recursive: true })
+  await writeFile(
+    join(registry, process.pid + '.json'),
+    JSON.stringify({ sessionId: 'native-' + id, pid: process.pid }),
+  )
+  await assert.rejects(send(a), /另一个 Claude Code 客户端/)
+  assert.equal(calls.length, 4)
+})
+
+test('only a managed Claude profile can schedule the advertised workflow for the next turn', async (t) => {
+  const f = await fixture(t)
+  const id = 'p-5d3edd6d-b742-4559-a8dc-208bdcd6cc11'
+  const { a, b, send } = await profileStreams(t, f, undefined, { id, kernel: 'claude' })
+  const { allowNextWorkflow } = await mod('contract/workflows.mjs')
+  const option = { kind: 'config', id: 'ultracode', value: true }
+  for (const target of [a, b]) {
+    await send(target)
+    const adapter = f.profiles.get(target.provider.slice(4))
+    const snapshot = await adapter.agentSessionSnapshot(sid)
+    assert.equal(snapshot.configOptions[0].id, 'ultracode')
+    assert.equal(
+      allowNextWorkflow([{ id: 'config:ultracode', choices: [] }], snapshot, true, true),
+      target === a,
+    )
+    if (target === a) {
+      const scheduled = await adapter.setAgentSessionOption(sid, option, () => true)
+      assert.match(scheduled.configOptions[0].name, /Next: On/)
+    } else await assert.rejects(adapter.setAgentSessionOption(sid, option, () => true))
+  }
+})
+
+test('Codex ACP probes per-model options and negotiates plans after a verified handshake', async (t) => {
+  const f = await fixture(t)
+  const id = 'p-5d3edd6d-b742-4559-a8dc-208bdcd6cc11'
+  const { a, send, calls } = await profileStreams(t, f, undefined, { id, kernel: 'codex' })
+  const models = await f.profiles.get(id).listModels(a.provider)
+  assert.equal(models.length, 2)
+  assert.deepEqual(calls, ['new:' + id, 'config:model:pro'])
+  await send(a)
+  assert.deepEqual(calls.slice(2), ['plan:' + id, 'new:' + id, 'prompt:native-' + id])
+})
+
+test('a custom launch named codex does not opt into Codex discovery writes or plan handling', async (t) => {
+  const f = await fixture(t)
+  const { a, send, calls } = await profileStreams(t, f, undefined, {
+    id: 'codex',
+    kernel: 'codex',
+    custom: true,
+  })
+  await f.profiles.get('codex').listModels(a.provider)
+  await send(a)
+  assert.deepEqual(calls, ['new:codex', 'new:codex', 'prompt:native-codex'])
 })

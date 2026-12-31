@@ -67,7 +67,7 @@ export function allowNextWorkflow(groups, snapshot, running, writable) {
   if (
     !running ||
     !writable ||
-    snapshot.profileId !== 'claude' ||
+    snapshot.canScheduleWorkflow !== true ||
     snapshot.freshness !== 'live' ||
     snapshot.preselection
   )

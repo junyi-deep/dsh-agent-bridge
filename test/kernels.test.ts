@@ -15,11 +15,12 @@ import {
   providerOption,
 } from '../src/client/kernels.ts'
 
-test('Claude sign-in diagnostics cover both CLI and API configuration', () => {
+test('sign-in diagnostics follow the detected CLI even for a renamed Claude profile', () => {
+  const agent: Health = { id: 'claude', name: 'Custom', version: null, state: 'auth-required', probe: {} }
+  assert.doesNotMatch(diagnostics(agent).join(' '), /claude auth login/)
+  const id = 'p-5d3edd6d-b742-4559-a8dc-208bdcd6cc11'
   assert.match(
-    diagnostics({ id: 'claude', name: 'Claude Code', version: null, state: 'auth-required', probe: {} }).join(
-      ' ',
-    ),
+    diagnostics({ ...agent, id, local: { id, cli: 'claude', found: true } }).join(' '),
     /claude auth login.*API.*登录后重试/,
   )
 })

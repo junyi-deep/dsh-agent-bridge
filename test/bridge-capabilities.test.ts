@@ -12,6 +12,8 @@ test('custom profiles never implicitly claim the DSH execution route', () => {
   assert.equal(engine('acp-dsh'), 'external')
   assert.equal(engine('acp-unknown'), 'external')
   assert.equal(profileEngine('custom', { command: 'something' }), 'external')
+  assert.equal(profileEngine('codex', { command: 'something' }), 'external')
+  assert.equal(profileEngine('claude', { command: 'codex-acp' }), 'codex')
   assert.equal(profileEngine('custom', { command: 'something', runtime: 'codex' }), 'codex')
   assert.equal(profileEngine('custom', { command: '/opt/opencode' }), 'opencode')
   assert.equal(profileEngine('custom', { command: 'pi-acp' }), 'pi')

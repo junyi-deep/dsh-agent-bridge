@@ -657,6 +657,7 @@ export type AcpSessionApprovalReviewView = ReviewAvailability & {
 }
 
 export interface AcpAgentSessionSnapshotView {
+  readonly canScheduleWorkflow?: true
   readonly nativeCommands?: AcpNativeCommandDirectory
   readonly approvalReview?: AcpSessionApprovalReviewView
   /** Only a discovery hint. No write has been acknowledged by this conversation's Agent. */

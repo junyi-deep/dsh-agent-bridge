@@ -4,8 +4,8 @@ function packedName(command: string) {
   return command.split(/[\\/]/).pop() ?? ''
 }
 
-export function profileEngine(id: string, profile: { command: string; runtime?: string }) {
-  const runtime = profile.runtime ?? id
+export function profileEngine(_id: string, profile: { command: string; runtime?: string }) {
+  const runtime = profile.runtime
   if (runtime === 'claude' || runtime === 'codex') return runtime
   if (profile.runtime === 'antigravity') return 'agy'
   if (profile.runtime) return 'external'

@@ -556,7 +556,7 @@ export class AcpStubAdapter extends LlmAdapter {
       const preparer = this.options.prepareProbe
       preparation = preparer === undefined ? undefined : await preparer({ provider, config, argv })
       signal.throwIfAborted()
-      const runtimeId = effectiveRuntimeOf(provider.replace(/^acp-/, ''), config)
+      const runtimeId = config.acpKernel ?? effectiveRuntimeOf(provider.replace(/^acp-/, ''), config)
       // Resolve reasoning choices on the selected model before offering them to the user.
       const modelDiscovery = modelProbeOptions(runtimeId, config)
       const onProcessWarn =

@@ -40,6 +40,8 @@ export function acpAgentIdFromRoute(provider: string): string | undefined {
 export interface AcpStubAgentConfig {
   /** Runtime-only. Assigned after resolving a managed profile, never parsed from settings. */
   nativeKernel?: 'claude' | 'codex'
+  /** Managed ACP product for protocol features only. Never a launch override. */
+  acpKernel?: 'claude' | 'codex'
   /** Display name without the connection protocol. */
   name: string
   /** Executable probed per catalog refresh. */
@@ -49,9 +51,7 @@ export interface AcpStubAgentConfig {
   env: Record<string, string>
   /** Login guidance shown when a probe fails with auth_required. */
   loginHint?: string
-  /** Explicit specialized runtime; the original supported built-in profile IDs remain a fallback.
-   * Catalog metadata never grants runtime behavior. Unknown profiles use generic ACP.
-   */
+  /** Only an explicit runtime grants specialized launch behavior. */
   runtime?: AcpConfiguredRuntime
   /** Explicit opt-in for a custom launcher that always uses one local login. */
   autoRefreshAccount?: boolean
@@ -115,9 +115,6 @@ export type AcpConfiguredRuntime = AcpAgentId | 'kimi'
 /** 所有可显式绑定的合法 runtime（settings schema 使用）。 */
 export const ACP_AGENT_IDS: readonly AcpAgentId[] = ['devin', 'codex', 'claude', 'codebuddy', 'antigravity']
 
-/** Profile-ID fallback predates explicit runtime bindings and is limited to the original supported IDs. */
-const LEGACY_RUNTIME_IDS: readonly AcpAgentId[] = ['devin', 'codex', 'claude']
-
 const RUNTIME_REGISTRY_IDS: Readonly<Record<AcpAgentId, string>> = {
   devin: 'devin',
   codex: 'codex-acp',
@@ -126,16 +123,13 @@ const RUNTIME_REGISTRY_IDS: Readonly<Record<AcpAgentId, string>> = {
   antigravity: 'antigravity-acp',
 }
 
-/** Explicit binding wins; only the original built-in profile IDs retain legacy fallback. */
+// Profile IDs are opaque. A custom launch can share a product name.
 export function effectiveRuntimeOf(
   id: string,
   config?: { readonly runtime?: AcpConfiguredRuntime },
 ): AcpAgentId | undefined {
   if (retiredAgentReason(id, config) !== undefined) return undefined
-  return (
-    (config?.runtime as AcpAgentId | undefined) ??
-    (LEGACY_RUNTIME_IDS.includes(id as AcpAgentId) ? (id as AcpAgentId) : undefined)
-  )
+  return config?.runtime as AcpAgentId | undefined
 }
 
 /** Retained settings are never silently rebound to generic ACP or launched. */

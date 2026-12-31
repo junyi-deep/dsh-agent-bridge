@@ -1,9 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cleanReport, collect, type Activity } from '../src/host/delegations.ts'
-import { transcript } from '../src/host/projection.ts'
+import { Context } from '@deepseek-ai/cordis'
+import { NativeChildren, transcript } from '../src/host/projection.ts'
 import { deliveryText } from '../src/host/runtime.ts'
-import { SessionId, SESSION_FORMAT_VERSION, type SessionHeader } from '@deepseek-ai/dsh-session'
+import {
+  SessionId,
+  SESSION_FORMAT_VERSION,
+  type SessionHeader,
+  type SessionEvent,
+} from '@deepseek-ai/dsh-session'
 const sid = 'session-owner',
   binding = 'parent-thread',
   id = 'child-thread'
@@ -39,7 +45,7 @@ const oc = (parentSessionId = binding, child = id) =>
   })
 test('Codex joins spawn and wait by parent and thread and folds duplicate revisions', () => {
   const rows = [codex(false), codex(true), codex(true), codex(false)]
-  assert.deepEqual(collect('acp-codex', sid, binding, rows), [
+  assert.deepEqual(collect('codex', sid, binding, rows), [
     {
       nativeId: id,
       label: 'Codex · Check the contract',
@@ -49,12 +55,12 @@ test('Codex joins spawn and wait by parent and thread and folds duplicate revisi
       end: 102,
     },
   ])
-  assert.deepEqual(collect('acp-codex', sid, 'other-parent', rows), [])
-  assert.deepEqual(collect('acp-codex', sid, binding, [codex(true)]), [])
-  assert.deepEqual(collect('acp-codex', sid, binding, [codex(false)]), [])
+  assert.deepEqual(collect('codex', sid, 'other-parent', rows), [])
+  assert.deepEqual(collect('codex', sid, binding, [codex(true)]), [])
+  assert.deepEqual(collect('codex', sid, binding, [codex(false)]), [])
 })
 test('OpenCode requires matching metadata, task result and a terminal status', () => {
-  assert.equal(collect('acp-opencode', sid, binding, [oc(), oc()])[0]?.result, 'Verified')
+  assert.equal(collect('opencode', sid, binding, [oc(), oc()])[0]?.result, 'Verified')
   for (const r of [
     oc('other-parent'),
     oc(binding, 'other-child'),
@@ -63,9 +69,9 @@ test('OpenCode requires matching metadata, task result and a terminal status', (
     { ...oc(), ownerDshSessionId: 'another' },
     { ...oc(), rawDetail: '{}' },
   ])
-    assert.deepEqual(collect('acp-opencode', sid, binding, [r]), [])
-  assert.deepEqual(collect('acp-pi', sid, binding, [oc()]), [])
-  assert.deepEqual(collect('acp-claude', sid, binding, [oc()]), [])
+    assert.deepEqual(collect('opencode', sid, binding, [r]), [])
+  assert.deepEqual(collect('pi', sid, binding, [oc()]), [])
+  assert.deepEqual(collect('claude', sid, binding, [oc()]), [])
 })
 test('one-shot publication is deterministic and never copies usage or authentication fields', () => {
   const parent: SessionHeader = {
@@ -75,7 +81,7 @@ test('one-shot publication is deterministic and never copies usage or authentica
     isSeeded: false,
     cwd: '/tmp',
   }
-  const child = collect('acp-opencode', sid, binding, [oc()])[0]!
+  const child = collect('opencode', sid, binding, [oc()])[0]!
   const first = transcript(parent, 'acp-opencode', child)
   assert.deepEqual(transcript(parent, 'acp-opencode', child), first)
   assert.equal(first.header.parentSession, sid)
@@ -107,4 +113,56 @@ test('Pi startup and Claude status notices do not become cross-workspace task re
     ]),
     'OK',
   )
+})
+
+test('only the bound OpenCode profile publishes a completed child with its own provider', async () => {
+  const provider = 'acp-p-6d81495f-8792-4f67-b53e-097320ff290a'
+  const ctx = new Context()
+  const catalog: string[] = []
+  const events: SessionEvent[] = []
+  let route = 'acp-opencode'
+  const session = {
+    id: SessionId(sid),
+    header: {
+      id: SessionId(sid),
+      version: SESSION_FORMAT_VERSION,
+      createdAt: 1,
+      isSeeded: false,
+      cwd: '/tmp',
+    },
+    requestHeader: () => ({ config: { provider: route } }),
+    append: (_type: string, row: { label: string }) => catalog.push(row.label),
+  }
+  ctx.provide('sessions', { get: () => session, flush: async () => true } as never)
+  ctx.provide('sessionProjections', { snapshot: () => ({ values: { subagentCatalog: [] } }) } as never)
+  ctx.provide('sessionPersistence', {
+    create: async (header: SessionHeader) => ({
+      header,
+      read: async () => ({ events }),
+      append: async (rows: SessionEvent[]) => events.push(...rows),
+      flush: async () => {},
+      async [Symbol.asyncDispose]() {},
+    }),
+  } as never)
+  ctx.provide(
+    'bridgeAcp' as never,
+    {
+      recoverySnapshot: async () => ({ dshSessionId: sid, provider: route, acpSessionId: binding }),
+      activityPage: async () => ({ activities: [oc()], head: 3, hasMore: false }),
+    } as never,
+  )
+  ctx.provide('bridgeProfiles', {
+    lookup: (id: string) => (id === provider ? { kernel: 'opencode', available: true } : undefined),
+  } as never)
+  ctx.provide('agentBridgeV1', {
+    describe: (id: string) => ({ engine: id === provider ? 'opencode' : 'external' }),
+  } as never)
+  const children = new NativeChildren(ctx, new AbortController().signal)
+  await children.sync(session.id)
+  assert.deepEqual(catalog, [])
+  route = provider
+  await children.sync(session.id)
+  assert.deepEqual(catalog, ['OpenCode · Read only research'])
+  const source = events.find((event) => event.type === 'assistant/message')?.data.message.source
+  assert.deepEqual(source, { kind: 'model', provider, model: 'external-subagent' })
 })

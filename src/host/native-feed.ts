@@ -20,8 +20,7 @@ export function nativeProfile(ctx: Context, provider: string) {
   const scope = profiles?.commandScope?.(provider.slice(4))
   if (!scope || scope.projectOnly || (scope.kernel !== 'claude' && scope.kernel !== 'codex')) return
   const identity = profiles?.lookup?.(provider)
-  if (identity && (identity.account !== 'default' || identity.kernel !== scope.kernel || !identity.available))
-    return
+  if (!identity?.available || identity.account !== 'default' || identity.kernel !== scope.kernel) return
   return scope.kernel
 }
 

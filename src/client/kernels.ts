@@ -176,7 +176,7 @@ export function diagnostics(agent: Health) {
     lines.push('未找到可执行文件，请确认宿主已安装 ' + agent.local.cli + ' CLI 或配置绝对路径。')
   } else if (agent.state === 'auth-required') {
     lines.push(
-      agent.id === 'claude' || agent.local?.cli === 'claude'
+      agent.local?.cli === 'claude' || agent.command === 'claude-agent-acp'
         ? '运行 claude auth login 或配置 Claude Code 的 API，再点击「登录后重试」。'
         : '请先在宿主终端登录，再点击「登录后重试」。',
     )
