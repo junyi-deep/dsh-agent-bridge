@@ -1,10 +1,11 @@
+import { isBridgeProvider } from './profile-directory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { InputTriggerSource, ReferenceInsert } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createPortal } from 'react-dom'
 import { useState, useLayoutEffect, useEffect, useRef } from 'react'
-import { engine } from '../shared/schema.ts'
+import { engine } from './profile-directory.ts'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import type { ThreadRow, Line, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import { AgentIcon } from './icons.tsx'
@@ -155,6 +156,7 @@ export function ThreadPicker({
   const [combined, setCombined] = useState(false)
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<ThreadRow[]>([])
+  const [transfers, setTransfers] = useState<ThreadsResult['transfers']>()
   const [kernels, setKernels] = useState<Route[]>([])
   const [plan, setPlan] = useState<ThreadsResult['switch']>()
   const [share, setShare] = useState(false)
@@ -234,6 +236,7 @@ export function ThreadPicker({
             : { action: 'timeline', sid }
     setLoading(true)
     setPlan(undefined)
+    setTransfers(undefined)
     setKernels([])
     if (preview) setLines([])
     else setRows([])
@@ -255,6 +258,7 @@ export function ThreadPicker({
               setEarlier(!!r.value.earlier)
             } else {
               setRows(r.value.rows ?? [])
+              setTransfers(r.value.transfers)
               setKernels(r.value.kernels ?? [])
             }
           })
@@ -406,7 +410,7 @@ export function ThreadPicker({
                   <>
                     <p>
                       {plan.resume ? '返回此内核的原线程。' : '保留当前会话、草稿和分支。'}
-                      {to.provider.startsWith('acp-')
+                      {isBridgeProvider(to.provider)
                         ? '发送下一条消息时连接，原生工具权限由目标内核管理。'
                         : '发送时 DSH 会将当前会话上下文交给所选服务商，可能包含工具结果。'}
                     </p>
@@ -468,6 +472,13 @@ export function ThreadPicker({
                   />
                 )}
                 <div key={preview?.id ?? mode} className="sat-thread-body" aria-busy={loading}>
+                  {!preview &&
+                    mode === 'timeline' &&
+                    transfers?.map((t) => (
+                      <p key={t.seq} className="sat-thread-segment">
+                        <time>{new Date(t.time).toLocaleString()}</time> {t.summary}
+                      </p>
+                    ))}
                   {!preview && mode === 'timeline' && kernels.length > 0 && (
                     <div className="sat-switch-kernels">
                       {kernels.map((k) => (

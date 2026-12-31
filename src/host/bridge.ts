@@ -129,7 +129,12 @@ class BridgeService extends TypertRemoteService {
   }
   async manage(request: Manage): Promise<ManagerView> {
     this.owner()
-    if (request.action === 'uninstall' || request.action === 'update' || 'profileId' in request) {
+    if (
+      request.action === 'deleteAccount' ||
+      request.action === 'uninstall' ||
+      request.action === 'update' ||
+      'profileId' in request
+    ) {
       if (hasActiveKernel(this.ctx, request.kernel, 'profileId' in request ? request.profileId : undefined))
         return { rows: [], error: '请等待正在运行的会话和审批结束后再操作。' }
     }
@@ -361,9 +366,16 @@ export async function apply(ctx: Context, config: BridgeConfig) {
   await fiber
   ctx.on(
     'agent/pre-step',
-    async ({ agent, modelSelection, signal, step }, next) => {
+    async ({ agent, modelSelection, signal, step, messages }, next) => {
       const previous = agent.session.requestHeader()?.config.provider
-      if (!threads.allowRoute(agent, modelSelection, previous)) {
+      if (
+        !threads.allowRoute(
+          agent,
+          modelSelection,
+          previous,
+          step === 1 && messages?.some((m) => m.source.kind === 'user'),
+        )
+      ) {
         ctx.logger.warn('Kernel switch is not authorized for this session.')
         return { kind: 'reject' }
       }

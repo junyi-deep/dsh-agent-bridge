@@ -13,7 +13,7 @@ import {
   copyFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { setTimeout as wait } from 'node:timers/promises'
 
@@ -60,6 +60,12 @@ try {
     stdio: 'ignore',
     timeout: 180000,
   })
+  if (process.platform !== 'win32') {
+    writeFileSync(join(root, 'opencode'), '#!/bin/sh\nexec "' + process.execPath + '" "' + fixture + '"\n', {
+      mode: 0o700,
+    })
+    env.PATH = root + delimiter + env.PATH
+  }
   const patch = join(dsh, 'profiles/web/cordis.patch.yml')
   const rows = existsSync(patch) ? (parse(readFileSync(patch, 'utf8')) ?? []) : []
   const marker = 'bridge-web-test-hidden-value'
@@ -80,6 +86,9 @@ try {
       ),
     },
   })
+  const managedId = 'p-193ed9bd-9c26-439f-aea9-d8d7d621f29f'
+  if (process.platform !== 'win32')
+    rows.at(-1).config.agents[managedId] = { name: 'Local OpenCode', command: 'opencode', args: ['acp'] }
   writeFileSync(patch, stringify(rows))
   web = spawn(process.execPath, [cli, 'web', '--no-open', '--host', '127.0.0.1', '--port', '0'], {
     env,
@@ -114,9 +123,9 @@ try {
   await button('继续').click()
   const picker = page.locator('button[aria-label^="选择内核，"]').first()
   if (!(await picker.isVisible())) {
-    const add = page.locator('button[aria-label*="工作区”中新建会话"]').first()
-    await add.or(picker).first().waitFor({ state: 'attached' })
-    if (!(await picker.isVisible())) await add.click({ force: true })
+    const add = page.getByRole('button', { name: /^新会话/ }).first()
+    await add.or(picker).first().waitFor()
+    if (!(await picker.isVisible())) await add.click()
   }
   await picker.waitFor()
   const pick = async (id, confirm) => {
@@ -184,51 +193,87 @@ try {
   assert.equal(await page.getByText(/^Compact-one-/).count(), 1)
   console.log('Web tool activity, hover, focus and opt-in automatic compaction passed.')
 
-  // Exercise DSH's actual bundle configuration slot. The kernel picker alone can
-  // work while the settings form rejects its own namespace and hides every row.
+  // Both entry points must expose the same manager. Edit through DSH's
+  // installed plugin settings, then return from the sidebar.
   await button('插件').click()
   await button('dsh-agent-bridge').click()
-  const acp = page.locator('[data-dsh-acp-panel]')
-  const agent = (id) => acp.locator(`[data-dsh-acp-agent="${id}"]`)
+  const launch = button('打开 Agent 内核')
+  await launch.hover()
+  await tip('管理本机内核')
+  await launch.click()
+  const manager = page.getByRole('region', { name: '内核管理' })
+  await manager.waitFor()
+  const codex = manager.getByRole('button', { name: 'Codex', exact: true })
+  await codex.hover()
+  await tip('展开Codex')
+  await codex.click()
+  const advanced = button('高级设置')
+  await advanced.focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await tip('查看连接协议')
+  // Dispatch a real touch after desktop hover checks. A touch-only context
+  // would suppress hover tooltips for the entire Web session.
+  const device = await page.context().newCDPSession(page)
+  await device.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+  await advanced.scrollIntoViewIfNeeded()
+  const rect = await advanced.boundingBox()
+  assert(rect)
+  await device.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }],
+  })
+  await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await device.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await page.getByRole('button', { name: /为Codex选择连接协议/ }).waitFor()
   const settings = () =>
     parse(readFileSync(patch, 'utf8')).find((row) => row.id === 'dsh-agent-bridge').config
   const before = settings()
-  const invalid = acp.getByText(/ACP 配置无效|ACP configuration is invalid/)
-  await invalid.or(agent('one')).first().waitFor()
-  assert.equal(await invalid.count(), 0, 'The embedded ACP panel rejected its own settings')
-  for (const id of ['one', 'two'])
-    await agent(id).getByRole('button', { name: '管理 Lab ' + id, exact: true }).waitFor()
-  assert.equal(await acp.locator('[data-dsh-acp-agent]').count(), 2)
-  const editor = acp.locator('[data-dsh-acp-editor]')
-  const edit = async (name) => {
-    await agent('one').getByRole('button', { name: '管理 ' + name, exact: true }).click()
-    await page.getByRole('menuitem', { name: '编辑', exact: true }).click()
-    await editor.getByRole('button', { name: /^环境变量/ }).click()
-    await editor.getByText('BRIDGE_SMOKE_MARKER', { exact: true }).waitFor()
-    assert.equal(await editor.getByRole('textbox', { name: '环境变量' }).inputValue(), '')
-    assert(!((await editor.textContent()) ?? '').includes(marker))
-  }
+  const editor = page.getByRole('form', { name: '自定义 ACP 配置' })
+  await button('编辑 Lab one').click()
+  assert(!((await editor.textContent()) ?? '').includes(marker))
+  await editor.getByLabel('显示名称').fill('Lab edited')
   const save = async () => {
-    await editor.getByRole('button', { name: '保存', exact: true }).click()
+    await editor.getByRole('button', { name: '保存配置' }).click()
     await editor.waitFor({ state: 'hidden' })
   }
-  // A normal form edit and a host-side ID rename both need to preserve the
-  // opaque environment. Perform them after the session assertions above.
-  await edit('Lab one')
-  await editor.getByRole('textbox', { name: '显示名称' }).fill('Lab edited')
   await save()
   before.agents.one.name = 'Lab edited'
   assert.deepEqual(settings(), before)
-  await edit('Lab edited')
-  await editor.getByRole('textbox', { name: 'ID', exact: true }).fill('renamed')
+  await button('插件').click()
+  await button('Agent 内核').click()
+  await button('编辑 Lab edited').waitFor()
+  await button('添加自定义 ACP').click()
+  await editor.getByLabel('显示名称').fill('Lab three')
+  await editor.getByLabel('启动命令').fill(process.execPath)
+  await editor.getByLabel('启动参数').fill(fixture + '\n--smoke-three')
   await save()
-  await agent('renamed').getByRole('button', { name: '管理 Lab edited' }).waitFor()
-  before.agents.renamed = before.agents.one
-  delete before.agents.one
-  assert.deepEqual(settings(), before)
-  assert.equal(await invalid.count(), 0)
+  await button('编辑 Lab three').waitFor()
+  assert.ok(
+    Object.values(settings().agents).some(
+      (a) =>
+        a.name === 'Lab three' &&
+        a.command === process.execPath &&
+        a.args[0] === fixture &&
+        a.args[1] === '--smoke-three',
+    ),
+  )
+  if (process.platform !== 'win32') {
+    const product = manager.getByRole('button', { name: 'OpenCode', exact: true })
+    await product.click()
+    await button('禁用配置').click()
+    await manager.getByText('已禁用', { exact: true }).waitFor()
+    assert.equal(settings().agents[managedId].disabled, true)
+    await product.locator('..').getByRole('button', { name: '启用', exact: true }).click()
+    await button('禁用配置').waitFor()
+    assert.equal(settings().agents[managedId].disabled, false)
+    await button('移除配置').click()
+    await button('确认移除配置').click()
+    await button('确认移除配置').waitFor({ state: 'hidden' })
+    assert(!settings().agents[managedId])
+  }
   assert.deepEqual(errors, [])
-  console.log('ACP panel displayed both agents and preserved masked values through edit and rename.')
+  console.log('Both entry points reached Agent Bridge, preserving hidden configuration through edits.')
 } finally {
   await browser?.close()
   if (web && web.exitCode === null) {

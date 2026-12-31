@@ -70,6 +70,9 @@ export function removedAgentReason(
   routes: AcpOwnedRoutesView,
   directory: ModelDirectoryState,
 ): Reason | undefined {
+  // Managed profiles have their own admission check. A deleted source may
+  // still have a valid default destination, so keep this draft editable.
+  if (/^acp-p-[0-9a-f-]{36}$/.test(previous ?? directory.current?.provider ?? '')) return
   if (previous) {
     if (includesRoute(routes.providers, previous))
       return includesRoute(routes.reinstalledProviders ?? [], previous) ? 'verify' : undefined

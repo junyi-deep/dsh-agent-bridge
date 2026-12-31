@@ -210,6 +210,7 @@ async function registerUi(ctx: ClientContext): Promise<void> {
     }
   }, 'dsh-acp: managed route catalogue')
   await managedRoutes.refresh()
+  ctx.provide('agentBridgeRouteOwnership', managedRoutes.store)
   const feedback = new AcpUiFeedback()
   const nativeFork = new AcpNativeForkCoordinator({
     sessions,

@@ -1,3 +1,4 @@
+import { isBridgeProvider } from './profile-directory.ts'
 import type { ModelCatalogFailure } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 
@@ -15,7 +16,7 @@ export function acpWarningRows(
   for (let i = failures.length - 1; i >= 0 && row; i--, row = row.previousElementSibling) {
     const { id, name, message } = failures[i]!
     if (
-      id.startsWith('acp-') &&
+      isBridgeProvider(id) &&
       row.tagName === 'DIV' &&
       row.childElementCount === 2 &&
       row.firstElementChild?.tagName === 'SPAN' &&

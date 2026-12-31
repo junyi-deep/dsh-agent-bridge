@@ -3,6 +3,7 @@ import type { ProfileIdentity } from '../shared/profiles.ts'
 import {
   configuredProfiles,
   excludeProfile,
+  updateAccount,
   managedChoice,
   records,
   type Selection,
@@ -148,6 +149,25 @@ export class KernelManager {
 
   runtime(kernel: KernelId, account?: string) {
     return kernelRuntime(kernel, this.root, account, selected(this.read(), kernel))
+  }
+
+  // Check a fixed identity before DSH admits the draft. The manager's
+  // cached status is for the default account, which may be different.
+  async canPrompt(profile: ProfileIdentity) {
+    const { kernel, account, accountProvider } = profile
+    try {
+      const runtime = this.runtime(kernel, account)
+      const bin = this.executable(kernel)
+      if (!bin || runtime.provider !== accountProvider) return false
+      directory(this.root, true)
+      const env = childEnvironment(this.host)
+      applyKernelEnvironment(kernel, runtime, env)
+      if (accountProvider === 'kimi' || accountProvider === 'kimi-global' || accountProvider === 'cc-switch')
+        return true
+      return (await auth(kernel, bin, this.root, env, this.stop.signal)) !== 'signed-out'
+    } catch {
+      return false
+    }
   }
 
   executable(kernel: KernelId) {
@@ -432,12 +452,20 @@ export class KernelManager {
       return
     }
     if (current) throw new ManagerError('该内核正在执行操作，请稍候。')
-    if (q.action === 'route' || q.action === 'add' || q.action === 'select' || 'profileId' in q) {
+    if (
+      q.action === 'route' ||
+      q.action === 'add' ||
+      q.action === 'select' ||
+      q.action === 'rename' ||
+      q.action === 'deleteAccount' ||
+      'profileId' in q
+    ) {
       if (!this.config) throw new ManagerError('无法写入插件配置。')
       await this.config.edit((current) => {
         if (this.disposed || q.expectedRevision !== this.revision(kernel, current))
           throw new ManagerError('账号或安装状态已变化，请核对当前选择后重试。')
         if ('profileId' in q) return excludeProfile(current, kernel, q.profileId, q.action === 'remove')
+        if (q.action === 'rename' || q.action === 'deleteAccount') return updateAccount(current, q)
         const choice = selected(current, kernel)
         edit(this.root, q, choice)
         return saveChoice(current, { kernel, ...choice })

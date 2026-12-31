@@ -6,7 +6,9 @@ import type {
 import { probeQueue } from '../shared/probes.ts'
 import { chineseEffortName } from './effort-labels.ts'
 import type { LocalAgent } from '../shared/bridge-remote.ts'
-import { engines, names, engine, type Engine } from '../shared/schema.ts'
+import { acpRouteId, acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
+import { profiles, isBridgeProvider } from './profile-directory.ts'
+import { names, type Engine } from '../shared/schema.ts'
 
 export interface Health {
   id: string
@@ -46,15 +48,18 @@ const states = {
 }
 
 export function kernelName(id: string, name?: string) {
-  if (!id.startsWith('acp-')) return name ? 'DSH · ' + name : 'DSH'
-  const key = engine(id)
-  return key === 'external' ? name || id.slice(4) : names[key]
+  if (!isBridgeProvider(id)) return name ? 'DSH · ' + name : 'DSH'
+  return name || profiles.read()?.get(id)?.label || names.external
 }
 
 // ACP routing identities delegate selection to the agent. They need not
 // appear among the agent's selectable model ids.
 export function agentModelLabel(provider: string, model: string) {
-  if (!provider.startsWith('acp-')) return
+  if (!isBridgeProvider(provider)) return
+  return delegatedModelLabel(model)
+}
+
+export function delegatedModelLabel(model: string) {
   if (model === 'dsh-acp:current-config') return '跟随 Agent 设置'
   if (model === 'dsh-acp:agent-managed') return '由 Agent 管理'
 }
@@ -189,17 +194,16 @@ export function agentRows(
   installed: boolean,
   version: string,
 ) {
-  const native = groups.some((g) => !g.id.startsWith('acp-') && g.models.length)
+  const native = groups.some((g) => !isBridgeProvider(g.id) && g.models.length)
   const ids = new Set([
-    ...engines.slice(1),
     ...(health ?? []).map((p) => p.id),
-    ...groups.filter((g) => g.id.startsWith('acp-')).map((g) => g.id.slice(4)),
+    ...groups.filter((g) => isBridgeProvider(g.id)).map((g) => acpAgentIdFromRoute(g.id)!),
   ])
   return [
     { id: 'dsh', name: 'DSH', status: native ? '有可选模型' : '无可选模型', version, action: undefined },
     ...Array.from(ids, (id) => {
       const agent = health?.find((p) => p.id === id)
-      const provider = 'acp-' + id
+      const provider = acpRouteId(id)
       const group = groups.find((g) => g.id === provider)
       const status = agent
         ? healthStatus(agent)
@@ -237,7 +241,7 @@ export function providerOption(
     label,
     detail:
       provider.unavailable || (models?.length ? models.length + ' 个模型 · ' + models[0]!.name : undefined),
-    caption: provider.id.startsWith('acp-') && engine(provider.id) !== 'external' ? '' : provider.name,
+    caption: isBridgeProvider(provider.id) ? '' : provider.name,
   }
 }
 
@@ -319,7 +323,7 @@ export function kernelChoices(
   return [
     ...modelChoices(groups),
     ...groups
-      .filter((g) => !g.models.length && !g.id.startsWith('acp-'))
+      .filter((g) => !g.models.length && !isBridgeProvider(g.id))
       .map((g) => ({
         id: g.id + '-empty',
         disabled: true,
@@ -329,7 +333,7 @@ export function kernelChoices(
         label: kernelName(g.id, g.name) + ' · 暂无可用模型',
       })),
     ...failures
-      .filter((g) => !g.id.startsWith('acp-'))
+      .filter((g) => !isBridgeProvider(g.id))
       .map((g) => ({
         id: g.id + '-failed',
         group: modelGroup(g),
@@ -343,7 +347,7 @@ export function kernelChoices(
 }
 
 export function modelGroup(provider: { id: string; name: string }) {
-  return provider.id.startsWith('acp-')
+  return isBridgeProvider(provider.id)
     ? { id: provider.id, label: kernelName(provider.id, provider.name) }
     : { id: 'dsh', label: 'DSH' }
 }

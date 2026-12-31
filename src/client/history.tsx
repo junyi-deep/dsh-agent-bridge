@@ -12,7 +12,7 @@ import { Action } from './action.tsx'
 import { Choice } from './choice.tsx'
 import { Glyph, IconAction } from './glyph.tsx'
 import { AgentIcon } from './icons.tsx'
-import { agentModelLabel } from './kernels.ts'
+import { delegatedModelLabel } from './kernels.ts'
 
 type Props = { remote: BridgeRemote; open: (sid: string) => void }
 type Page = Extract<HistoryResult, { kind: 'list' }>
@@ -28,7 +28,7 @@ const dates = [
 ]
 const kernels = [
   { id: all, label: '全部内核' },
-  ...historyEngines.map((agent) => ({ id: agent, label: names[agent], provider: 'acp-' + agent })),
+  ...historyEngines.map((agent) => ({ id: agent, label: names[agent], engine: agent })),
 ]
 function stamp(time: number) {
   return new Date(time).toLocaleDateString('zh-CN', {
@@ -229,7 +229,7 @@ export function HistoryImport({ remote, open }: Props) {
             {!known && models.length > 0 && (
               <Choice
                 label="选择续聊模型"
-                items={models.map((m) => ({ id: m, label: agentModelLabel('acp-' + row.agent, m) ?? m }))}
+                items={models.map((m) => ({ id: m, label: delegatedModelLabel(m) ?? m }))}
                 value={model}
                 onChange={setModel}
                 disabled={loading}

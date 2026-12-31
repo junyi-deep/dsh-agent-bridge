@@ -7,7 +7,7 @@ import type { ThreadsResult } from '../shared/threads.ts'
 import type { ThreadActions } from './threads.tsx'
 import { AgentIcon } from './icons.tsx'
 import { kernelName } from './kernels.ts'
-import { engine } from '../shared/schema.ts'
+import { engine } from './profile-directory.ts'
 import { Action, Disclosure } from './action.tsx'
 import { Glyph, IconAction } from './glyph.tsx'
 

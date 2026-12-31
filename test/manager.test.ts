@@ -620,3 +620,47 @@ test('profile removal and disabling survive restarts and switches without deleti
   assert.ok(second.target(after))
   assert.notEqual(second.target(after)?.id, profileId)
 })
+
+test('renaming an account preserves both protocol identities while deleting and recreating it does not', async (t) => {
+  const { manager } = fixture(t)
+  const kernel = 'codex'
+  await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
+  const before = row(await issue(manager, { action: 'route', kernel, route: 'native' }), kernel)
+  const id = before.active
+  const renamed = row(await issue(manager, { action: 'rename', kernel, id, label: 'Office' }), kernel)
+  assert.equal(renamed.accounts.find((a) => a.id === id)?.label, 'Office')
+  assert.equal(renamed.active, id)
+  assert.deepEqual(renamed.profiles, before.profiles)
+  assert.equal(
+    (await issue(manager, { action: 'deleteAccount', kernel, id })).error?.includes('默认账号'),
+    true,
+  )
+  await issue(manager, { action: 'select', kernel, id: 'default' })
+  const removed = row(await issue(manager, { action: 'deleteAccount', kernel, id }), kernel)
+  assert.ok(!removed.accounts.some((a) => a.id === id))
+  assert.ok(!removed.profiles?.some((a) => a.account === id))
+  const next = row(
+    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Office' }),
+    kernel,
+  )
+  assert.notEqual(next.active, id)
+  assert.ok(!before.profiles?.some((p) => p.id === next.profileId))
+})
+
+test('pinned prompt admission checks only the pinned login even after the default changes', async (t) => {
+  const { manager, dir } = fixture(t)
+  command(
+    join(dir, binary('codex')),
+    `if(process.argv.slice(1).join(' ')==='login status')process.exit(process.env.CODEX_HOME ? 1:0); console.log("codex 0.140.0")`,
+  )
+  const kernel = 'codex'
+  const work = row(
+    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
+    kernel,
+  )
+  const pin = manager.target(work)!
+  assert.ok(pin)
+  await issue(manager, { action: 'select', kernel, id: 'default' })
+  assert.equal(await manager.canPrompt(pin), false)
+  assert.equal(await manager.canPrompt(manager.target(work)!), true)
+})
