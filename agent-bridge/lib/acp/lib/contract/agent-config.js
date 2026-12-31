@@ -4,7 +4,7 @@
  * `src/host/composition/legacy-settings.ts` 导入；sidecar 根目录仍使用
  * `src/persistence/sidecar.ts` 中的 `dshHomePath('dsh-acp')`。
  */
-export const ACP_SETTINGS_NS = 'dsh-acp-adapter';
+export const ACP_SETTINGS_NS = 'sat-acp';
 /** LLM route id prefix; agent `<id>` routes as `acp-<id>`. */
 const ACP_ROUTE_PREFIX = 'acp-';
 /**

@@ -19,7 +19,7 @@ export async function renameAgent(ctx, authorize, sourceId, targetId, expectedRe
     const editor = ctx.get('configEditor');
     const entry = editor
         ?.entries()
-        .find(({ options }) => options.id === ACP_SETTINGS_NS && options.name === '@zaimokuza/dsh-acp-adapter');
+        .find(({ options }) => options.id === ACP_SETTINGS_NS && options.name === 'dsh-agent-bridge/acp');
     if (!settings?.writable || !editor || !entry)
         throw acpRemoteFailure('config', 'Agent settings are unavailable');
     try {
