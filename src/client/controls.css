@@ -298,7 +298,7 @@
     transition: transform 140ms ease;
   }
 }
-/* The global panel occupies the same column as a DSH conversation. */
+/* DSH owns the settings dialog and its navigation. */
 .sab-frame[hidden],
 .sab-frame > [role='tabpanel'][hidden] {
   display: none;
@@ -310,7 +310,7 @@
   width: 100%;
   font-size: 13px;
 }
-.sab-sidebar-tip {
+.sab-settings-tip {
   position: fixed;
   pointer-events: none;
   transform: translateY(-50%);
@@ -477,7 +477,7 @@
   .sab-home-actions[aria-busy='true'] > button:disabled svg {
     animation: sab-spin 1s linear infinite;
   }
-  .sab-sidebar-tip {
+  .sab-settings-tip {
     animation: sab-tip-in 100ms ease-out both;
   }
 

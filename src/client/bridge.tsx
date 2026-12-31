@@ -10,7 +10,6 @@ import { ClaudeUsagePanel } from './claude-usage.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type { MainPanelId, PanelInfo, UsePanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-api-settings-controller/remote'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -23,7 +22,7 @@ import type {
   SessionSnapshot,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createPortal } from 'react-dom'
-import { useCallback, useState, useId } from 'react'
+import { useCallback, useEffect, useState, useId } from 'react'
 import { KernelPicker } from './kernel-picker.tsx'
 import { installAcpLocale } from './acp-locale.tsx'
 import { installEffortLocale } from './effort-locale.tsx'
@@ -31,7 +30,7 @@ import { installNativeCommands } from './native-commands.tsx'
 import { bundleName, contribution } from '../shared/bridge-remote.ts'
 import { engine, followProfiles, profiles } from './profile-directory.ts'
 import { names, type Engine } from '../shared/schema.ts'
-import { Navigation, SidebarTip } from './navigation.tsx'
+import { Navigation, SettingsTip } from './navigation.tsx'
 import { AgentIcon } from './icons.tsx'
 import { HistoryImport } from './history.tsx'
 import { Settings } from './settings.tsx'
@@ -68,7 +67,7 @@ export function SidebarAgent({ sessionId, agent }: { sessionId: string; agent: E
 declare function bundledAcp(): { inject: string[]; apply(ctx: Context): Promise<() => Promise<void>> }
 
 export const name = bundleName
-export const inject = ['slots', 'remote', 'uiWorkspace', 'sessions', 'layout']
+export const inject = ['slots', 'remote', 'uiWorkspace', 'sessions']
 export async function apply(ctx: Context) {
   await ctx.remote.$mount(contribution)
   followProfiles(ctx)
@@ -93,15 +92,14 @@ export async function apply(ctx: Context) {
     const open = (id: string) =>
       scope.uiWorkspace.openSession(id as Parameters<typeof scope.uiWorkspace.openSession>[0])
     scope.inject(['remote.models'], (child) => {
-      const panel = bundleName as MainPanelId
       const pages = clientValue(0)
       const refresh = clientValue(0)
-      child.slots.inject('sidebar.panellist', () =>
+      child.slots.inject('settings.section.icon', () =>
         child.slots.register(
-          { name: 'sidebar.panellist', id: bundleName, order: 2, label: () => 'Agent 内核' },
+          { name: 'settings.section.icon', id: bundleName },
           function Mark({ size }: { size: number }) {
             return (
-              <SidebarTip size={size} label="设置默认内核、检测连接与导入会话">
+              <SettingsTip label="管理内核、账号和历史会话">
                 <svg
                   width={size}
                   height={size}
@@ -116,20 +114,19 @@ export async function apply(ctx: Context) {
                   <rect x="5" y="5" width="14" height="14" rx="3" />
                   <path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 10l2 2-2 2m4 0h2" />
                 </svg>
-              </SidebarTip>
+              </SettingsTip>
             )
           },
         ),
       )
-      child.slots.inject('main', () =>
+      child.slots.inject('settings.section', () =>
         child.slots.register(
-          { name: 'main', key: panel },
-          function BridgeHome({ usePanelInfo }: { usePanelInfo: UsePanelInfo }) {
-            const active = usePanelInfo((s: PanelInfo) => s.activePanelId === panel)
+          { name: 'settings.section', id: bundleName, order: 35, label: () => 'Agent 内核' },
+          function BridgeSettings({ close }: PropsRuntime<'settings.section'>) {
             const tab = pages.useValue()
             const revision = refresh.useValue()
             const id = useId()
-            if (!active) return null
+            useEffect(() => () => pages.publish(0), [])
             return (
               <div className="sab-frame">
                 <Navigation
@@ -167,7 +164,15 @@ export async function apply(ctx: Context) {
                   tabIndex={0}
                 >
                   <div className="sab sab-home sab-dashboard">
-                    {tab === 1 && <HistoryImport remote={remote} open={open} />}
+                    {tab === 1 && (
+                      <HistoryImport
+                        remote={remote}
+                        open={(sid) => {
+                          close()
+                          open(sid)
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
               </div>
@@ -178,7 +183,7 @@ export async function apply(ctx: Context) {
       const navigation = {
         open(page: 'history' | 'settings') {
           pages.publish(page === 'settings' ? 0 : 1)
-          child.layout.selectPanel(panel)
+          child.get('settingsNavigation')?.open({ section: bundleName })
         },
       }
       child.provide('agentBridgeNavigation', navigation)

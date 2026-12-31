@@ -148,7 +148,7 @@ export async function interactive(
   signal: AbortSignal,
 ) {
   const args = kernel === 'pi' ? [] : ['auth', 'login']
-  const failed = '未能打开系统终端，请从终端登录后刷新状态。'
+  const failed = '未能打开系统终端，请从终端登录后返回 DSH。'
   if (process.platform === 'darwin') {
     const command =
       'on run argv\ntell application "Terminal"\nactivate\ndo script "cd " & quoted form of item 1 of argv & " && exec " & quoted form of item 2 of argv & " ' +

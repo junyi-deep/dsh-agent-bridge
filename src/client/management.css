@@ -102,7 +102,7 @@
 .sab-manager [role='alert'] {
   color: var(--danger);
 }
-@container kernels (max-width:560px) {
+@container kernels (max-width:510px) {
   .sab-manager .sab-manager-row {
     grid-template-columns: minmax(125px, 1.6fr) 1fr auto;
     gap: 2px 6px;

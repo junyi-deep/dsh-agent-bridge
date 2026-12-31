@@ -37,7 +37,7 @@ const profile = {
     .optional(),
 }
 export const managerRequest = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('list') }),
+  z.strictObject({ action: z.literal('list'), accounts: z.enum(['ensure', 'refresh']).optional() }),
   z.strictObject({
     action: z.union([action, z.literal('cancel')]),
     kernel: kernelId,
@@ -86,6 +86,7 @@ const row = z.strictObject({
   network: z.enum(['unknown', 'ok', 'failed']),
   detail: z.string().max(300).optional(),
   busy: action.optional(),
+  checkingAccount: z.boolean().optional(),
   accounts: z.array(account).max(32),
   active: id,
   revision,

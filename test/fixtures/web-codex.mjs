@@ -2,7 +2,7 @@
 // are recorded, together with the actual CLI account and native thread ID.
 import { createInterface } from 'node:readline'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, existsSync } from 'node:fs'
 
 const args = process.argv.slice(2)
 if (args[0] === '--version') {
@@ -10,6 +10,7 @@ if (args[0] === '--version') {
   process.exit(0)
 }
 if (args.join(' ') === 'login status') {
+  if (existsSync(new URL('./signed-out', import.meta.url))) process.exit(1)
   console.log('Logged in using ChatGPT')
   process.exit(0)
 }

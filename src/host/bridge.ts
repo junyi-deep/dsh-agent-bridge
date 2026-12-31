@@ -147,7 +147,7 @@ class BridgeService extends TypertRemoteService {
       if (row)
         try {
           await activate(this.ctx, row)
-          return this.manager.request({ action: 'list' })
+          return this.manager.request({ action: 'list', accounts: 'ensure' })
         } catch {
           return {
             ...state,

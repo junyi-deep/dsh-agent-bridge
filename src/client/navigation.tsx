@@ -2,14 +2,13 @@ import { Action } from './action.tsx'
 import { useRef, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-// Sidebar owns the actual button and its click / keyboard behavior. Its compact
-// rail already has a tooltip; on the wide rail anchor one to the same button.
-export function SidebarTip({ size, label, children }: { size: number; label: string; children: ReactNode }) {
+// DSH owns the navigation button. Anchor its tip to the entire row.
+export function SettingsTip({ label, children }: { label: string; children: ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [anchor, setAnchor] = useState<DOMRect>()
   useEffect(() => {
     const button = ref.current?.closest('button')
-    if (!button || size !== 16) return
+    if (!button) return
     const on = () => setAnchor(button.getBoundingClientRect()),
       off = () => setAnchor(undefined)
     const focus = () => {
@@ -39,15 +38,14 @@ export function SidebarTip({ size, label, children }: { size: number; label: str
       button.removeEventListener('pointerleave', off)
       button.removeEventListener('keydown', key)
     }
-  }, [size])
+  }, [])
   return (
     <span ref={ref} style={{ display: 'flex' }}>
       {children}
-      {size === 16 &&
-        anchor &&
+      {anchor &&
         createPortal(
           <span
-            className="sab-sidebar-tip"
+            className="sab-settings-tip"
             role="tooltip"
             style={{
               top: Math.max(20, Math.min(anchor.top + anchor.height / 2, window.innerHeight - 20)),

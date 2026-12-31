@@ -14,7 +14,7 @@ const authLabel = {
   'signed-in': '已登录',
   'signed-out': '待登录',
   configured: '已配置',
-  unknown: '未检查账号',
+  unknown: '状态未知',
 }
 const installationLabel = { missing: '未安装', managed: 'Bridge 托管', external: '外部安装' }
 const actionLabel = {
@@ -380,17 +380,28 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
     }
   }
   useEffect(() => {
-    void run({ action: 'list' })
+    const check = () => void run({ action: 'list', accounts: 'refresh' })
+    check()
+    let timer: ReturnType<typeof setTimeout>
+    const resume = () => {
+      clearTimeout(timer)
+      if (!document.hidden) timer = setTimeout(check, 250)
+    }
+    window.addEventListener('focus', resume)
+    document.addEventListener('visibilitychange', resume)
     return () => {
+      window.removeEventListener('focus', resume)
+      document.removeEventListener('visibilitychange', resume)
+      clearTimeout(timer)
       epoch.current++
       inFlight.current = null
     }
   }, [remote, revision])
-  const polling = discovering || rows.some((row) => row.busy)
+  const polling = discovering || rows.some((row) => row.busy || row.checkingAccount)
   useEffect(() => {
     if (!polling) return
     const timer = setInterval(() => {
-      if (!document.hidden) void run({ action: 'list' })
+      if (!document.hidden) void run({ action: 'list', accounts: 'ensure' })
     }, 900)
     return () => clearInterval(timer)
   }, [polling, discovering, remote])
@@ -399,7 +410,11 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
       {error && (
         <div role="alert" className="sab-inline">
           {error}
-          <Action type="button" title="重新获取管理状态" onClick={() => void run({ action: 'list' })}>
+          <Action
+            type="button"
+            title="重新获取管理状态"
+            onClick={() => void run({ action: 'list', accounts: 'refresh' })}
+          >
             重试
           </Action>
         </div>
@@ -414,26 +429,27 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
         const visible = kernel === open
         const missing = installation === 'missing'
         const ready = snapshot?.state === 'ready'
+        const checking = row.checkingAccount && auth === 'unknown'
+        const canLogin = !missing && !account?.keyEnv && account?.provider !== 'cc-switch'
+        const login =
+          auth === 'signed-out' || (auth === 'unknown' && !checking && snapshot?.state === 'auth-required')
         const state = busy
           ? actionLabel[busy]
           : missing
             ? '未安装'
-            : auth === 'signed-out'
-              ? '待登录'
+            : login
+              ? account?.keyEnv
+                ? '缺少密钥'
+                : '待登录'
               : snapshot?.checking
                 ? '连接中'
                 : !id
                   ? row.profiles?.some((p) => p.account === row.active && p.route === route && p.disabled)
                     ? '已禁用'
                     : '未启用'
-                  : !snapshot
-                    ? '未连接'
-                    : ready
-                      ? '可用'
-                      : snapshot.state === 'auth-required'
-                        ? '待登录'
-                        : '未连接'
-        const login = auth === 'signed-out' || snapshot?.state === 'auth-required'
+                  : ready
+                    ? '可用'
+                    : '未连接'
         const connect = () => refresh(id)
         const action = busy
           ? 'cancel'
@@ -442,26 +458,30 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
             : !id
               ? 'attach'
               : login
-                ? 'login'
-                : ready
-                  ? 'status'
+                ? canLogin
+                  ? 'login'
+                  : undefined
+                : ready || checking || snapshot?.checking
+                  ? undefined
                   : 'diagnose'
-        const label = {
-          cancel: busy === 'uninstall' ? '卸载中' : '取消',
-          install: '安装',
-          attach: '启用',
-          login: account?.keyEnv ? '检查密钥' : '登录',
-          status: '检查账号',
-          diagnose: '诊断',
-        }[action]
-        const hint = {
-          cancel: busy === 'uninstall' ? '正在卸载托管程序' : '取消当前操作',
-          install: '仅安装到 Bridge 托管目录',
-          attach: '添加到 DSH 内核选择器',
-          login: account?.keyEnv ? '检查 Kimi 密钥是否已设置' : '启动本机 CLI 授权',
-          status: '读取 CLI 版本和登录状态',
-          diagnose: '测试网络、检查登录并重试连接',
-        }[action]
+        const label =
+          action &&
+          {
+            cancel: busy === 'uninstall' ? '卸载中' : '取消',
+            install: '安装',
+            attach: '启用',
+            login: '登录',
+            diagnose: '诊断',
+          }[action]
+        const hint =
+          action &&
+          {
+            cancel: busy === 'uninstall' ? '正在卸载托管程序' : '取消当前操作',
+            install: '仅安装到 Bridge 托管目录',
+            attach: '添加到 DSH 内核选择器',
+            login: '启动本机 CLI 授权',
+            diagnose: '测试网络、检查登录并重试连接',
+          }[action]
         return (
           <article key={kernel} data-kernel={kernel}>
             <div className="sab-manager-row">
@@ -484,17 +504,21 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
               >
                 {state}
               </span>
-              <span className="sab-sub">{missing ? '—' : authLabel[auth]}</span>
+              <span className="sab-sub">
+                {missing || login ? '—' : checking ? '检查中' : authLabel[auth]}
+              </span>
               <span className="sab-sub">{version ?? (route === 'native' ? '原生' : 'ACP')}</span>
-              <Action
-                title={name + ' · ' + hint}
-                disabled={busy === 'uninstall'}
-                onClick={() =>
-                  void run(action === 'attach' ? { action: 'attach', kernel } : { action, kernel })
-                }
-              >
-                {label}
-              </Action>
+              {action && (
+                <Action
+                  title={name + ' · ' + hint}
+                  disabled={busy === 'uninstall'}
+                  onClick={() =>
+                    void run(action === 'attach' ? { action: 'attach', kernel } : { action, kernel })
+                  }
+                >
+                  {label}
+                </Action>
+              )}
             </div>
             {visible && (
               <div className="sab-detail">
@@ -510,32 +534,20 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
                     </small>
                   )}
                   <span className="sab-spacer" />
-                  {!missing && (
-                    <>
-                      <Action
-                        type="button"
-                        title={'刷新 ' + name + ' 版本和账号状态'}
-                        disabled={!!busy}
-                        onClick={() => void run({ action: 'status', kernel })}
-                      >
-                        检查状态
-                      </Action>
-                      <Action
-                        type="button"
-                        title={
-                          account?.keyEnv
-                            ? '检查 Kimi 密钥是否已设置'
-                            : kernel === 'pi' || kernel === 'opencode'
-                              ? '在系统终端完成授权'
-                              : '使用本机 CLI 打开授权流程'
-                        }
-                        disabled={!!busy}
-                        onClick={() => void run({ action: 'login', kernel })}
-                      >
-                        <Glyph name="user" />
-                        {account?.keyEnv ? '检查密钥' : '登录'}
-                      </Action>
-                    </>
+                  {canLogin && action !== 'login' && (
+                    <Action
+                      type="button"
+                      title={
+                        kernel === 'pi' || kernel === 'opencode'
+                          ? '在系统终端完成授权'
+                          : '使用本机 CLI 打开授权流程'
+                      }
+                      disabled={!!busy}
+                      onClick={() => void run({ action: 'login', kernel })}
+                    >
+                      <Glyph name="user" />
+                      {auth === 'signed-in' ? '重新登录' : '登录'}
+                    </Action>
                   )}
                   <Action
                     type="button"
@@ -558,8 +570,10 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
                   )}
                 </div>
                 <div role="status">
-                  {row.detail ||
-                    (busy === 'login' ? '请在本机完成登录。' : busy ? actionLabel[busy] + '…' : '')}
+                  {account?.keyEnv && auth === 'signed-out'
+                    ? '请设置 ' + account.keyEnv + ' 或在账号目录中放置 kimi.key。'
+                    : row.detail ||
+                      (busy === 'login' ? '请在本机完成登录。' : busy ? actionLabel[busy] + '…' : '')}
                 </div>
                 <ProfileActions row={row} run={run} />
                 {snapshot && diagnostics(snapshot).map((d, i) => <p key={i}>{d}</p>)}

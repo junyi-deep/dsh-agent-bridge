@@ -4,7 +4,7 @@
 
 | 入口 | 运行环境与覆盖内容 | 边界 |
 | --- | --- | --- |
-| [DSH Web](../scripts/check-web.mjs) | macOS 上的 DSH 0.4.0-rc.1 和 Chrome。安装预编译压缩包，首次启动不预写 Bridge 配置。验证停用、启用、卸载、重装、两个管理入口、重启后默认账号和禁用状态、模型选择、键盘与悬停气泡、模拟触屏直接操作 | 真实宿主，模拟 CLI。未验证日常 Tauri 实例或触屏实机 |
+| [DSH Web](../scripts/check-web.mjs) | macOS 上的 DSH 0.4.0-rc.1 和 Chrome。安装预编译压缩包，首次启动不预写 Bridge 配置。验证停用、启用、卸载、重装、设置分区及插件配置跳转、返回窗口后自动更新登录状态、重启后默认账号和禁用状态、模型选择、键盘与悬停气泡、模拟触屏直接操作 | 真实宿主，模拟 CLI。未验证日常 Tauri 实例或触屏实机 |
 | [Claude 和 Codex ACP](../scripts/verify-bridges.mjs) | `pnpm check` 通过标准输入输出与成品握手，模拟 Claude CLI 验证空闲时拒绝追加、资源字段过滤和 413 提示。构建后另跑 [`pnpm test:codex`](../scripts/check-codex.mjs)，用 Codex 0.180.0 验证空闲追加、资源上报、写锁、恢复和历史回放 | 真实 Codex 测试在 macOS arm64 上使用临时 HOME 和本地回环模型。Claude ACP 使用真实 SDK 和模拟 CLI。未调用付费模型 |
 | [换号和会话](../test/kernel-switch.test.ts) | 临时 SQLite、模拟协议对端和宿主服务。100 条会话切换默认账号时不发送请求。分别检查固定账号、在途任务、授权方向、撤销、回执丢失、原线程恢复和回滚 | 100 条会话在自动化测试中创建，Web 另行验证一条会话的连续换号 |
 | [工具事件](dsh-events.md) | 独立 Web 监听插件检查三种协议的回合、消息和工具活动。Stream JSON 用例覆盖内核工具失败、MCP 回调及宿主执行关联。导入并重开历史摘录只提交一条记录 | 直接工具、撤权、拒绝、未知结果与恢复回放另用隔离服务验证。模拟 CLI 保留回执，真实客户端和其他插件可能不同 |
@@ -45,7 +45,7 @@ pnpm test:web "$deps"
 [浏览器检查](../scripts/check-web.mjs)使用临时 HOME 和 DSH Web profile。DSH 在 macOS 上通过系统查询“文稿”目录，脚本用宿主 `workspace-controller.documentsDirectory` 覆盖默认路径，并限制宿主访问日常目录。
 
 1. 安装压缩包，隐藏日常 CLI，不预写内核配置。检查五种内核都显示安装操作。
-2. 在临时目录添加模拟的 Codex、Claude Code 和 OpenCode 命令，另装[只读监听插件](../test/fixtures/web-observer.mjs)。在管理页添加两个独立账号、选择 Alpha 并禁用 OpenCode。重启宿主，核对两项选择。
+2. 在临时目录添加模拟的 Codex、Claude Code 和 OpenCode 命令，另装[只读监听插件](../test/fixtures/web-observer.mjs)。从「设置 → Agent 内核」核对自动显示的登录状态，模拟外部退出、重新登录与窗口聚焦，确认没有发送模型请求。在管理页添加两个独立账号、选择 Alpha 并禁用 OpenCode。重启宿主，核对两项选择。
 3. 在同一条会话从 Alpha 切到 Beta，不带历史继续。固定回 Alpha 并恢复原线程，检查交接内容和时间线后撤销授权。删除已固定的 Alpha，验证草稿保留且没有请求发往 Beta。解除固定后在 Beta 原线程继续。
 4. 切到新的 Claude Code 会话。[模拟 Stream JSON 对端](../test/fixtures/web-claude.mjs)报告内核命令失败，随后通过 MCP 调用一次宿主只读工具 `get_goal`。核对真实回执、管线次序及调用次数。
 5. 在临时工作区生成包含工具输入和结果的 Claude 历史。预览只显示对话，导入后再次打开不触发新回合或工具执行。

@@ -55,7 +55,9 @@ export function kernelRuntime(
 
 type Action = NonNullable<ManagerRow['busy']>
 type Job = { action: Action; stop: AbortController }
-type Report = Partial<Pick<ManagerRow, 'auth' | 'network' | 'version' | 'detail'>> & { revision?: string }
+type Report = Partial<Pick<ManagerRow, 'auth' | 'network' | 'version' | 'detail' | 'checkingAccount'>> & {
+  revision?: string
+}
 const endpoints: Record<KernelId, string> = {
   claude: 'https://api.anthropic.com/',
   codex: 'https://auth.openai.com/',
@@ -102,7 +104,20 @@ async function auth(
   cwd: string,
   env: NodeJS.ProcessEnv,
   signal: AbortSignal,
+  ccSwitch = false,
 ): Promise<ManagerRow['auth']> {
+  if (ccSwitch) {
+    const config =
+      kernel === 'codex'
+        ? join(env.CODEX_HOME ?? join(env.HOME || env.USERPROFILE || homedir(), '.codex'), 'config.toml')
+        : join(
+            env.CLAUDE_CONFIG_DIR ?? join(env.HOME || env.USERPROFILE || homedir(), '.claude'),
+            'settings.json',
+          )
+    if (isAbsolute(config) && lstatSync(config, { throwIfNoEntry: false })?.isFile()) return 'configured'
+    return 'unknown'
+  }
+
   if (kernel === 'pi') {
     const root = env.PI_CODING_AGENT_DIR ?? join(env.HOME || env.USERPROFILE || homedir(), '.pi', 'agent')
     if (!isAbsolute(root)) return 'unknown'
@@ -320,7 +335,33 @@ export class KernelManager {
     for (const job of this.jobs.values()) job.stop.abort()
   }
 
-  private async row(kernel: KernelId): Promise<ManagerRow> {
+  // A passive check never takes the installation/login lock. Changing identity or
+  // starting a job replaces the report, so a late result can only update its old copy.
+  private checkAccount(kernel: KernelId, state: Selection, bin: string, report: Report) {
+    report.checkingAccount = true
+    void this.readAccount(kernel, state, bin)
+      .catch(() => 'unknown' as const)
+      .then((result) => {
+        report.auth = result
+        report.checkingAccount = false
+      })
+  }
+
+  private async readAccount(kernel: KernelId, state: Selection, bin: string): Promise<ManagerRow['auth']> {
+    directory(this.root, true)
+    const env = childEnvironment(this.host)
+    const runtime = accountRuntime(kernel, this.root, state)
+    try {
+      applyKernelEnvironment(kernel, runtime, env)
+    } catch (error) {
+      if (runtime.keyEnv) return 'signed-out'
+      throw error
+    }
+    if (runtime.keyEnv) return 'configured'
+    return auth(kernel, bin, this.root, env, this.stop.signal, runtime.provider === 'cc-switch')
+  }
+
+  private async row(kernel: KernelId, accounts?: 'ensure' | 'refresh'): Promise<ManagerRow> {
     const row: ManagerRow = {
       kernel,
       installation: 'missing',
@@ -346,10 +387,31 @@ export class KernelManager {
       }
       row.revision = this.revision(kernel)
       const managed = inspectInstallation(this.root, kernel, state)
-      row.installation = managed ? 'managed' : (await external(kernel, this.host)) ? 'external' : 'missing'
+      const bin =
+        managed === 'repair'
+          ? undefined
+          : (managedCli(this.root, kernel, state) ?? (await external(kernel, this.host)))
+      row.installation = managed ? 'managed' : bin ? 'external' : 'missing'
       row.version = state.installed?.version
-      const report = this.reports.get(kernel)
+      let report = this.reports.get(kernel)
+      if (
+        accounts &&
+        !this.disposed &&
+        !row.busy &&
+        !this.jobs.has(kernel) &&
+        bin &&
+        row.revision === this.revision(kernel)
+      ) {
+        if (report?.revision !== row.revision) {
+          report = { revision: row.revision }
+          this.reports.set(kernel, report)
+        }
+        if (!report.checkingAccount && (accounts === 'refresh' || report.auth === undefined)) {
+          this.checkAccount(kernel, choice, bin, report)
+        }
+      }
       if (report && report.revision === row.revision) {
+        row.checkingAccount = report.checkingAccount
         row.auth = report.auth ?? row.auth
         row.version = report.version ?? row.version
         row.detail = report.detail
@@ -417,16 +479,8 @@ export class KernelManager {
       }
       throw new ManagerError('未找到 CLI，请先安装。')
     }
-    directory(this.root, true)
-    const env = childEnvironment(this.host)
-    const runtime = accountRuntime(kernel, this.root, state)
     if (base) {
-      try {
-        applyKernelEnvironment(kernel, runtime, env)
-        report.auth = 'configured'
-      } catch {
-        report.auth = 'signed-out'
-      }
+      report.auth = await this.readAccount(kernel, state, bin)
       report.detail =
         (report.detail ?? '') +
         (report.auth === 'configured'
@@ -434,16 +488,19 @@ export class KernelManager {
           : '请设置 ' + account.keyEnv + ' 或在账户目录中放置 kimi.key。')
       return
     }
+    directory(this.root, true)
+    const env = childEnvironment(this.host)
+    const runtime = accountRuntime(kernel, this.root, state)
     applyKernelEnvironment(kernel, runtime, env)
     if (action === 'login') {
       if (account.provider === 'cc-switch') {
-        report.detail = '请在 CC Switch 完成服务商切换，然后刷新状态。'
+        report.detail = '请在 CC Switch 完成服务商切换，然后返回 DSH。'
         return
       }
       if (kernel === 'pi' || kernel === 'opencode') {
         await interactive(bin, kernel, this.root, env, signal)
         report.detail =
-          kernel === 'pi' ? '请在终端输入 /login，授权后刷新状态。' : '请在终端选择服务商，授权后刷新状态。'
+          kernel === 'pi' ? '请在终端输入 /login，授权后返回 DSH。' : '请在终端选择服务商，授权后返回 DSH。'
         return
       }
       report.detail = '请在本机浏览器中完成授权。'
@@ -452,20 +509,9 @@ export class KernelManager {
       report.detail = '已结束授权流程。'
     }
     report.version = await cliVersion(bin, this.root, env, signal)
-    if (account.provider === 'cc-switch') {
-      const config =
-        kernel === 'codex'
-          ? join(env.CODEX_HOME ?? join(env.HOME || env.USERPROFILE || homedir(), '.codex'), 'config.toml')
-          : join(
-              env.CLAUDE_CONFIG_DIR ?? join(env.HOME || env.USERPROFILE || homedir(), '.claude'),
-              'settings.json',
-            )
-      if (isAbsolute(config) && lstatSync(config, { throwIfNoEntry: false })?.isFile())
-        report.auth = 'configured'
+    if (account.provider === 'cc-switch')
       report.detail = (report.detail ?? '') + '跟随本机 CLI 配置，未读取服务商密钥。'
-      return
-    }
-    report.auth = await auth(kernel, bin, this.root, env, signal)
+    report.auth = await auth(kernel, bin, this.root, env, signal, account.provider === 'cc-switch')
   }
 
   private async accept(q: ManagerRequest) {
@@ -531,7 +577,13 @@ export class KernelManager {
     // Capture before awaiting rows. Discovery can publish settings during
     // the read, so the client still needs one more refresh in that case.
     const discovering = !!this.discovery
-    const rows = await Promise.all(kernelId.options.map((k) => this.row(k)))
+    const query = error ? undefined : parsed.data
+    const rows = await Promise.all(
+      kernelId.options.map((kernel) => {
+        if (query?.action === 'list') return this.row(kernel, query.accounts)
+        return this.row(kernel, query?.kernel === kernel ? 'ensure' : undefined)
+      }),
+    )
     return managerView.parse({ rows, error, discovering })
   }
 }

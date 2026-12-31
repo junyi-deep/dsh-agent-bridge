@@ -79,7 +79,7 @@ function fixture(t: TestContext) {
   async function settled(kernel: KernelId) {
     for (let i = 0; i < 400; i++) {
       const item = row(await manager.request({ action: 'list' }), kernel)
-      if (!item.busy) return item
+      if (!item.busy && !item.checkingAccount) return item
       await pause(20)
     }
     throw Error('timeout')
@@ -122,12 +122,13 @@ test('isolated accounts persist, preserve original thread homes, and never fall 
 })
 
 test('Kimi provider routes only selected credentials in child processes, CC Switch keeps CLI configuration', async (t) => {
-  const { dir, config, env, manager } = fixture(t)
+  const { dir, config, env, manager, settled } = fixture(t)
   env.KIMI_WORK_API_KEY = 'isolated-value'
   env.KIMI_API_KEY = 'other-value'
   env.ANTHROPIC_AUTH_TOKEN = 'legacy-value'
   env.OPENAI_API_KEY = 'legacy-openai'
   for (const kernel of ['claude', 'codex'] as const) {
+    command(join(dir, binary(kernel)), 'process.exit(1)')
     const input = {
       action: 'add',
       kernel,
@@ -138,6 +139,11 @@ test('Kimi provider routes only selected credentials in child processes, CC Swit
     const result = await issue(manager, input)
     assert.equal(result.error, undefined)
     const runtime = manager.runtime(kernel)
+    assert.equal((await settled(kernel)).auth, 'configured')
+    delete env.KIMI_WORK_API_KEY
+    await manager.request({ action: 'list', accounts: 'refresh' })
+    assert.equal((await settled(kernel)).auth, 'signed-out')
+    env.KIMI_WORK_API_KEY = 'isolated-value'
     const view = JSON.stringify({ runtime, result, settings: config.read() })
     assert.doesNotMatch(view, /isolated-value|other-value|legacy-value/)
     const child = { ...env }
@@ -172,6 +178,11 @@ test('Kimi provider routes only selected credentials in child processes, CC Swit
       provider: 'cc-switch',
     })
     assert.equal(switched.error, undefined)
+    assert.equal((await settled(kernel)).auth, 'unknown')
+    env[kernel === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'] = dir
+    writeFileSync(join(dir, kernel === 'codex' ? 'config.toml' : 'settings.json'), '')
+    await manager.request({ action: 'list', accounts: 'refresh' })
+    assert.equal((await settled(kernel)).auth, 'configured')
     const local = manager.runtime(kernel)
     assert.deepEqual(local.env, {})
     const cleaned: NodeJS.ProcessEnv = { ...env, CLAUDE_CONFIG_DIR: dir }
@@ -658,6 +669,73 @@ test('renaming an account preserves both protocol identities while deleting and 
   )
   assert.notEqual(next.active, id)
   assert.ok(!before.profiles?.some((p) => p.id === next.profileId))
+})
+
+test('passive account checks coalesce, never lock edits and discard a late result for the previous identity', async (t) => {
+  const { manager, dir, settled } = fixture(t)
+  const kernel = 'codex'
+  const log = join(dir, 'checks')
+  const release = join(dir, 'release')
+  const done = join(dir, 'done')
+  command(
+    join(dir, binary(kernel)),
+    `
+    const fs = require('node:fs')
+    if (process.argv.slice(-2).join(' ') !== 'login status') process.exit(2)
+    const isolated = !!process.env.CODEX_HOME
+    fs.appendFileSync(${JSON.stringify(log)}, isolated ? 'B' : 'A')
+    if (isolated) process.exit(1)
+    const timer = setInterval(() => {
+      if (!fs.existsSync(${JSON.stringify(release)})) return
+      clearInterval(timer)
+      fs.writeFileSync(${JSON.stringify(done)}, 'ok')
+    }, 10)
+  `,
+  )
+  assert.equal(row(await manager.request({ action: 'list' }), kernel).checkingAccount, undefined)
+  const check = () => manager.request({ action: 'list', accounts: 'refresh' })
+  const [first, second] = await Promise.all([check(), check()])
+  for (const view of [first, second]) {
+    assert.equal(row(view, kernel).checkingAccount, true)
+    assert.equal(row(view, kernel).busy, undefined)
+    assert.equal(row(view, 'claude').checkingAccount, undefined)
+  }
+  for (let i = 0; !existsSync(log) && i < 200; i++) await pause(20)
+  assert.equal(readFileSync(log, 'utf8'), 'A')
+  const result = await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
+  assert.equal(result.error, undefined)
+  assert.equal((await settled(kernel)).auth, 'signed-out')
+  writeFileSync(release, '')
+  for (let i = 0; !existsSync(done) && i < 200; i++) await pause(20)
+  assert.ok(existsSync(done))
+  await pause(80)
+  const poll = row(await manager.request({ action: 'list', accounts: 'ensure' }), kernel)
+  assert.equal(poll.auth, 'signed-out')
+  assert.ok(!poll.checkingAccount)
+  assert.equal(readFileSync(log, 'utf8'), 'AB')
+  await issue(manager, { action: 'select', kernel, id: 'default' })
+  assert.equal((await settled(kernel)).auth, 'signed-in')
+  assert.equal(readFileSync(log, 'utf8'), 'ABA')
+})
+
+test('an inconclusive login check stays quiet until a fresh visit or focus', async (t) => {
+  const { manager, dir, settled } = fixture(t)
+  const kernel = 'claude'
+  const flag = join(dir, 'ready')
+  command(
+    join(dir, binary(kernel)),
+    `
+    if (!process.argv.includes('--json')) process.exit(2)
+    console.log(require('node:fs').existsSync(${JSON.stringify(flag)}) ? '{"loggedIn":true}' : 'unsupported')
+  `,
+  )
+  await manager.request({ action: 'list', accounts: 'refresh' })
+  assert.equal((await settled(kernel)).auth, 'unknown')
+  writeFileSync(flag, '')
+  const poll = await manager.request({ action: 'list', accounts: 'ensure' })
+  assert.ok(!row(poll, kernel).checkingAccount)
+  await manager.request({ action: 'list', accounts: 'refresh' })
+  assert.equal((await settled(kernel)).auth, 'signed-in')
 })
 
 test('pinned prompt admission checks only the pinned login even after the default changes', async (t) => {

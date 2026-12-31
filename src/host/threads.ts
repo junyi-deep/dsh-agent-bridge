@@ -274,7 +274,7 @@ export class Threads {
       return invalid(
         pinned
           ? '固定账号不可用，请重新登录、更换账号或解除固定。'
-          : '默认账号不可用，请在「Agent 内核」中登录或更换账号。',
+          : '默认账号不可用，请在「设置 → Agent 内核」中登录或更换账号。',
       )
     if (pinned) {
       if (!(await profiles.manager.canPrompt(target)))
