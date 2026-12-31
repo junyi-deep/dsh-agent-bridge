@@ -1,4 +1,3 @@
-import { productFor } from '../shared/profiles.ts'
 import type {
   ModelCatalogFailure,
   ModelCatalogSelection,
@@ -7,7 +6,9 @@ import type {
 import { probeQueue } from '../shared/probes.ts'
 import { chineseEffortName } from './effort-labels.ts'
 import type { LocalAgent } from '../shared/bridge-remote.ts'
-import { engines, names, engine, type Engine } from '../shared/schema.ts'
+import { acpRouteId, acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
+import { profiles, isBridgeProvider, selectable } from './profile-directory.ts'
+import { names, type Engine } from '../shared/schema.ts'
 
 export interface Health {
   id: string
@@ -47,23 +48,52 @@ const states = {
 }
 
 export function kernelName(id: string, name?: string) {
-  if (!id.startsWith('acp-')) return name ? 'DSH · ' + name : 'DSH'
-  const key = engine(id)
-  const profile = productFor(id)
-  if (profile?.account || profile?.native)
-    return (
-      name ||
-      [names[key], profile.native ? '原生' : 'ACP', profile.account?.slice(0, 8)].filter(Boolean).join(' · ')
-    )
-  return key === 'external' ? name || id.slice(4) : names[key]
+  if (!isBridgeProvider(id)) return name ? 'DSH · ' + name : 'DSH'
+  return name || profiles.read()?.get(id)?.label || names.external
 }
 
 // ACP routing identities delegate selection to the agent. They need not
 // appear among the agent's selectable model ids.
 export function agentModelLabel(provider: string, model: string) {
-  if (!provider.startsWith('acp-')) return
+  if (!isBridgeProvider(provider)) return
+  return delegatedModelLabel(model)
+}
+
+export function delegatedModelLabel(model: string) {
   if (model === 'dsh-acp:current-config') return '跟随 Agent 设置'
   if (model === 'dsh-acp:agent-managed') return '由 Agent 管理'
+}
+
+type Profiles = ReturnType<typeof profiles.read>
+
+export function missingKernel(groups: readonly ModelProviderGroup[], known: Profiles) {
+  if (!known) return false
+  for (const [id, profile] of known) {
+    if (profile.label && !profile.inactive && !groups.some((g) => g.id === id && g.models.length)) return true
+  }
+  return false
+}
+
+// Only generic labels need a kernel name to disambiguate the selected model.
+// Never publish this display copy back to the shared directory.
+export function menuGroups(groups: readonly ModelProviderGroup[], known: Profiles) {
+  if (!known?.size) return groups
+  const visible = groups.filter((g) => !known.get(g.id)?.inactive)
+  const display = visible.map((group) => {
+    if (!known.has(group.id)) return group
+    const models = group.models.map((model) => {
+      const caption =
+        delegatedModelLabel(model.id) ??
+        (model.id === 'default' && /^default( \(recommended\))?$/i.test(model.name) ? '默认' : undefined)
+      return caption ? { ...model, name: group.name + ' · ' + caption } : model
+    })
+    return models.some((m, i) => m !== group.models[i]) ? { ...group, models } : group
+  })
+  return display.length === groups.length && display.every((g, i) => g === groups[i]) ? groups : display
+}
+
+export function needsHandoff(current: string, target: string) {
+  return !!current && current !== target && (isBridgeProvider(current) || isBridgeProvider(target))
 }
 
 export function routeFor(
@@ -115,7 +145,7 @@ export async function scanHealth(
   active = () => true,
 ) {
   const [health, local] = await Promise.all([acp.health({ recheck: false }), scan()])
-  if (!health.ok) throw new Error('无法读取 ACP 状态')
+  if (!health.ok) throw new Error('无法读取内核状态')
   const agents: Health[] = health.value.providers.map((agent) => ({
     ...agent,
     local: local.find((row) => row.id === agent.id),
@@ -124,20 +154,19 @@ export async function scanHealth(
   const selected = agents.filter((agent) => {
     if (!connectionAction(agent)) return false
     if (target !== true) return agent.id === target
-    // A standalone adapter owns its own config and has no satLocalAgents service.
     return (
       agent.local?.found ||
       ['codex-acp', 'claude-agent-acp', 'pi-acp', 'opencode', 'agy'].includes(agent.command ?? '')
     )
   })
   if (!selected.length && target === true && agents.some((a) => a.checking))
-    return { agents, note: '正在进行 ACP 检查，结果将自动更新。' }
+    return { agents, note: '正在进行连接检查，结果将自动更新。' }
   if (!selected.length)
     return {
       agents,
       note:
         target === true
-          ? '扫描完成。没有可检查的内核，请查看命令路径和适配器状态。'
+          ? '扫描完成。没有可检查的内核，请查看内核是否已安装并启用。'
           : '状态已变化，未启动连接。请查看最新检测结果。',
     }
   let failed = 0
@@ -167,7 +196,7 @@ export async function scanHealth(
         ' 个可用。' +
         (failed ? failed + ' 个未能获取结果。' : '')
       : failed || !result
-        ? '无法完成连接检查，请确认适配器和设置权限后重试。'
+        ? '无法完成连接检查，请确认宿主连接和设置权限后重试。'
         : result.name + ' · ' + healthStatus(result)
   return { agents, note, connected: connected > 0 }
 }
@@ -179,14 +208,14 @@ export function diagnostics(agent: Health) {
     lines.push('未找到可执行文件，请确认宿主已安装 ' + agent.local.cli + ' CLI 或配置绝对路径。')
   } else if (agent.state === 'auth-required') {
     lines.push(
-      agent.id === 'claude' || agent.local?.cli === 'claude'
+      agent.local?.cli === 'claude' || agent.command === 'claude-agent-acp'
         ? '运行 claude auth login 或配置 Claude Code 的 API，再点击「登录后重试」。'
         : '请先在宿主终端登录，再点击「登录后重试」。',
     )
   } else if (agent.state === 'unavailable' || agent.state === 'incompatible') {
     const failure = [agent.probe.phase, agent.probe.failureKind, agent.probe.message].filter(Boolean)
     if (failure.length) lines.push(failure.join(' · '))
-    else if (agent.executable === false) lines.push('请检查 ACP 启动命令和宿主 PATH。')
+    else if (agent.executable === false) lines.push('请检查内核启动命令和宿主 PATH。')
   }
   return lines
 }
@@ -197,22 +226,21 @@ export function agentRows(
   installed: boolean,
   version: string,
 ) {
-  const native = groups.some((g) => !g.id.startsWith('acp-') && g.models.length)
+  const native = groups.some((g) => !isBridgeProvider(g.id) && g.models.length)
   const ids = new Set([
-    ...engines.slice(1),
     ...(health ?? []).map((p) => p.id),
-    ...groups.filter((g) => g.id.startsWith('acp-')).map((g) => g.id.slice(4)),
+    ...groups.filter((g) => isBridgeProvider(g.id)).map((g) => acpAgentIdFromRoute(g.id)!),
   ])
   return [
     { id: 'dsh', name: 'DSH', status: native ? '有可选模型' : '无可选模型', version, action: undefined },
     ...Array.from(ids, (id) => {
       const agent = health?.find((p) => p.id === id)
-      const provider = 'acp-' + id
+      const provider = acpRouteId(id)
       const group = groups.find((g) => g.id === provider)
       const status = agent
         ? healthStatus(agent)
         : !installed
-          ? '适配器未连接'
+          ? '内核服务未连接'
           : health && !group
             ? '未配置'
             : '状态未知'
@@ -245,7 +273,7 @@ export function providerOption(
     label,
     detail:
       provider.unavailable || (models?.length ? models.length + ' 个模型 · ' + models[0]!.name : undefined),
-    caption: provider.id.startsWith('acp-') && engine(provider.id) !== 'external' ? '' : provider.name,
+    caption: isBridgeProvider(provider.id) ? '' : provider.name,
   }
 }
 
@@ -286,37 +314,39 @@ export function modelDetail(model: ModelProviderGroup['models'][number]) {
 }
 
 export function modelChoices(groups: readonly ModelProviderGroup[]) {
-  return groups.flatMap((group) =>
-    group.models.map((model) => {
-      const agent = providerOption(group)
-      // OpenCode and Pi often return “service/model”. Put the distinguishing
-      // model first so a long service name cannot hide every option on mobile.
-      const separator = model.name.lastIndexOf('/')
-      const split = model.id.includes('/') && separator > 0 && separator < model.name.length - 1
-      const caption =
-        agentModelLabel(group.id, model.id) ??
-        (split
-          ? model.name.slice(separator + 1)
-          : model.name.replace(/^Default \(recommended\)$/i, '默认（推荐）'))
-      const service = split
-        ? model.name.slice(0, separator)
-        : model.id.includes('/')
-          ? model.id.split('/')[0]
-          : agent.caption
-      const detail = [service && !caption.includes(service) ? service : undefined, modelDetail(model)]
-        .filter(Boolean)
-        .join(' · ')
-      return {
-        id: JSON.stringify([group.id, model.id]),
-        provider: group.id,
-        model: model.id,
-        group: modelGroup(group),
-        caption,
-        detail,
-        label: [...new Set([agent.label, model.name, model.id, detail])].join(' · '),
-      }
-    }),
-  )
+  return groups
+    .filter((group) => selectable(group.id))
+    .flatMap((group) =>
+      group.models.map((model) => {
+        const agent = providerOption(group)
+        // OpenCode and Pi often return “service/model”. Put the distinguishing
+        // model first so a long service name cannot hide every option on mobile.
+        const separator = model.name.lastIndexOf('/')
+        const split = model.id.includes('/') && separator > 0 && separator < model.name.length - 1
+        const caption =
+          agentModelLabel(group.id, model.id) ??
+          (split
+            ? model.name.slice(separator + 1)
+            : model.name.replace(/^Default \(recommended\)$/i, '默认（推荐）'))
+        const service = split
+          ? model.name.slice(0, separator)
+          : model.id.includes('/')
+            ? model.id.split('/')[0]
+            : agent.caption
+        const detail = [service && !caption.includes(service) ? service : undefined, modelDetail(model)]
+          .filter(Boolean)
+          .join(' · ')
+        return {
+          id: JSON.stringify([group.id, model.id]),
+          provider: group.id,
+          model: model.id,
+          group: modelGroup(group),
+          caption,
+          detail,
+          label: [...new Set([agent.label, model.name, model.id, detail])].join(' · '),
+        }
+      }),
+    )
 }
 
 // Keep diagnostics in Settings. Native providers retain their disabled rows.
@@ -327,7 +357,7 @@ export function kernelChoices(
   return [
     ...modelChoices(groups),
     ...groups
-      .filter((g) => !g.models.length && !g.id.startsWith('acp-'))
+      .filter((g) => !g.models.length && !isBridgeProvider(g.id))
       .map((g) => ({
         id: g.id + '-empty',
         disabled: true,
@@ -337,7 +367,7 @@ export function kernelChoices(
         label: kernelName(g.id, g.name) + ' · 暂无可用模型',
       })),
     ...failures
-      .filter((g) => !g.id.startsWith('acp-'))
+      .filter((g) => !isBridgeProvider(g.id))
       .map((g) => ({
         id: g.id + '-failed',
         group: modelGroup(g),
@@ -351,7 +381,7 @@ export function kernelChoices(
 }
 
 export function modelGroup(provider: { id: string; name: string }) {
-  return provider.id.startsWith('acp-')
+  return isBridgeProvider(provider.id)
     ? { id: provider.id, label: kernelName(provider.id, provider.name) }
     : { id: 'dsh', label: 'DSH' }
 }

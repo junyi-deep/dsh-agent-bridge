@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict'
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { after, before, test, type TestContext } from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { test, type TestContext } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { eventObserver } from './fixtures/event-observer.ts'
+import { freshSession } from './fixtures/session.ts'
 import { defineTool, ToolsService } from '@deepseek-ai/dsh-tools'
 import { ToolStep, NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 
-const { buildMcpBridge, teamMcpNames } = await import(
-  new URL('../scripts/acp-mcp-bridge.mjs', import.meta.url).href
+const { teamMcpNames } = await import(
+  new URL('../lib/acp/lib/host/tools/mcp-names.mjs', import.meta.url).href
 )
-const claude = new URL('./dist/', import.meta.resolve('@agentclientprotocol/claude-agent-acp/package.json'))
-const { mcpToolName } = await import(new URL('tool-calls/reporters/interaction.js', claude).href)
-const { sdkMcpServers } = await import(new URL('mcp-servers.js', claude).href)
+const claude = new URL('./src/', import.meta.resolve('@agentclientprotocol/claude-agent-acp/package.json'))
+const { mcpToolName } = await import(new URL('tool-calls/reporters/interaction.ts', claude).href)
+const { sdkMcpServers } = await import(new URL('mcp-servers.ts', claude).href)
 const labTool = 'mcp__lab__lab_generate_test_result'
 const sampleTool = 'mcp__sample__sample_create_demo_record'
 const testServer = 'dshteam_aabbccdd11223344'
@@ -26,7 +26,7 @@ const catalog = [
   ...Array.from({ length: 70 }, (_, i) => 'mcp__inventory__inventory_long_method_with_common_prefix_' + i),
 ]
 
-test('Team MCP reserves the actual Claude prefix and respects 64/65 even on a resumed lease', () => {
+test('DSH MCP reserves the actual Claude prefix and respects 64/65 even on a resumed lease', () => {
   const source = definitions(catalog)
   const wire = teamMcpNames(testServer, source)
   const fresh = teamMcpNames('dshteam_0123456789abcdef', definitions(catalog.toReversed()))
@@ -60,24 +60,11 @@ test('generated aliases cannot shadow native tools even after client normalizati
   }
 })
 
-// Run the actual generated bridge and upstream MCP transport on loopback. A
-// temporary sibling of the adapter resolves its actual dependencies and
-// host peers without a Windows junction into pnpm's virtual store.
-const root = dirname(fileURLToPath(import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')))
-const dest = await mkdtemp(join(dirname(root), '.sat-mcp-'))
-after(() => rm(dest, { recursive: true, force: true }))
-before(async () => {
-  await writeFile(join(dest, 'package.json'), '{"type":"module"}')
-  await cp(join(root, 'lib'), join(dest, 'lib'), {
-    recursive: true,
-    filter: (path) => !path.endsWith('.map') && !path.endsWith('.d.ts'),
-  })
-  await buildMcpBridge(root, dest)
-})
-
+// Exercise the same scoped MCP transport that the packaged Bridge uses.
+const bridgeUrl = new URL('../lib/acp/lib/host/tools/bridge.js', import.meta.url).href
 async function fixture(t: TestContext, profile = 'claude', names = catalog) {
-  const { createDshToolBridge } = await import(pathToFileURL(join(dest, 'lib/host/tools/bridge.js')).href)
-  const agent = { id: 'sat-agent', session: {}, inbox: { nextStep: [], nextTurn: [] } }
+  const { createDshToolBridge } = await import(bridgeUrl)
+  const agent = { id: 'bridge-agent', session: {}, inbox: { nextStep: [], nextTurn: [] } }
   const calls: { name: string; arguments: string; id: string }[] = []
   const received: string[] = []
   const current = definitions(names)
@@ -119,7 +106,7 @@ async function fixture(t: TestContext, profile = 'claude', names = catalog) {
     undefined,
     () => [labTool],
   )
-  const client = new Client({ name: 'sat-test', version: '1.0' })
+  const client = new Client({ name: 'bridge-test', version: '1.0' })
   t.after(async () => {
     lease.endPrompt()
     await client.close()
@@ -135,7 +122,13 @@ async function fixture(t: TestContext, profile = 'claude', names = catalog) {
   return { lease, server, client, calls, received, listed, alias, current }
 }
 
-test('all 75 Team MCP entries in a 123-tool request route by exact alias and return original receipts', async (t) => {
+test('the MCP directory prefers native file, search and shell tools while retaining authorized DSH supplements', async (t) => {
+  const { client, listed } = await fixture(t, 'claude', [labTool, 'knowledge_search'])
+  assert.match(client.getInstructions() ?? '', /Prefer .*native.*file.*search.*terminal/)
+  assert.ok(listed.some((item) => item.name === 'knowledge_search'))
+})
+
+test('all 75 DSH MCP entries in a 123-tool request route by exact alias and return original receipts', async (t) => {
   const { lease, server, client, calls, received, listed, alias, current } = await fixture(t)
   assert.match(server, /^dshteam_[a-f0-9]{16}$/)
   const { configs } = await sdkMcpServers(lease.servers)
@@ -245,12 +238,80 @@ test('Codex approvals match the wire name while presenting the native name', asy
   assert.equal(lease.elicitationToolName({ ...request, message: 'different question' }, toolCall), undefined)
 })
 
+test('a DSH plugin sees host and MCP execution, but only logged calls enter session history', async (t) => {
+  const { createDshToolBridge } = await import(bridgeUrl)
+  const ctx = new Context()
+  const session = await freshSession(t, ctx, 'observer-session')
+  const agent = { id: session.id, session, inbox: { nextStep: [], nextTurn: [] } } as unknown as Agent
+  ctx.provide('systemPrompt', { tools() {} } as never)
+  ctx.provide('agents', {
+    get: (id: string) => (id === agent.id ? agent : undefined),
+    withInitiator: (_: unknown, invoke: () => unknown) => invoke(),
+  } as never)
+  const service = ctx.plugin(ToolsService)
+  await service
+  t.after(() => service.dispose())
+  ctx.tools.setRoot(new NativeToolRegistry())
+  const tool = defineTool({
+    name: 'observe_ping',
+    description: 'Return a fixed response',
+    parameters: {},
+    host: 'independent',
+    output: { schema: { type: 'string' }, render: (_, text) => [{ type: 'text', text }] },
+    async execute() {
+      return 'pong'
+    },
+  })
+  ctx.tools.register(tool)
+  const { plugin, events } = eventObserver()
+  const observer = ctx.plugin(plugin)
+  await observer
+  t.after(() => observer.dispose())
+  const stages = ['tools/pre-execute', 'tools/execute', 'tools/post-execute', 'tools/result']
+  const id = ToolCallId('host-probe')
+  const batch = await ctx.tools.execute({
+    calls: [{ type: 'tool-call', name: tool.name, id, arguments: '{}' }],
+    agent,
+    log: { turn: 1, step: 1 },
+    signal: new AbortController().signal,
+  })
+  assert.equal(batch.results[0]?.result.isError, false)
+  assert.deepEqual(
+    events.splice(0),
+    ['tool/call', ...stages, 'tool/result'].map((type) => ({ type, callId: id })),
+  )
+
+  const admission = { toolStep: ToolStep.capture(ctx.tools, agent), isActive: () => true }
+  const lease = await createDshToolBridge(
+    ctx,
+    agent.id,
+    { mcpCapabilities: { http: true } },
+    'claude',
+    [{ name: tool.name, description: tool.description, parameters: tool.parameters }],
+    () => admission,
+  )
+  const client = new Client({ name: 'observer-client', version: '1.0' })
+  t.after(async () => {
+    lease.endPrompt()
+    await client.close()
+    await lease.close()
+  })
+  lease.beginPrompt(new AbortController().signal)
+  await client.connect(new StreamableHTTPClientTransport(new URL(lease.servers[0].url)))
+  const reply = await client.callTool({ name: tool.name, arguments: {} })
+  assert.deepEqual(reply.content, [{ type: 'text', text: 'pong' }])
+  const callId = events[0]?.callId
+  assert.ok(callId && callId !== id)
+  assert.deepEqual(
+    events,
+    stages.map((type) => ({ type, callId })),
+  )
+})
+
 // A DSH registration can exist for one Agent only. Exercise the actual registry,
 // step capture, approval fence and execution pipeline across a grant change.
 test('Claude MCP follows session grants and does not replay revoked knowledge results', async (t) => {
-  const { createDshToolBridge, createDshToolBridgeKey } = await import(
-    pathToFileURL(join(dest, 'lib/host/tools/bridge.js')).href
-  )
+  const { createDshToolBridge, createDshToolBridgeKey } = await import(bridgeUrl)
   const ctx = new Context()
   const agent = {
     id: 'owner',
@@ -314,7 +375,7 @@ test('Claude MCP follows session grants and does not replay revoked knowledge re
     schemas(),
     admission,
   )
-  const client = new Client({ name: 'sat-knowledge', version: '1.0' })
+  const client = new Client({ name: 'bridge-knowledge', version: '1.0' })
   t.after(async () => {
     lease.endPrompt()
     await client.close()

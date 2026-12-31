@@ -1,3 +1,4 @@
+import { Context } from '@deepseek-ai/cordis'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BridgeResources } from '../src/host/bridge-resources.ts'
@@ -72,4 +73,22 @@ test('live resources are bounded, isolated by provider, and discarded when their
     sessionRequest.safeParse({ sid, provider, action: 'cancel', child: 'x', path: '/secret' }).success,
     false,
   )
+})
+
+test('Codex command refresh clears removed skills only on the bound Codex profile', () => {
+  const provider = 'acp-p-6d81495f-8792-4f67-b53e-097320ff290a'
+  const ctx = new Context()
+  ctx.provide('bridgeProfiles', {
+    lookup: (route: string) => (route === provider ? { kernel: 'codex', available: true } : undefined),
+  } as never)
+  const catalog = new BridgeResources(ctx)
+  for (const route of [provider, 'acp-codex']) {
+    const runtime = {}
+    catalog.observe('s', route, runtime, () => true, { _meta: { 'dsh/resources': { skills: ['qa'] } } })
+    catalog.observe('s', route, runtime, () => true, {
+      sessionUpdate: 'available_commands_update',
+      availableCommands: [{ name: 'help' }],
+    })
+    assert.deepEqual(catalog.read('s', route).skills, route === provider ? [] : ['qa'])
+  }
 })

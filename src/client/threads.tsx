@@ -1,10 +1,11 @@
+import { isBridgeProvider, selectable } from './profile-directory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { InputTriggerSource, ReferenceInsert } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createPortal } from 'react-dom'
 import { useState, useLayoutEffect, useEffect, useRef } from 'react'
-import { engine } from '../shared/schema.ts'
+import { engine } from './profile-directory.ts'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import type { ThreadRow, Line, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import { AgentIcon } from './icons.tsx'
@@ -14,12 +15,12 @@ import { agentModelLabel, kernelName, modelChoices } from './kernels.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   interface UserTextDataMap {
-    'sat-delegation': { pending: true }
+    'bridge-delegation': { pending: true }
   }
 }
 
 type Chip = { label: string; target: string; sid: string; model?: string }
-const source = 'sat-thread'
+const source = 'bridge-thread'
 function chip(item: Chip): ReferenceInsert {
   return {
     source,
@@ -35,20 +36,20 @@ export function installThreads(ctx: Context, remote: BridgeRemote) {
   ctx.inject(['uiConversation'], (scope) => {
     scope.effect(() =>
       scope.uiConversation.userText.register({
-        id: 'sat-delegation',
+        id: 'bridge-delegation',
         order: 9,
         match(text, from) {
-          const re = /\[\[sat-delegate:[a-f0-9-]{36}\]\]/g
+          const re = /\[\[bridge-delegate:[a-f0-9-]{36}\]\]/g
           re.lastIndex = from
           const hit = re.exec(text)
           if (hit)
-            return { id: 'sat-delegation', start: hit.index, end: re.lastIndex, data: { pending: true } }
+            return { id: 'bridge-delegation', start: hit.index, end: re.lastIndex, data: { pending: true } }
         },
       }),
     )
     scope.slots.inject('conversation.user.text.node', () =>
       scope.slots.register(
-        { name: 'conversation.user.text.node', key: 'sat-delegation', priority: 100 },
+        { name: 'conversation.user.text.node', key: 'bridge-delegation', priority: 100 },
         () => <span>模型委派</span>,
       ),
     )
@@ -155,6 +156,7 @@ export function ThreadPicker({
   const [combined, setCombined] = useState(false)
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<ThreadRow[]>([])
+  const [transfers, setTransfers] = useState<ThreadsResult['transfers']>()
   const [kernels, setKernels] = useState<Route[]>([])
   const [plan, setPlan] = useState<ThreadsResult['switch']>()
   const [share, setShare] = useState(false)
@@ -234,6 +236,7 @@ export function ThreadPicker({
             : { action: 'timeline', sid }
     setLoading(true)
     setPlan(undefined)
+    setTransfers(undefined)
     setKernels([])
     if (preview) setLines([])
     else setRows([])
@@ -255,6 +258,7 @@ export function ThreadPicker({
               setEarlier(!!r.value.earlier)
             } else {
               setRows(r.value.rows ?? [])
+              setTransfers(r.value.transfers)
               setKernels(r.value.kernels ?? [])
             }
           })
@@ -354,7 +358,7 @@ export function ThreadPicker({
         ? '会话时间线'
         : '引用会话'
   return (
-    <span ref={anchor} className="sat-link-trigger">
+    <span ref={anchor} className="sab-link-trigger">
       <IconAction
         name="link"
         label="引用会话与查看时间线"
@@ -364,7 +368,7 @@ export function ThreadPicker({
       {mode &&
         createPortal(
           <section
-            className="sab sat-threads"
+            className="sab sab-threads"
             role="dialog"
             aria-label={title}
             ref={card}
@@ -406,7 +410,7 @@ export function ThreadPicker({
                   <>
                     <p>
                       {plan.resume ? '返回此内核的原线程。' : '保留当前会话、草稿和分支。'}
-                      {to.provider.startsWith('acp-')
+                      {isBridgeProvider(to.provider)
                         ? '发送下一条消息时连接，原生工具权限由目标内核管理。'
                         : '发送时 DSH 会将当前会话上下文交给所选服务商，可能包含工具结果。'}
                     </p>
@@ -415,7 +419,7 @@ export function ThreadPicker({
                       <Action
                         type="button"
                         aria-pressed={share}
-                        className="sat-switch-history"
+                        className="sab-switch-history"
                         title="勾选后，在下一条普通消息中附上可见文字摘录，不含工具输入输出或审批记录"
                         disabled={saving}
                         onClick={() => setShare(!share)}
@@ -467,10 +471,17 @@ export function ThreadPicker({
                     onChange={(e) => setQuery(e.target.value)}
                   />
                 )}
-                <div key={preview?.id ?? mode} className="sat-thread-body" aria-busy={loading}>
+                <div key={preview?.id ?? mode} className="sab-thread-body" aria-busy={loading}>
+                  {!preview &&
+                    mode === 'timeline' &&
+                    transfers?.map((t) => (
+                      <p key={t.seq} className="sab-thread-segment">
+                        <time>{new Date(t.time).toLocaleString()}</time> {t.summary}
+                      </p>
+                    ))}
                   {!preview && mode === 'timeline' && kernels.length > 0 && (
-                    <div className="sat-switch-kernels">
-                      {kernels.map((k) => (
+                    <div className="sab-switch-kernels">
+                      {kernels.filter((k) => selectable(k.provider)).map((k) => (
                         <Action
                           key={k.provider}
                           disabled={locked || saving}
@@ -491,7 +502,7 @@ export function ThreadPicker({
                     rows.map((row) => {
                       const from = rows.find((r) => r.id === row.link?.from)
                       return (
-                        <div key={row.id} className="sat-thread-row">
+                        <div key={row.id} className="sab-thread-row">
                           <Action
                             title={'预览 · ' + row.title}
                             onClick={() => {
@@ -545,7 +556,7 @@ export function ThreadPicker({
                     lines.map((l, i) => (
                       <article key={l.seq}>
                         {combined && (i === 0 || lines[i - 1]?.origin !== l.origin) && (
-                          <small className="sat-thread-segment">
+                          <small className="sab-thread-segment">
                             {rows.find((r) => r.id === l.origin)?.title ?? '历史段'}
                           </small>
                         )}
@@ -567,7 +578,7 @@ export function ThreadPicker({
                               // A quote never authorizes another snapshot or delegated action.
                               const plain = l.text
                                 .replace(/dsh-session:/gi, 'dsh-session：')
-                                .replace(/sat-delegate:/gi, 'sat-delegate：')
+                                .replace(/bridge-delegate:/gi, 'bridge-delegate：')
                               if (actions.quote(plain)) close(false)
                               else setError('草稿不可编辑，请稍后重试')
                             }}

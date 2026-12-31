@@ -1,12 +1,13 @@
+import { isBridgeProvider } from './profile-directory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { CommandClaim, InputTriggerSource } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { PromptContentPart, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
-import type {} from '@zaimokuza/dsh-acp-adapter/remote'
+import type {} from '../../lib/acp/lib/typert.remote-client.js'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
-import { engine } from '../shared/schema.ts'
+import { engine } from './profile-directory.ts'
 import { commandToken, nativeSpelling, parseToken } from '../shared/native-command.ts'
 import { kernelName } from './kernels.ts'
 import { AgentIcon } from './icons.tsx'
@@ -17,16 +18,16 @@ const changed = '会话或内核已切换，请删除命令标签并重新选择
 
 export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
   const listeners = new Set<() => void>()
-  ctx.inject(['inputTriggers', 'modelDirectories', 'remote.dshAcp', 'locale'], (scope) => {
+  ctx.inject(['inputTriggers', 'modelDirectories', 'remote.bridgeAcp', 'locale'], (scope) => {
     const sessions = scope.sessions as unknown as ISessions
-    const acp = scope.remote.dshAcp
+    const acp = scope.remote.bridgeAcp
     const directory = (id: SessionId) => scope.modelDirectories.directoryFor(id)
     const current = (id: SessionId) => {
       const binding = sessions.binding(id)
       if (!binding || sessions.subagentAddress(id)) return
       const state = directory(id).store.getSnapshot()
       const provider = state.current?.provider
-      if (!provider?.startsWith('acp-') || state.pending || state.status === 'selecting') return
+      if (!provider || !isBridgeProvider(provider) || state.pending || state.status === 'selecting') return
       return { binding, provider }
     }
     let cache = new WeakMap<
@@ -93,9 +94,9 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
             if (!item || (connection && connection !== item.connection))
               return refused('当前连接的命令目录已变化，请重新选择。')
             const text = token + (args ? ' ' + args : '')
-            const requestId = ('sat-command-' + crypto.randomUUID()) as SessionRequestId
+            const requestId = ('bridge-command-' + crypto.randomUUID()) as SessionRequestId
             const result = await now.binding.session.prompt(
-              [{ type: 'text', text }, ...attachments],
+              [{ type: 'text', text }, ...(attachments as readonly PromptContentPart[])],
               'queue',
               undefined,
               requestId,
@@ -111,7 +112,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
     }
     const source: InputTriggerSource = {
       trigger: '/',
-      name: 'sat-native-command',
+      name: 'bridge-native-command',
       showGroupTitle: false,
       order: -1,
       async candidates({ sessionId }, { position, query, signal }) {

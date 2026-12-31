@@ -1,21 +1,6 @@
+import type { ProfileIdentity } from '../shared/profiles.ts'
 import { fileURLToPath } from 'node:url'
 import { bridges, profileEngine, windowsPath } from './local-agents.ts'
-
-// Persist ordinary editable data. DSH's unset operation restores inherited
-// defaults, so seed the user layer once and respect even an explicit empty map.
-export function seedAgents(current: Record<string, unknown>) {
-  if (Object.hasOwn(current, 'agents')) return current
-  return { ...current, agents: defaultAgents() }
-}
-
-export function defaultAgents() {
-  return {
-    claude: { name: 'Claude Code', command: 'claude-agent-acp', runtime: 'claude' },
-    codex: { name: 'Codex', command: 'codex-acp', runtime: 'codex' },
-    opencode: { name: 'OpenCode', command: 'opencode', args: ['acp'] },
-    pi: { name: 'Pi', command: 'pi-acp' },
-  } as const
-}
 
 // Resolve from this package on every host start. Never store a user-specific
 // path in DSH or rely on a global npm bin directory. Custom paths pass through.
@@ -55,13 +40,10 @@ export function commandScope(
     runtime?: string
   },
   inherited: NodeJS.ProcessEnv = process.env,
+  identity?: ProfileIdentity,
 ) {
   const kernel = profileEngine(id, profile)
-  const nativeDefault =
-    (kernel === 'claude' || kernel === 'codex') &&
-    id === kernel + '-native' &&
-    profile.args.length === 1 &&
-    profile.args[0] === '--dsh-bridge=native:default'
+  const standard = identity?.id === id && identity.kernel === kernel && identity.available
   if (kernel === 'external' || kernel === 'agy' || Object.keys(profile.env).length) return
   const command = { claude: 'claude-agent-acp', codex: 'codex-acp', pi: 'pi-acp', opencode: 'opencode' }[
     kernel
@@ -70,7 +52,7 @@ export function commandScope(
     profile.command !== command ||
     (kernel === 'opencode'
       ? profile.args.length !== 1 || profile.args[0] !== 'acp'
-      : !nativeDefault && profile.args.length !== 0)
+      : !standard && profile.args.length !== 0)
   )
     return
   const redirects = {
@@ -80,6 +62,6 @@ export function commandScope(
     pi: ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_CONFIG_DIR', 'PI_ACP_PI_COMMAND'],
   }[kernel]
   if (Object.keys(inherited).some((k) => redirects.includes(k.toUpperCase()))) return
-  if (id !== kernel && kernel !== 'claude' && kernel !== 'codex') return
-  return { kernel, projectOnly: id !== kernel && !nativeDefault } as const
+  if (!standard && kernel !== 'claude' && kernel !== 'codex') return
+  return { kernel, projectOnly: !standard || identity.account !== 'default' } as const
 }

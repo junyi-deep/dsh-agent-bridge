@@ -1,56 +1,30 @@
-import { test, before, after, type TestContext } from 'node:test'
+import { test, after, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { cp, mkdtemp, realpath, rm } from 'node:fs/promises'
-import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { PassThrough } from 'node:stream'
 import { createInterface } from 'node:readline'
-import { registerHooks } from 'node:module'
-import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
+import { defineTool, ToolsService } from '@deepseek-ai/dsh-tools'
+import { ToolStep, NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { AgentModel, modelSelectionProjectionDefinition, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { buildForkSeed, SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { eventObserver } from './fixtures/event-observer.ts'
+import { BridgeResources } from '../src/host/bridge-resources.ts'
+import { KernelManager } from '../src/host/manager.ts'
+import { initialChoice, profileFor } from '../src/host/kernel-config.ts'
+import { resolvedProfile } from '../src/host/managed-profiles.ts'
+import { SessionHistory } from '../src/host/history.ts'
 import { Threads } from '../src/host/threads.ts'
 import type { NativeHost } from '../src/host/runtime.ts'
 import { boundNativeIds } from '../src/host/live.ts'
 import { threadsRequest, threadsResult } from '../src/shared/threads.ts'
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'bridge-kernel-')))
-const reference = import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')
-const compiled = join(root, 'lib/acp')
-const mod = (name: string) => import(pathToFileURL(join(compiled, 'lib', name)).href)
-before(async () => {
-  // Exercise the packaged adapter including its command, MCP and recovery hooks.
-  // Relative build outputs are confined to a temporary installation.
-  await cp(new URL('../scripts', import.meta.url), join(root, 'scripts'), { recursive: true })
-  execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/build-adapter.mjs', import.meta.url))], {
-    cwd: root,
-    env: { ...process.env, HOME: root, USERPROFILE: root },
-  })
-  const base = pathToFileURL(compiled).href + '/'
-  const hooks = registerHooks({
-    resolve(name, meta, next) {
-      return meta.parentURL?.startsWith(base) &&
-        !name.startsWith('.') &&
-        !name.startsWith('node:') &&
-        !name.startsWith('file:')
-        ? next(name, { ...meta, parentURL: reference })
-        : next(name, meta)
-    },
-  })
-  try {
-    await Promise.all([
-      mod('host/composition/installed-profile-registry.js'),
-      mod('host/composition/kernel-switch.mjs'),
-      mod('host/composition/backend-guard.js'),
-      mod('persistence/sidecar.js'),
-    ])
-  } finally {
-    hooks.deregister()
-  }
-})
+const mod = (name: string) => import(new URL('../lib/acp/lib/' + name, import.meta.url).href)
 after(() => rm(root, { recursive: true, force: true }))
 
 const claude = { provider: 'acp-claude', model: 'sonnet' }
@@ -61,7 +35,7 @@ type Target = typeof claude
 const sid = 'chat-original'
 const workspaceId = 'test-workspace'
 const signal = new AbortController().signal
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, sid = 'chat-original') {
   const dbRoot = await mkdtemp(join(root, 'db-'))
   const { createAcpSidecar } = await mod('persistence/sidecar.js')
   const { createKernelSwitch } = await mod('host/composition/kernel-switch.mjs')
@@ -105,7 +79,7 @@ async function fixture(t: TestContext) {
     archivedSessionIds,
   }
   const services = {
-    agents: { get: () => agent },
+    agents: { get: () => agent, withInitiator: (_: unknown, fn: () => unknown) => fn() },
     sessions: { get: () => session, flush: async () => persisted },
     sessionPersistence: {
       async open() {
@@ -158,9 +132,10 @@ async function fixture(t: TestContext) {
   installAcpBackendGuard(ctx, { sidecar: store, ownsProvider })
   const host = {
     agent: async () => agent,
+    catalog: async () => ({ sessions: [{ id: sid, wid: workspaceId }], workspaces: [] }),
     models: async () => ['sonnet', 'gpt', 'chat', 'dsh-acp:current-config'],
-    resolveSelection: (_provider: string, models: string[], name: string) =>
-      models.includes(name) ? name : undefined,
+    resolveSelection: (_provider: string, models: string[], name?: string) =>
+      !name ? models[0] : models.includes(name) ? name : undefined,
   } as unknown as NativeHost
   const threads = new Threads(ctx, host, signal, { get: () => undefined, put: async () => {} })
   function accept(target: Target, body: string) {
@@ -230,6 +205,7 @@ async function fixture(t: TestContext) {
   await bind(claude, 'native-claude')
   return {
     ctx,
+    host,
     agent,
     accept,
     bind,
@@ -500,10 +476,13 @@ test('a restored direct profile registers an exact ordinary fork without consumi
   } as unknown as NativeHost
   const ctx = {
     get: (key: string) =>
-      key === 'dshAcp'
+      key === 'bridgeAcp'
         ? journal
-        : key === 'satLocalAgents'
-          ? { commandScope: () => ({ kernel: 'codex' }) }
+        : key === 'bridgeProfiles'
+          ? {
+              commandScope: () => ({ kernel: 'codex' }),
+              lookup: () => ({ kernel: 'codex', account: 'default', available: true }),
+            }
           : undefined,
     workspaceRegistry: { list: () => [{ id: workspaceId, sessionIds }], archivedSessionIds: [] },
     sessionController: {
@@ -535,145 +514,306 @@ test('a restored direct profile registers an exact ordinary fork without consumi
   assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'thread-native')
 })
 
+function managedLaunch(t: TestContext, home: string, id: string, kernel: 'claude' | 'codex') {
+  const env = {
+    HOME: home,
+    USERPROFILE: home,
+    CODEX_PATH: process.execPath,
+    CLAUDE_CODE_EXECUTABLE: process.execPath,
+  }
+  const profile = { ...profileFor(initialChoice(kernel)), env: {}, name: 'Custom label' }
+  const settings = { agents: { [id]: profile } }
+  const manager = new KernelManager(home, env, {
+    read: () => settings,
+    async edit() {
+      throw Error()
+    },
+  })
+  t.after(() => manager.dispose())
+  const launch = resolvedProfile(manager, settings, id, profile)
+  assert.ok(launch)
+  return launch
+}
+
+type McpServer = { name: string; url: string }
+async function profileStreams(
+  t: TestContext,
+  f: Awaited<ReturnType<typeof fixture>>,
+  mcp?: {
+    open(): Promise<unknown>
+    invoke(
+      server: McpServer,
+      emit: (toolCallId: string, status: string, fields?: object) => void,
+    ): Promise<void>
+  },
+  first?: { id: string; kernel: 'claude' | 'codex'; custom?: boolean; outcomes?: boolean },
+) {
+  const { plugin, events, activity } = eventObserver()
+  const listener = f.ctx.plugin(plugin)
+  await listener
+  t.after(() => listener.dispose())
+  f.ctx.provide('agentBridgeResources', new BridgeResources(f.ctx))
+  const { AcpProfileAdapter } = await mod('host/composition/profile-adapter.js')
+  const { AcpSessionRuntime } = await mod('runtime/session/session-runtime.js')
+  const calls: string[] = []
+  const a = { provider: 'acp-' + (first?.id ?? 'nova'), model: 'dsh-acp:current-config' }
+  const b = { provider: 'acp-ember', model: 'dsh-acp:current-config' }
+  let proof = { turn: 1, step: 1, startSeq: 0, messageIds: [] as string[] }
+  const view = {
+    identity: f.session,
+    header: f.session.header,
+    workingDirectory: f.dbRoot,
+    publishPlan() {},
+    firstTurnAcpRoute: (route: string) => first?.kernel === 'codex' && route === a.provider,
+    get seq() {
+      return f.session.seq
+    },
+    get facts() {
+      return { openSteps: [proof], turnOpen: true, acpReplaySeen: true, soleRequestProvider: '' }
+    },
+  }
+  const store = f.store
+  for (const { provider } of [a, b]) {
+    const id = provider.slice(4)
+    const peer = first?.id === id ? first.kernel : undefined
+    const config =
+      peer && !first?.custom
+        ? managedLaunch(t, f.dbRoot, id, peer)
+        : { command: 'mock-acp', args: [id], env: {} }
+    const seam = {
+      localExecution: true,
+      spawn: () => {
+        const stdin = new PassThrough(),
+          stdout = new PassThrough(),
+          stderr = new PassThrough()
+        const completion = Promise.withResolvers<{ exitCode: number; signal: null }>()
+        const close = () => {
+          stdout.end()
+          completion.resolve({ exitCode: 0, signal: null })
+        }
+        stdin.once('end', close)
+        let server: McpServer
+        let permission: ((reply: unknown) => void) | undefined
+        createInterface({ input: stdin }).on('line', async (line) => {
+          const { method, id: rpc, params, result } = JSON.parse(line)
+          if (rpc === 'approval') return permission?.(result)
+          const send = (body: object) => stdout.write(JSON.stringify({ jsonrpc: '2.0', ...body }) + '\n')
+          const respond = (result: object) => send({ id: rpc, result })
+          const report = (toolCallId: string, status: string, fields?: object) =>
+            send({
+              method: 'session/update',
+              params: {
+                sessionId: params.sessionId,
+                update: {
+                  sessionUpdate: status === 'in_progress' ? 'tool_call' : 'tool_call_update',
+                  toolCallId,
+                  title: 'Read',
+                  kind: 'read',
+                  status,
+                  rawInput: { path: '/private/secret.txt' },
+                  ...fields,
+                },
+              },
+            })
+          const models = (currentValue: string) => [
+            {
+              id: 'model',
+              category: 'model',
+              name: 'Model',
+              type: 'select',
+              currentValue,
+              options: [
+                { name: 'Base', value: 'base' },
+                { name: 'Pro', value: 'pro' },
+              ],
+            },
+          ]
+          if (method === 'initialize') {
+            if (params.clientCapabilities.plan) calls.push('plan:' + id)
+            respond({
+              protocolVersion: 1,
+              agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } },
+              agentInfo: { name: peer === 'codex' ? '@agentclientprotocol/codex-acp' : id, version: '1' },
+            })
+          } else if (method === 'session/new') {
+            server = params.mcpServers[0]
+            calls.push('new:' + id)
+            respond({
+              sessionId: 'native-' + id,
+              configOptions:
+                peer === 'codex'
+                  ? models('base')
+                  : [{ id: 'ultracode', name: 'Ultracode', type: 'boolean', currentValue: false }],
+            })
+          } else if (method === 'session/set_config_option') {
+            calls.push('config:' + params.configId + ':' + params.value)
+            respond({ configOptions: models(params.value) })
+          } else if (method === 'session/load') {
+            calls.push('load:' + params.sessionId)
+            report('private-history', 'in_progress')
+            respond({})
+          } else if (method === 'session/prompt') {
+            assert.doesNotMatch(JSON.stringify(params.prompt), /hidden-prior-message/)
+            calls.push('prompt:' + params.sessionId)
+            if (mcp) await mcp.invoke(server, report)
+            else {
+              report('private-one', 'in_progress')
+              report('private-two', 'in_progress')
+              report('private-two', 'completed')
+              report('private-two', 'completed')
+              report('private-one', 'failed')
+              report('private-unsettled', 'in_progress')
+              report('private-rejected', 'in_progress')
+              const answer = await new Promise((resolve) => {
+                permission = resolve
+                send({
+                  id: 'approval',
+                  method: 'session/request_permission',
+                  params: {
+                    sessionId: params.sessionId,
+                    toolCall: { toolCallId: 'private-rejected', title: 'Read', kind: 'read' },
+                    options: [{ optionId: 'no', kind: 'reject_once', name: 'Reject' }],
+                  },
+                })
+              })
+              assert.deepEqual(answer, { outcome: { outcome: 'selected', optionId: 'no' } })
+              report('private-rejected', 'failed')
+              if (first?.outcomes) {
+                for (const outcome of ['cancelled', 'unknown']) {
+                  report(outcome, 'in_progress')
+                  report(outcome, 'failed', { _meta: { 'dsh/outcome': outcome } })
+                  report(outcome, 'failed')
+                }
+              }
+            }
+            send({
+              method: 'session/update',
+              params: {
+                sessionId: params.sessionId,
+                update: {
+                  sessionUpdate: 'agent_message_chunk',
+                  content: { type: 'text', text: 'ok' },
+                },
+              },
+            })
+            respond({ stopReason: 'end_turn' })
+          } else if (rpc !== undefined) send({ id: rpc, error: { code: -32601, message: 'unknown' } })
+        })
+        return {
+          stdin,
+          stdout,
+          stderr,
+          done: completion.promise,
+          terminate: close,
+          waitForExit: async () => true,
+        }
+      },
+    }
+    const profile = new AcpProfileAdapter(
+      id,
+      () => config,
+      { ok: true, seam },
+      () => view,
+      {
+        begin: store.beginDispatch.bind(store),
+        settle: store.settleDispatch.bind(store),
+        read: store.readDispatch.bind(store),
+      },
+      undefined,
+      (options: object) =>
+        new AcpSessionRuntime({
+          ...options,
+          createMcpLease: mcp?.open,
+          onPermissionRequest: async () => ({ outcome: { outcome: 'selected', optionId: 'no' } }),
+          prepareLaunch: () => ({ argv: ['mock-acp'] }),
+        }),
+      store,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      f.ctx,
+    )
+    f.profiles.set(id, profile)
+    t.after(() => profile.close())
+  }
+  let turn = 1
+  async function send(target: Target) {
+    const switched = await f.change(target)
+    assert.equal(switched.ok, true, switched.note)
+    await f.guard(target)
+    const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'test' }] })
+    const prior = createUserMessage({
+      source: { kind: 'user' },
+      content: [{ type: 'text', text: 'hidden-prior-message' }],
+    })
+    proof = { turn: turn++, step: 1, startSeq: f.events.length, messageIds: [String(input.id)] }
+    f.session.append('user/message', input)
+    f.session.append('request/header', { header: { config: target } })
+    const instance = f.profiles.get(target.provider.slice(4))
+    const chunks = []
+    for await (const chunk of instance.stream({
+      ...target,
+      sessionId: sid,
+      messages: [prior, input],
+      tools: [],
+      signal: AbortSignal.timeout(3500),
+    })) {
+      chunks.push(chunk)
+    }
+    const end = chunks.at(-1)
+    assert.equal(end.type, 'finish')
+    assert.equal(end.reason.kind, 'stop', JSON.stringify(end.reason))
+    f.session.append('turn/end', { reason: { kind: 'completed' } })
+  }
+  return { a, b, send, calls, activity, events, store }
+}
+
 test(
   'two actual ACP profile streams negotiate independently and load the saved peer before the next user request',
   { timeout: 15000 },
   async (t) => {
-    const f = await fixture(t)
-    const { AcpProfileAdapter } = await mod('host/composition/profile-adapter.js')
-    const { AcpSessionRuntime } = await mod('runtime/session/session-runtime.js')
-    const calls: string[] = []
-    const a = { provider: 'acp-nova', model: 'dsh-acp:current-config' }
-    const b = { provider: 'acp-ember', model: 'dsh-acp:current-config' }
-    let proof = { turn: 1, step: 1, startSeq: 0, messageIds: [] as string[] }
-    const view = {
-      identity: f.session,
-      header: f.session.header,
-      workingDirectory: f.dbRoot,
-      get seq() {
-        return f.session.seq
-      },
-      get facts() {
-        return { openSteps: [proof], turnOpen: true, acpReplaySeen: true, soleRequestProvider: '' }
-      },
-    }
-    const store = f.store
-    for (const { provider } of [a, b]) {
-      const id = provider.slice(4)
-      const config = { command: 'mock-acp', args: [id], env: {} }
-      const seam = {
-        localExecution: true,
-        spawn: () => {
-          const stdin = new PassThrough(),
-            stdout = new PassThrough(),
-            stderr = new PassThrough()
-          const completion = Promise.withResolvers<{ exitCode: number; signal: null }>()
-          const close = () => {
-            stdout.end()
-            completion.resolve({ exitCode: 0, signal: null })
-          }
-          stdin.once('end', close)
-          createInterface({ input: stdin }).on('line', (line) => {
-            const { method, id: rpc, params } = JSON.parse(line)
-            const send = (body: object) => stdout.write(JSON.stringify({ jsonrpc: '2.0', ...body }) + '\n')
-            const respond = (result: object) => send({ id: rpc, result })
-            if (method === 'initialize') {
-              respond({
-                protocolVersion: 1,
-                agentCapabilities: { loadSession: true },
-                agentInfo: { name: id, version: '1' },
-              })
-            } else if (method === 'session/new') {
-              calls.push('new:' + id)
-              respond({ sessionId: 'native-' + id })
-            } else if (method === 'session/load') {
-              calls.push('load:' + params.sessionId)
-              respond({})
-            } else if (method === 'session/prompt') {
-              assert.doesNotMatch(JSON.stringify(params.prompt), /hidden-prior-message/)
-              calls.push('prompt:' + params.sessionId)
-              send({
-                method: 'session/update',
-                params: {
-                  sessionId: params.sessionId,
-                  update: {
-                    sessionUpdate: 'agent_message_chunk',
-                    content: { type: 'text', text: 'ok' },
-                  },
-                },
-              })
-              respond({ stopReason: 'end_turn' })
-            } else if (rpc !== undefined) send({ id: rpc, error: { code: -32601, message: 'unknown' } })
-          })
-          return {
-            stdin,
-            stdout,
-            stderr,
-            done: completion.promise,
-            terminate: close,
-            waitForExit: async () => true,
-          }
-        },
-      }
-      const profile = new AcpProfileAdapter(
-        id,
-        () => config,
-        { ok: true, seam },
-        () => view,
-        {
-          begin: store.beginDispatch.bind(store),
-          settle: store.settleDispatch.bind(store),
-          read: store.readDispatch.bind(store),
-        },
-        () => ({ close: async () => {} }),
-        (options: object) =>
-          new AcpSessionRuntime({ ...options, prepareLaunch: () => ({ argv: ['mock-acp'] }) }),
-        store,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        f.ctx,
-      )
-      f.profiles.set(id, profile)
-      t.after(() => profile.close())
-    }
-    let turn = 1
-    async function send(target: Target) {
-      const switched = await f.change(target)
-      assert.equal(switched.ok, true, switched.note)
-      await f.guard(target)
-      const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'test' }] })
-      const prior = createUserMessage({
-        source: { kind: 'user' },
-        content: [{ type: 'text', text: 'hidden-prior-message' }],
-      })
-      proof = { turn: turn++, step: 1, startSeq: f.events.length, messageIds: [String(input.id)] }
-      f.session.append('user/message', input)
-      f.session.append('request/header', { header: { config: target } })
-      const instance = f.profiles.get(target.provider.slice(4))
-      const chunks = []
-      for await (const chunk of instance.stream({
-        ...target,
-        sessionId: sid,
-        messages: [prior, input],
-        tools: [],
-        signal: AbortSignal.timeout(3500),
-      })) {
-        chunks.push(chunk)
-      }
-      const end = chunks.at(-1)
-      assert.equal(end.type, 'finish')
-      assert.equal(end.reason.kind, 'stop', JSON.stringify(end.reason))
-      f.session.append('turn/end', { reason: { kind: 'completed' } })
-    }
+    const { a, b, send, calls, activity, events, store } = await profileStreams(t, await fixture(t))
     await send(a)
     await send(b)
     await send(a)
+    assert.deepEqual(events, [], 'external activity cannot stand in for DSH execution')
+    assert.deepEqual(
+      activity.map((x) => x.state),
+      Array(3)
+        .fill([
+          'in_progress',
+          'in_progress',
+          'completed',
+          'failed',
+          'in_progress',
+          'in_progress',
+          'rejected',
+          'unknown',
+        ])
+        .flat(),
+    )
+    assert.doesNotMatch(JSON.stringify(activity), /private|secret/)
+    assert.equal(new Set(activity.map((x) => x.callId)).size, 12)
+    for (const [index, target] of [a, b, a].entries()) {
+      const items = activity.slice(index * 8, index * 8 + 8)
+      for (const event of items) {
+        assert.equal(Object.isFrozen(event), true)
+        assert.equal(event.sessionId, sid)
+        assert.equal(event.provider, target.provider)
+        assert.equal(event.turn, index + 1)
+        assert.equal(event.origin, 'kernel')
+        assert.equal(event.kind, 'read')
+        assert.equal(event.protocol, 'acp')
+      }
+      assert.equal(items[0]!.callId, items[3]!.callId)
+      assert.equal(items[1]!.callId, items[2]!.callId)
+      assert.equal(items[4]!.callId, items[7]!.callId)
+    }
     assert.deepEqual(calls, [
       'new:nova',
       'prompt:native-nova',
@@ -685,6 +825,87 @@ test(
     assert.equal((await store.readLatestBinding(sid)).binding.committedPromptOrdinal, 2)
   },
 )
+
+test('durable activity agrees with the observer after reopening rejected, cancelled, and uncertain tool calls', async (t) => {
+  const f = await fixture(t)
+  const { a, send, activity } = await profileStreams(t, f, undefined, {
+    id: 'synthetic',
+    kernel: 'claude',
+    custom: true,
+    outcomes: true,
+  })
+  await send(a)
+  f.reopen()
+  const records = await f.store.activityPage(sid, 0)
+  const terminal = (status: string) => !['running', 'in_progress'].includes(status)
+  const persisted = records
+    .filter((r: { kind: string }) => r.kind === 'tool')
+    .map((r: { status: string }) => r.status)
+    .filter(terminal)
+  const observed = activity.map((a) => a.state).filter(terminal)
+  assert.deepEqual(observed, ['completed', 'failed', 'rejected', 'cancelled', 'unknown', 'unknown'])
+  assert.deepEqual(persisted, observed)
+})
+
+test('only a current MCP receipt joins its matching DSH execution, once, even for parallel identical calls', async (t) => {
+  const f = await fixture(t)
+  const { ctx, agent } = f
+  const { createDshToolBridge } = await mod('host/tools/bridge.js')
+  ctx.provide('systemPrompt', { tools() {} } as never)
+  const service = ctx.plugin(ToolsService)
+  await service
+  t.after(() => service.dispose())
+  ctx.tools.setRoot(new NativeToolRegistry())
+  const tool = defineTool({
+    name: 'observe_ping',
+    description: 'fixed response',
+    parameters: {},
+    host: 'independent',
+    output: { schema: { type: 'string' }, render: (_, text) => [{ type: 'text', text }] },
+    async execute() {
+      return 'private-result'
+    },
+  })
+  ctx.tools.register(tool)
+  const step = { toolStep: ToolStep.capture(ctx.tools, agent), isActive: () => true }
+  const { a, send, activity, events } = await profileStreams(t, f, {
+    open: () =>
+      createDshToolBridge(
+        ctx,
+        sid,
+        { mcpCapabilities: { http: true } },
+        'claude',
+        [{ name: tool.name, description: tool.description, parameters: tool.parameters }],
+        () => step,
+      ),
+    async invoke(server, emit) {
+      const client = new Client({ name: 'test-observer', version: '1' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(server.url)))
+      const name = 'mcp__' + server.name + '__' + tool.name
+      for (const id of ['first', 'second', 'copied', 'forged']) emit(id, 'in_progress', { name })
+      const call = () => client.callTool({ name: tool.name, arguments: {} })
+      const [one, two] = await Promise.all([call(), call()])
+      await client.close()
+      assert.deepEqual(one.content, [{ type: 'text', text: 'private-result' }])
+      emit('second', 'completed', { rawOutput: two })
+      emit('first', 'completed', { rawOutput: one })
+      emit('copied', 'completed', { rawOutput: one })
+      emit('forged', 'completed', { rawOutput: { _meta: { 'dsh/call': 'invented' } } })
+    },
+  })
+  await send(a)
+  const hostCalls = events.filter((x) => x.type === 'tools/result').map((x) => x.callId)
+  assert.equal(hostCalls.length, 2)
+  assert.equal(events.length, 8)
+  assert.deepEqual(
+    activity.map((x) => x.origin),
+    ['mcp', 'mcp', 'mcp', 'mcp', 'dsh', 'dsh', 'mcp', 'mcp'],
+  )
+  assert.deepEqual(activity.flatMap((x) => x.hostCallId ?? []).sort(), hostCalls.sort())
+  assert.equal(activity[0]!.callId, activity[5]!.callId)
+  assert.equal(activity[1]!.callId, activity[4]!.callId)
+  assert.doesNotMatch(JSON.stringify(activity), /private|invented|dshteam_/)
+})
 
 test('selection receipts normalize only absent root depth and still bind exact owner, event and workspace', async () => {
   const { hasPersistedKernelSelection } = await mod('host/composition/kernel-switch.mjs')
@@ -719,4 +940,433 @@ test('selection receipts normalize only absent root depth and still bind exact o
   header = session.header
   data = { ...selection, provider: 'acp-two' }
   assert.equal(await verify(), false)
+})
+
+function manageAccounts(f: Awaited<ReturnType<typeof fixture>>, defaults = { provider: claude.provider }) {
+  const sid = f.agent.id
+  const records = new Map(
+    [claude, second].map(({ provider }, index) => [
+      provider,
+      {
+        id: provider.slice(4),
+        provider,
+        kernel: 'claude',
+        route: 'native',
+        account: index ? 'work' : 'home',
+        accountProvider: 'isolated',
+        persistent: true,
+        available: true,
+      },
+    ]),
+  )
+  f.ctx.provide('bridgeProfiles', {
+    lookup: (provider: string) => records.get(provider),
+    target: (source: { kernel: string; route: string }, account?: string) =>
+      [...records.values()].find(
+        (r) =>
+          r.available &&
+          r.kernel === source.kernel &&
+          r.route === source.route &&
+          (account ? account === r.account : r.provider === defaults.provider),
+      ),
+  } as never)
+  return {
+    records,
+    select: (target: Target) => {
+      defaults.provider = target.provider
+    },
+    request: async (action: string, data: object = {}) =>
+      threadsResult.parse(
+        await f.threads.run(
+          threadsRequest.parse({
+            ...(['grants', 'revoke'].includes(action) ? {} : { sid }),
+            action,
+            ...(action === 'admit' ? { rpcId: 'prompt' } : {}),
+            ...data,
+          }),
+        ),
+      ),
+  }
+}
+
+test('an unrelated provider with a colliding opaque ID may send, but cannot claim a recorded Bridge session', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const provider = 'acp-p-00112233-4455-4677-8899-aabbccddeeff'
+  let owned = false
+  f.ctx.provide('agentBridgeReload', { ownsProvider: () => owned } as never)
+  const other = { provider, model: 'sonnet' }
+  a.records.set(provider, { ...a.records.get(claude.provider)!, provider, id: provider.slice(4) })
+  a.select(other)
+  f.session.append('model/selection', other)
+  assert.equal(f.threads.allowRoute(f.agent, other, undefined, true), true)
+  assert.equal((await a.request('admit')).account, undefined)
+  assert.ok((await a.request('admit')).ok)
+  owned = true
+  assert.ok((await a.request('admit')).account)
+  owned = false
+  assert.equal(f.threads.allowRoute(f.agent, other, undefined, true), false)
+  assert.equal((await a.request('admit')).ok, false)
+})
+
+test('a session follows the kernel default on its selected protocol across restart', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const other = {
+    ...a.records.get(claude.provider)!,
+    id: second.provider.slice(4),
+    provider: second.provider,
+    route: 'acp',
+  }
+  a.records.set(second.provider, other)
+  a.select(second)
+  assert.ok((await f.change(second)).ok)
+  f.reopen()
+  const checked = await a.request('admit')
+  assert.equal(checked.ok, true, checked.note)
+  assert.equal(checked.account?.target?.provider, second.provider)
+  assert.equal(f.threads.allowRoute(f.agent, second, claude.provider, true), true)
+  a.records.delete(second.provider)
+  a.records.set('acp-recreated', { ...other, id: 'recreated', provider: 'acp-recreated' })
+  assert.equal((await a.request('admit')).ok, false)
+})
+
+test('only kernel defaults can route a submission and an unavailable default keeps the draft', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  assert.equal(
+    threadsRequest.safeParse({ action: 'pin', sid: f.agent.id, provider: claude.provider }).success,
+    false,
+  )
+  f.reopen()
+  a.records.get(claude.provider)!.available = false
+  const failed = await a.request('admit')
+  assert.equal(failed.ok, false)
+  assert.match(failed.note!, /默认账号不可用/)
+  a.select(second)
+  assert.deepEqual(f.model.current(), claude)
+  const challenge = await a.request('admit')
+  assert.equal(challenge.account?.target?.provider, second.provider)
+  assert.equal(challenge.switch?.messages, 2)
+  assert.deepEqual(f.model.current(), claude)
+  const agreed = await a.request('admit', { revision: challenge.switch!.revision, decision: 'none' })
+  assert.equal(agreed.ok, true, agreed.note)
+  assert.deepEqual(f.model.current(), second)
+  await f.guard(second)
+  const msg = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'go' }] })
+  assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
+})
+
+test('an unbound account follows its own available model when the source model is missing', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  f.host.models = async () => ['kimi-k2']
+  const review = await a.request('admit')
+  assert.equal(review.switch?.model, 'kimi-k2')
+  const sent = await a.request('admit', { decision: 'none', revision: review.switch!.revision })
+  assert.ok(sent.ok, sent.note)
+  assert.deepEqual(f.model.current(), { provider: second.provider, model: 'kimi-k2' })
+  f.accept({ ...second, model: 'kimi-k2' }, 'continue')
+  await f.bind(second, 'native-second')
+  a.select(claude)
+  const resume = await a.request('admit')
+  assert.equal(resume.switch?.model, claude.model)
+  assert.equal((await a.request('admit', { decision: 'none', revision: resume.switch!.revision })).ok, false)
+})
+
+test('a removed source cannot block a fresh target, but uncertainty still prevents switching', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  assert.equal((await a.request('admit')).ok, true)
+  a.select(second)
+  a.records.delete(claude.provider)
+  f.profiles.delete('claude')
+  await f.store.beginDispatch({
+    dshSessionId: sid,
+    key: 'lost',
+    state: 'dispatch-uncertain',
+    createdAt: 1,
+    ...claude,
+  })
+  assert.equal((await a.request('admit')).ok, false)
+  await f.store.settleDispatch(sid, 'lost')
+  const result = await a.request('admit')
+  assert.equal(result.ok, true, result.note)
+  const changed = await a.request('admit', { decision: 'none', revision: result.switch!.revision })
+  assert.equal(changed.ok, true, changed.note)
+  await f.guard(second)
+  assert.equal(await f.store.readLatestBinding(sid), undefined)
+})
+
+test('a single-use excerpt follows only the admitted submission and expires on mismatch or abandonment', async (t) => {
+  for (const reason of ['mismatch', 'abandon', 'success', 'aborted']) {
+    const f = await fixture(t)
+    const a = manageAccounts(f)
+    a.select(second)
+    const { revision } = (await a.request('admit')).switch!
+    const approved = await a.request('admit', { decision: 'once', revision, rpcId: 'approved' })
+    assert.equal(approved.ok, true, approved.note)
+    const send = async (rpcId: string, abort = signal) => {
+      const message = createUserMessage({
+        source: { kind: 'user', rpcId: rpcId as never },
+        content: [{ type: 'text', text: 'go' }],
+      })
+      return (await f.threads.prepare(f.agent, message, abort, second)).extra
+    }
+    if (reason === 'mismatch') assert.deepEqual(await send('replacement'), [])
+    if (reason === 'abandon') {
+      assert.ok((await a.request('abandon', { rpcId: 'approved' })).ok)
+      const next = await a.request('admit', { rpcId: 'replacement' })
+      assert.ok(next.switch?.messages)
+      assert.ok(
+        (await a.request('admit', { decision: 'none', revision: next.switch.revision, rpcId: 'replacement' }))
+          .ok,
+      )
+      assert.deepEqual(await send('replacement'), [])
+    }
+    if (reason === 'success') assert.match(JSON.stringify(await send('approved')), /original/)
+    if (reason === 'aborted') assert.deepEqual(await send('approved', AbortSignal.abort()), [])
+    assert.deepEqual(await send('approved'), [])
+  }
+})
+
+test('a destination service change before the first prompt invalidates both once and remembered excerpts', async (t) => {
+  for (const decision of ['once', 'remember']) {
+    const f = await fixture(t)
+    const a = manageAccounts(f)
+    a.select(second)
+    const { revision } = (await a.request('admit')).switch!
+    assert.ok((await a.request('admit', { decision, revision })).ok)
+    a.records.get(second.provider)!.accountProvider = 'kimi'
+    assert.equal(f.threads.allowRoute(f.agent, second, claude.provider, true), false)
+    const msg = createUserMessage({
+      source: { kind: 'user', rpcId: 'prompt' as never },
+      content: [{ type: 'text', text: 'new' }],
+    })
+    await assert.rejects(f.threads.prepare(f.agent, msg, signal, second), /变化/)
+  }
+})
+
+test('a remembered re-authorization after abandonment can be revoked before submission', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  const { revision } = (await a.request('admit')).switch!
+  assert.ok((await a.request('admit', { decision: 'once', revision })).ok)
+  assert.ok((await a.request('abandon', { rpcId: 'prompt' })).ok)
+  const challenge = await a.request('admit', { rpcId: 'next' })
+  assert.ok(
+    (await a.request('admit', { rpcId: 'next', decision: 'remember', revision: challenge.switch!.revision }))
+      .ok,
+  )
+  const key = (await a.request('grants')).grants![0]!.key
+  await a.request('revoke', { key })
+  const msg = createUserMessage({
+    source: { kind: 'user', rpcId: 'next' as never },
+    content: [{ type: 'text', text: 'new' }],
+  })
+  assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
+})
+
+test('remembered history is directional, limited to new dialogue, revocable, and survives restart', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const msg = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: 'go' }],
+  })
+  const send = async (to: Target, body: string, decision?: 'once' | 'none' | 'remember') => {
+    a.select(to)
+    const result = await a.request('admit')
+    assert.equal(result.ok, true, result.note)
+    if (decision) {
+      assert.ok(result.switch?.messages)
+      const accepted = await a.request('admit', { revision: result.switch.revision, decision })
+      assert.equal(accepted.ok, true, accepted.note)
+    } else assert.equal(result.switch, undefined)
+    assert.deepEqual(f.model.current(), to)
+    const { extra } = await f.threads.prepare(f.agent, msg, signal, to)
+    extra.forEach((m) => f.session.append('user/message', m))
+    f.accept(to, body)
+    if (!(await f.store.readLatestBinding(sid))) await f.bind(to, 'native-second')
+    return JSON.stringify(extra)
+  }
+  f.accept(claude, 'API_KEY=sk-donotcopy1234567890')
+  const first = await send(second, 'from B', 'remember')
+  const timeline = await f.threads.run({ action: 'timeline', sid })
+  assert.equal(timeline.transfers?.length, 1)
+  assert.match(timeline.transfers![0]!.summary, /ddeeff/)
+  assert.doesNotMatch(JSON.stringify(timeline.transfers), /original|private|donotcopy/)
+  assert.match(first, /original/)
+  assert.doesNotMatch(first, /private|donotcopy/)
+  f.reopen()
+  const back = await send(claude, 'more A', 'once')
+  assert.match(back, /from B/)
+  assert.doesNotMatch(back, /original/)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+  const auto = await send(second, 'second B')
+  assert.match(auto, /more A/)
+  assert.doesNotMatch(auto, /original|from B/)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-second')
+  const grants = (await a.request('grants')).grants!
+  assert.equal(grants.length, 1)
+  assert.equal((await a.request('revoke', { key: grants[0]!.key })).ok, true)
+  assert.equal(await send(claude, 'last A', 'none'), '[]')
+  await send(second, 'last B', 'once')
+})
+
+test('the next prompt requires the current destination, active steps keep their provider, stale and mutable grants fail closed', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  assert.equal(f.threads.allowRoute(f.agent, claude, claude.provider, true), true)
+  a.select(second)
+  assert.equal(f.threads.allowRoute(f.agent, claude, claude.provider, true), false)
+  assert.equal(f.threads.allowRoute(f.agent, claude, claude.provider, false), true)
+  const consent = (await a.request('admit')).switch!
+  a.records.get(second.provider)!.accountProvider = 'kimi'
+  assert.equal((await a.request('admit', { decision: 'once', revision: consent.revision })).ok, false)
+  const next = (await a.request('admit')).switch!
+  a.records.get(second.provider)!.persistent = false
+  assert.equal((await a.request('admit', { decision: 'remember', revision: next.revision })).ok, false)
+  a.select(claude)
+  assert.equal((await a.request('admit', { decision: 'once', revision: next.revision })).ok, false)
+  assert.deepEqual(f.model.current(), claude)
+})
+
+test('one default change leaves 100 histories and their native threads untouched until each next send', async (t) => {
+  const defaults = { provider: claude.provider }
+  const chats = []
+  for (let i = 0; i < 100; i++) {
+    const f = await fixture(t, 'chat-' + i)
+    const a = manageAccounts(f, defaults)
+    assert.equal((await a.request('admit')).ok, true)
+    chats.push({ f, a, seq: f.events.length })
+  }
+  defaults.provider = second.provider
+  for (const { f, a, seq } of chats) {
+    assert.equal(f.events.length, seq)
+    assert.deepEqual(f.model.current(), claude)
+    assert.equal((await f.store.readLatestBinding(f.agent.id)).binding.agentSessionId, 'native-claude')
+    const next = await a.request('admit')
+    assert.equal(next.account?.target?.provider, second.provider)
+    assert.equal(next.switch?.messages, 2)
+    const sent = await a.request('admit', { decision: 'none', revision: next.switch!.revision })
+    assert.equal(sent.ok, true, sent.note)
+    assert.deepEqual(f.model.current(), second)
+    assert.equal(f.events.length, seq + 1)
+    assert.equal(f.events.at(-1)?.type, 'model/selection')
+    assert.equal(await f.store.readLatestBinding(f.agent.id), undefined)
+    await f.guard(second)
+  }
+})
+
+test('confirmed session loss permits an independent thread, absent confirmation never permits replay', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const original = await a.request('admit')
+  assert.equal(original.ok, true)
+  a.select(second)
+  const state = {
+    dshSessionId: sid,
+    provider: claude.provider,
+    acpSessionId: 'native-claude',
+    updatedAt: 1100,
+  }
+  await f.store.writeRecoveryState({ ...state, kind: 'reconnect-required', cause: 'load-failed' })
+  assert.equal((await a.request('admit')).ok, false)
+  await f.store.writeRecoveryState({ ...state, kind: 'session-lost', cause: 'id-not-found', updatedAt: 1200 })
+  const challenge = await a.request('admit')
+  assert.equal(challenge.ok, true, challenge.note)
+  assert.equal(
+    (await a.request('admit', { decision: 'none', revision: challenge.switch!.revision })).ok,
+    true,
+  )
+  f.accept(second, 'next')
+  await f.bind(second, 'native-second')
+  a.select(claude)
+  const back = await a.request('admit')
+  assert.equal(back.switch?.resume, false)
+  assert.equal((await a.request('admit', { decision: 'once', revision: back.switch!.revision })).ok, true)
+  assert.equal(await f.store.readLatestBinding(sid), undefined)
+  await f.guard(claude)
+})
+
+test('revocation before a prompt receipt drops pending sharing without blocking the next message', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  const first = (await a.request('admit')).switch!
+  assert.ok((await a.request('admit', { decision: 'remember', revision: first.revision })).ok)
+  const grants = (await a.request('grants')).grants!
+  await a.request('revoke', { key: grants[0]!.key })
+  const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'continue' }] })
+  assert.deepEqual((await f.threads.prepare(f.agent, input, signal, second)).extra, [])
+})
+
+test('a live Claude writer prevents loading an existing session under an opaque profile ID', async (t) => {
+  const f = await fixture(t)
+  const id = 'p-5d3edd6d-b742-4559-a8dc-208bdcd6cc11'
+  const { a, b, send, calls } = await profileStreams(t, f, undefined, { id, kernel: 'claude' })
+  f.ctx.provide('bridgeProfiles', {
+    commandScope: (key: string) => (key === id ? { kernel: 'claude', projectOnly: false } : undefined),
+    lookup: (route: string) =>
+      route === a.provider ? { kernel: 'claude', account: 'default', available: true } : undefined,
+  } as never)
+  new SessionHistory(f.ctx, {} as NativeHost, f.dbRoot)
+  await send(a)
+  await send(b)
+  const registry = join(f.dbRoot, '.claude', 'sessions')
+  await mkdir(registry, { recursive: true })
+  await writeFile(
+    join(registry, process.pid + '.json'),
+    JSON.stringify({ sessionId: 'native-' + id, pid: process.pid }),
+  )
+  await assert.rejects(send(a), /另一个 Claude Code 客户端/)
+  assert.equal(calls.length, 4)
+})
+
+test('only a managed Claude profile can schedule the advertised workflow for the next turn', async (t) => {
+  const f = await fixture(t)
+  const id = 'p-5d3edd6d-b742-4559-a8dc-208bdcd6cc11'
+  const { a, b, send } = await profileStreams(t, f, undefined, { id, kernel: 'claude' })
+  const { allowNextWorkflow } = await mod('contract/workflows.mjs')
+  const option = { kind: 'config', id: 'ultracode', value: true }
+  for (const target of [a, b]) {
+    await send(target)
+    const adapter = f.profiles.get(target.provider.slice(4))
+    const snapshot = await adapter.agentSessionSnapshot(sid)
+    assert.equal(snapshot.configOptions[0].id, 'ultracode')
+    assert.equal(
+      allowNextWorkflow([{ id: 'config:ultracode', choices: [] }], snapshot, true, true),
+      target === a,
+    )
+    if (target === a) {
+      const scheduled = await adapter.setAgentSessionOption(sid, option, () => true)
+      assert.match(scheduled.configOptions[0].name, /Next: On/)
+    } else await assert.rejects(adapter.setAgentSessionOption(sid, option, () => true))
+  }
+})
+
+test('Codex ACP probes per-model options and negotiates plans after a verified handshake', async (t) => {
+  const f = await fixture(t)
+  const id = 'p-5d3edd6d-b742-4559-a8dc-208bdcd6cc11'
+  const { a, send, calls } = await profileStreams(t, f, undefined, { id, kernel: 'codex' })
+  const models = await f.profiles.get(id).listModels(a.provider)
+  assert.equal(models.length, 2)
+  assert.deepEqual(calls, ['new:' + id, 'config:model:pro'])
+  await send(a)
+  assert.deepEqual(calls.slice(2), ['plan:' + id, 'new:' + id, 'prompt:native-' + id])
+})
+
+test('a custom launch named codex does not opt into Codex discovery writes or plan handling', async (t) => {
+  const f = await fixture(t)
+  const { a, send, calls } = await profileStreams(t, f, undefined, {
+    id: 'codex',
+    kernel: 'codex',
+    custom: true,
+  })
+  await f.profiles.get('codex').listModels(a.provider)
+  await send(a)
+  assert.deepEqual(calls, ['new:codex', 'new:codex', 'prompt:native-codex'])
 })

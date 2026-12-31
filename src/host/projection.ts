@@ -24,13 +24,12 @@ type Journal = {
     signal: AbortSignal,
   ) => Promise<{ activities: Activity[]; head: number; hasMore: boolean; nextCursor: number | null }>
 }
-const supported = new Set(['acp-codex', 'acp-opencode'])
 export function transcript(parent: SessionHeader, provider: string, child: Delegation) {
   const hash = createHash('sha256')
     .update(JSON.stringify([parent.id, provider, child.nativeId]))
     .digest('hex')
     .slice(0, 36)
-  const id = SessionId('session-sat-' + hash)
+  const id = SessionId('session-bridge-' + hash)
   const { start, end } = child
   const label = cleanReport(child.label).replace(/\s+/g, ' ').slice(0, 100)
   const header: SessionHeader = {
@@ -54,7 +53,7 @@ export function transcript(parent: SessionHeader, provider: string, child: Deleg
       type: 'subagent/descriptor',
       seq: SessionSeq(0),
       time: start,
-      data: { version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'one-shot', provider: 'dsh-super-agent-team', label },
+      data: { version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'one-shot', provider: 'dsh-agent-bridge', label },
     },
     { type: 'turn/start', seq: SessionSeq(1), time: start, data: { turn: 1 } },
     { type: 'step/start', seq: SessionSeq(2), time: start, data: { turn: 1, step: 1 } },
@@ -160,10 +159,13 @@ export class NativeChildren {
     const { ctx, signal } = this
     const session = ctx.sessions.get(sid)
     const provider = session?.requestHeader()?.config.provider
-    if (!session || !provider || !supported.has(provider) || session.header.origin === 'subagent') return
+    if (!session || !provider || session.header.origin === 'subagent') return
+    const kernel = ctx.get('bridgeProfiles', false)?.lookup(provider)?.kernel
+    if (kernel !== 'codex' && kernel !== 'opencode') return
+    if (ctx.get('agentBridgeV1', false)?.describe(provider)?.engine !== kernel) return
     // Standard ACP owns Codex children, including reused and nested sessions.
-    if (provider === 'acp-codex' && ctx.get('agentBridgeChildren', false)) return
-    const journal = ctx.get('dshAcp' as never, false) as Journal | undefined
+    if (kernel === 'codex' && ctx.get('agentBridgeChildren', false)) return
+    const journal = ctx.get('bridgeAcp' as never, false) as Journal | undefined
     if (!journal?.activityPage || !journal.recoverySnapshot) return
     const binding = await journal.recoverySnapshot(sid)
     if (binding.dshSessionId !== sid || binding.provider !== provider || !binding.acpSessionId) return
@@ -184,7 +186,7 @@ export class NativeChildren {
       head ??= page.head
       rows.push(...page.activities)
       if (!page.hasMore) {
-        for (const child of collect(provider, sid, binding.acpSessionId, rows)) {
+        for (const child of collect(kernel, sid, binding.acpSessionId, rows)) {
           signal.throwIfAborted()
           await commit(ctx, session, transcript(session.header, provider, child), signal)
         }

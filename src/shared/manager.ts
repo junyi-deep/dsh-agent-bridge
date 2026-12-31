@@ -5,9 +5,10 @@ export type KernelId = z.infer<typeof kernelId>
 const accountKernel = z.enum(['claude', 'codex'])
 const provider = z.enum(['isolated', 'kimi', 'kimi-global', 'cc-switch'])
 const route = z.enum(['acp', 'native'])
+export const profileID = z.string().regex(/^p-[0-9a-f-]{36}$/)
 const action = z.enum(['install', 'update', 'uninstall', 'login', 'diagnose', 'status'])
 const id = z.union([z.literal('default'), z.uuid()])
-const revision = z.union([z.literal('initial'), z.uuid()])
+const revision = z.union([z.literal('initial'), z.string().regex(/^[0-9a-f]{64}$/)])
 // Callers may build an action separately, then attach this pair from the
 // displayed row. The host checks both before it accepts any operation.
 export const expectedManagerState = {
@@ -36,10 +37,16 @@ const profile = {
     .optional(),
 }
 export const managerRequest = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('list') }),
+  z.strictObject({ action: z.literal('list'), accounts: z.enum(['ensure', 'refresh']).optional() }),
   z.strictObject({
     action: z.union([action, z.literal('cancel')]),
     kernel: kernelId,
+    ...expectedManagerState,
+  }),
+  z.strictObject({
+    action: z.enum(['disable', 'remove']),
+    kernel: kernelId,
+    profileId: profileID,
     ...expectedManagerState,
   }),
   z.strictObject({ action: z.literal('route'), kernel: accountKernel, route, ...expectedManagerState }),
@@ -50,12 +57,27 @@ export const managerRequest = z.discriminatedUnion('action', [
     ...profile,
     ...expectedManagerState,
   }),
+  z.strictObject({
+    action: z.literal('rename'),
+    kernel: accountKernel,
+    id: z.uuid(),
+    label: profile.label,
+    ...expectedManagerState,
+  }),
+  z.strictObject({
+    action: z.literal('deleteAccount'),
+    kernel: accountKernel,
+    id: z.uuid(),
+    ...expectedManagerState,
+  }),
   z.strictObject({ action: z.literal('select'), kernel: accountKernel, id, ...expectedManagerState }),
 ])
 export type ManagerRequest = z.infer<typeof managerRequest>
 export const account = z.strictObject({ id, provider: z.union([z.literal('default'), provider]), ...profile })
 export type Account = z.infer<typeof account>
 const row = z.strictObject({
+  profileId: profileID.optional(),
+  profiles: z.array(z.strictObject({ id: profileID, account: id, route, disabled: z.boolean() })).optional(),
   kernel: kernelId,
   installation: z.enum(['managed', 'external', 'missing']),
   version: z.string().max(48).optional(),
@@ -64,12 +86,14 @@ const row = z.strictObject({
   network: z.enum(['unknown', 'ok', 'failed']),
   detail: z.string().max(300).optional(),
   busy: action.optional(),
+  checkingAccount: z.boolean().optional(),
   accounts: z.array(account).max(32),
   active: id,
   revision,
 })
 export type ManagerRow = z.infer<typeof row>
 export const managerView = z.strictObject({
+  discovering: z.boolean().optional(),
   rows: z.array(row).max(5),
   error: z.string().max(300).optional(),
 })

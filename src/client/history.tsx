@@ -12,7 +12,7 @@ import { Action } from './action.tsx'
 import { Choice } from './choice.tsx'
 import { Glyph, IconAction } from './glyph.tsx'
 import { AgentIcon } from './icons.tsx'
-import { agentModelLabel } from './kernels.ts'
+import { delegatedModelLabel } from './kernels.ts'
 
 type Props = { remote: BridgeRemote; open: (sid: string) => void }
 type Page = Extract<HistoryResult, { kind: 'list' }>
@@ -28,7 +28,7 @@ const dates = [
 ]
 const kernels = [
   { id: all, label: '全部内核' },
-  ...historyEngines.map((agent) => ({ id: agent, label: names[agent], provider: 'acp-' + agent })),
+  ...historyEngines.map((agent) => ({ id: agent, label: names[agent], engine: agent })),
 ]
 function stamp(time: number) {
   return new Date(time).toLocaleDateString('zh-CN', {
@@ -164,7 +164,7 @@ export function HistoryImport({ remote, open }: Props) {
     const source = names[row.agent]
     return (
       <section
-        className="sat-import"
+        className="sab-import"
         onKeyDown={(e) => {
           if (
             e.key === 'Escape' &&
@@ -174,19 +174,19 @@ export function HistoryImport({ remote, open }: Props) {
             back()
         }}
       >
-        <div className="sat-import-bar">
+        <div className="sab-import-bar">
           <IconAction label="返回历史搜索结果" name="back" onClick={back} disabled={loading} />
           <AgentIcon agent={row.agent} />
           <h3 ref={heading} tabIndex={-1}>
             {row.title}
           </h3>
         </div>
-        <p className="sat-import-meta">
+        <p className="sab-import-meta">
           {source} · {scope.get(row.workspace)} · {new Date(row.updated).toLocaleString('zh-CN')}
           <br />
           来源 ID　{snapshot.nativeId}
         </p>
-        <div className="sat-import-next">
+        <div className="sab-import-next">
           {known ? (
             <p>
               {row.archived
@@ -205,7 +205,7 @@ export function HistoryImport({ remote, open }: Props) {
               {!models.length && <p>当前内核没有可用模型，请在「内核设置」中检查连接。</p>}
             </>
           )}
-          <div className="sat-import-bar">
+          <div className="sab-import-bar">
             {!known && preview.alternate && (
               <Choice
                 label="选择默认账号的连接方式"
@@ -229,7 +229,7 @@ export function HistoryImport({ remote, open }: Props) {
             {!known && models.length > 0 && (
               <Choice
                 label="选择续聊模型"
-                items={models.map((m) => ({ id: m, label: agentModelLabel('acp-' + row.agent, m) ?? m }))}
+                items={models.map((m) => ({ id: m, label: delegatedModelLabel(m) ?? m }))}
                 value={model}
                 onChange={setModel}
                 disabled={loading}
@@ -284,7 +284,7 @@ export function HistoryImport({ remote, open }: Props) {
           </div>
         </div>
         {error && <p role="alert">{error}</p>}
-        <div className="sat-import-log">
+        <div className="sab-import-log">
           {snapshot.messages.map((m, i) => (
             <div key={i}>
               <strong>
@@ -299,8 +299,8 @@ export function HistoryImport({ remote, open }: Props) {
     )
   }
   return (
-    <section className="sat-import" aria-label="本机历史">
-      <div className="sat-import-bar">
+    <section className="sab-import" aria-label="本机历史">
+      <div className="sab-import-bar">
         <div className="sab-home-search">
           <Glyph name="search" />
           <input
@@ -337,7 +337,7 @@ export function HistoryImport({ remote, open }: Props) {
           onClick={() => update({ refresh: true })}
         />
       </div>
-      <div className="sat-import-filters">
+      <div className="sab-import-filters">
         <Choice
           label="筛选内核"
           value={filters.agent ?? all}
@@ -360,7 +360,7 @@ export function HistoryImport({ remote, open }: Props) {
           }}
         />
       </div>
-      <div className="sat-import-bar sat-import-meta">
+      <div className="sab-import-bar sab-import-meta">
         <span role="status">
           {loading
             ? busy === 'preview'
@@ -391,9 +391,9 @@ export function HistoryImport({ remote, open }: Props) {
         )}
       </div>
       {error && <p role="alert">{error}</p>}
-      {list?.warning && <p className="sat-import-meta">{list.warning}</p>}
+      {list?.warning && <p className="sab-import-meta">{list.warning}</p>}
       {!loading && list && !list.total && !!list.workspaces.length && (
-        <p className="sat-import-empty">
+        <p className="sab-import-empty">
           {query || filters.workspace || filters.agent || days !== all
             ? '没有匹配的会话，请调整搜索或筛选条件。'
             : '尚未发现 Claude Code、Codex、Pi 或 OpenCode 的可见历史。'}
@@ -405,7 +405,7 @@ export function HistoryImport({ remote, open }: Props) {
             key={row.id}
             type="button"
             data-history={row.id}
-            className="sat-row-content"
+            className="sab-row-content"
             title={'预览 ' + names[row.agent] + ' · ' + row.title}
             aria-label={names[row.agent] + ' · ' + row.title + ' · ' + scope.get(row.workspace)}
             aria-disabled={loading}
@@ -414,13 +414,13 @@ export function HistoryImport({ remote, open }: Props) {
             }}
           >
             <AgentIcon agent={row.agent} />
-            <span className="sat-home-copy">
+            <span className="sab-home-copy">
               <strong>{row.title}</strong>
               <small>
                 {names[row.agent]} · {scope.get(row.workspace)} · {row.excerpt}
               </small>
             </span>
-            <span className="sat-import-stamp">
+            <span className="sab-import-stamp">
               {stamp(row.updated)}
               {row.sid && <small>{row.archived ? '已归档' : '已关联'}</small>}
             </span>

@@ -8,8 +8,8 @@ import type {
   AcpAgentSessionSnapshotView,
   AcpConfigOption,
   AcpConfigSelectValue,
-} from '@zaimokuza/dsh-acp-adapter/client'
-import type {} from '@zaimokuza/dsh-acp-adapter/remote'
+} from 'dsh-agent-bridge.protocol/client'
+import type {} from '../../lib/acp/lib/typert.remote-client.js'
 
 // Match the advertised value AND its English label. A custom agent, model or
 // permission profile can have the same name as a built-in mode.
@@ -170,7 +170,7 @@ export function chineseAcpControls(snapshot: AcpAgentSessionSnapshotView): AcpAg
   }
 }
 
-type Remote = TypertRemoteNamespace<'dshAcp'>
+type Remote = TypertRemoteNamespace<'bridgeAcp'>
 
 // The native component owns writes, first-turn guards and reconnection. Only
 // its private view of the snapshot stream receives translated display data.
@@ -195,7 +195,7 @@ function localizedRemote(remote: Remote) {
 
 const slot = 'conversation.input.left'
 const id = 'dsh-acp-agent-control'
-const registrant = 'sat-acp-zh'
+const registrant = 'bridge-acp-zh'
 
 export function installAcpLocale(ctx: Context) {
   ctx.inject(['locale'], (scope) =>

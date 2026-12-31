@@ -12,6 +12,7 @@ export type BridgeRuntimeView = {
 declare module '@deepseek-ai/cordis' {
   interface Context {
     agentBridgeRuntime: {
+      savedUsage(sid: string, provider: string): Promise<BridgeRuntimeView['usage']>
       read(sid: string, provider: string): BridgeRuntimeView | null
     }
   }

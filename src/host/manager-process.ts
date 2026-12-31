@@ -35,8 +35,6 @@ function candidates(kernel: KernelId, host: NodeJS.ProcessEnv, explicitPath: boo
     files.push(...cliCandidates(kernel, kernel, allowed.join(delimiter)))
   } else {
     if (home && isAbsolute(home)) {
-      if (kernel === 'pi')
-        files.push(join(home, '.local/share/dsh-super-agent-team/tools/node_modules/.bin/pi'))
       files.push(join(home, '.local', 'bin', kernel))
       if (kernel === 'opencode') files.push(join(home, '.opencode', 'bin', kernel))
     }
@@ -150,7 +148,7 @@ export async function interactive(
   signal: AbortSignal,
 ) {
   const args = kernel === 'pi' ? [] : ['auth', 'login']
-  const failed = '未能打开系统终端，请从终端登录后刷新状态。'
+  const failed = '未能打开系统终端，请从终端登录后返回 DSH。'
   if (process.platform === 'darwin') {
     const command =
       'on run argv\ntell application "Terminal"\nactivate\ndo script "cd " & quoted form of item 1 of argv & " && exec " & quoted form of item 2 of argv & " ' +
@@ -193,4 +191,42 @@ export async function interactive(
     }
     throw new ManagerError(failed)
   }
+}
+
+// A help probe exercises the installed executable without starting a model
+// turn. Pre-release builds and incomplete flag sets stay on the ACP route.
+export async function firstRoute(
+  kernel: KernelId,
+  bin: string,
+  cwd: string,
+  host: NodeJS.ProcessEnv,
+  signal: AbortSignal,
+): Promise<'acp' | 'native'> {
+  const env = childEnvironment(host)
+  const version = await run(bin, ['--version'], cwd, env, signal)
+  if (version.code !== 0 || !/\b\d+\.\d+\.\d+\b/.test(version.text))
+    throw new ManagerError('CLI 版本检查失败。')
+  if (kernel !== 'codex' && kernel !== 'claude') return 'acp'
+  const stable =
+    kernel === 'codex'
+      ? /^(?:codex-cli|codex) (?:0\.1\d{2}|[1-9]\d*\.\d+)\.\d+$/i
+      : /^2\.\d+\.\d+ \(Claude Code\)$/i
+  if (!stable.test(version.stdout.trim())) return 'acp'
+  const flags =
+    kernel === 'codex'
+      ? ['--listen', 'stdio://']
+      : [
+          '--input-format',
+          '--output-format',
+          'stream-json',
+          '--include-partial-messages',
+          '--permission-prompt-tool',
+        ]
+  try {
+    const help = await run(bin, kernel === 'codex' ? ['app-server', '--help'] : ['--help'], cwd, env, signal)
+    if (help.code === 0 && flags.every((flag) => help.text.includes(flag))) return 'native'
+  } catch {
+    // The CLI is installed but could not confirm the direct protocol.
+  }
+  return 'acp'
 }

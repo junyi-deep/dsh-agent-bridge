@@ -1,19 +1,21 @@
 // Optional browser test. Run the installed DSH Web entry under a new disposable
-// home. Only the two local synthetic ACP peers are configured. No real CLI login.
+// home. Test only local synthetic App Server, Stream JSON and ACP peers. No real CLI login.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import {
   mkdtempSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
   rmSync,
   existsSync,
   mkdirSync,
   copyFileSync,
+  symlinkSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { delimiter, join, resolve } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { setTimeout as wait } from 'node:timers/promises'
 
@@ -25,7 +27,10 @@ const { chromium } = require(resolve(deps, 'node_modules/playwright-core'))
 const version = require('../plugins/agent-bridge/package.json').version
 const pkg = resolve('dist/dsh-agent-bridge-' + version + '.tgz')
 assert(existsSync(cli) && existsSync(pkg), 'Install Web test dependencies and pack the plugin first.')
-const root = mkdtempSync(join(tmpdir(), 'bridge-web-'))
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'bridge-web-')))
+const override = join(root, 'workspace.yml')
+const documentsDirectory = join(root, 'Documents')
+const workspace = join(documentsDirectory, 'deepseek-harness/default-workspace')
 const home = join(root, 'home')
 const dsh = join(home, '.dsh')
 const env = {
@@ -33,7 +38,7 @@ const env = {
   USERPROFILE: home,
   DSH_HOME: dsh,
   DSH_TELEMETRY_DISABLED: '1',
-  PATH: process.env.PATH,
+  PATH: process.platform === 'win32' ? root : [root, '/usr/bin', '/bin'].join(delimiter),
   XDG_CONFIG_HOME: join(home, '.config'),
   XDG_CACHE_HOME: join(home, '.cache'),
   XDG_DATA_HOME: join(home, '.local/share'),
@@ -48,44 +53,144 @@ const env = {
   ComSpec: process.env.ComSpec,
 }
 let web, browser, page
-try {
-  mkdirSync(home)
-  const local = join(root, 'bridge.tgz')
-  copyFileSync(pkg, local)
-  const fixture = join(root, 'fixture.mjs')
-  copyFileSync(resolve('test/fixture.mjs'), fixture)
-  execFileSync(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', local, '--save-exact'], {
-    cwd: root,
-    env,
-    stdio: 'ignore',
-    timeout: 180000,
-  })
-  const patch = join(dsh, 'profiles/web/cordis.patch.yml')
-  const rows = existsSync(patch) ? (parse(readFileSync(patch, 'utf8')) ?? []) : []
-  const marker = 'bridge-web-test-hidden-value'
-  rows.push({
-    id: 'sat-acp',
-    name: 'dsh-agent-bridge/acp',
-    config: {
-      agents: Object.fromEntries(
-        ['one', 'two'].map((id) => [
-          id,
-          {
-            name: 'Lab ' + id,
-            command: process.execPath,
-            args: [fixture, '--smoke-' + id],
-            ...(id === 'one' && { env: { BRIDGE_SMOKE_MARKER: marker } }),
-          },
-        ]),
-      ),
+const errors = []
+const button = (name) => page.getByRole('button', { name, exact: true }).first()
+const tip = (label) => page.getByRole('tooltip').filter({ hasText: label }).first().waitFor({ timeout: 2700 })
+const read = (file) =>
+  existsSync(file)
+    ? readFileSync(file, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line))
+    : []
+const requests = () => read(join(root, 'requests.jsonl'))
+
+// DSH can dismiss a dialog opened before the workspace finishes restoring
+// the session, when the onboarding coordinator first becomes active.
+const sessionReady = () => page.locator('[contenteditable=true]:visible').last().waitFor()
+const modelTrigger = () =>
+  page.locator('[data-slot="conversation.input.model"] button[aria-haspopup="menu"]:visible').first()
+const openModels = async () => {
+  const trigger = modelTrigger()
+  await trigger.waitFor()
+  await page.locator('button[aria-label^="选择内核，"]').waitFor({ state: 'detached' })
+  await trigger.click()
+  const menu = page.locator('[data-model-menu]')
+  await menu.waitFor()
+  if ((await menu.getAttribute('role')) === 'menu') await menu.getByRole('menuitem').first().click()
+  await menu.locator('[data-menu-group]').first().waitFor()
+  return menu
+}
+const selectGroup = async (menu, name) => {
+  const group = menu
+    .locator('[data-menu-group]')
+    .filter({ has: page.locator('[data-menu-group-heading]').filter({ hasText: name }) })
+    .first()
+  const option = group.getByRole('menuitemradio').first()
+  await option.waitFor()
+  const provider = await option.locator('[data-provider-id]').getAttribute('data-provider-id')
+  assert(provider)
+  await option.hover()
+  await tip(name)
+  await option.click()
+  await menu.waitFor({ state: 'hidden' })
+  return provider
+}
+const selectedProvider = (provider) =>
+  modelTrigger()
+    .locator('[data-provider-id="' + provider + '"]')
+    .waitFor()
+const settingsDialog = () => page.getByRole('dialog', { name: '设置', exact: true })
+async function openSettings() {
+  await button('账号菜单').click()
+  await page.getByText('设置', { exact: true }).last().click()
+  await settingsDialog().waitFor()
+}
+async function openKernels() {
+  await button('账号菜单').waitFor()
+  assert.equal(await button('Agent 内核').count(), 0)
+  await openSettings()
+  const entry = settingsDialog().getByRole('button', { name: 'Agent 内核', exact: true })
+  await entry.hover()
+  await tip('管理内核、账号和历史会话')
+  await entry.click()
+  await settingsDialog().getByRole('region', { name: '内核管理' }).waitFor()
+}
+async function closeSettings() {
+  await page.keyboard.press('Escape')
+  await settingsDialog().waitFor({ state: 'hidden' })
+}
+
+function checkObservation(protocol, turns) {
+  const all = read(join(dsh, 'events.jsonl'))
+  const calls = all.filter((e) => e.protocol === protocol)
+  assert.equal(calls.length, turns.length * 2)
+  const sessionId = calls[0].sessionId
+  assert(sessionId)
+  const session = all.filter((e) => e.sessionId === sessionId)
+  assert.equal(new Set(calls.map((e) => e.callId)).size, turns.length)
+  assert(!all.slice(all.indexOf(session[0])).some((e) => e.type.startsWith('tools/')))
+  assert(!session.some((e) => e.type === 'tool/call' || e.type === 'tool/result'))
+  for (const turn of turns) {
+    const events = session.filter((e) => e.turn === turn)
+    assert.deepEqual(
+      events.map((e) => e.state ?? e.type),
+      ['turn/start', 'in_progress', 'completed', 'assistant/message', 'turn/end'],
+    )
+    assert.equal(events[1].origin, 'kernel')
+    assert(events[1].callId)
+    assert.equal(events[1].callId, events[2].callId)
+    const start = session.indexOf(events[0])
+    assert(session.slice(start, session.indexOf(events[1])).some((e) => e.type === 'user/message'))
+  }
+  console.log('Independent DSH observer verified', protocol, 'session and native tool events.')
+}
+
+async function start() {
+  // A GUI install can discover CLIs outside PATH. Hide those paths even
+  // on developer Macs with real authorized CLIs in the Homebrew prefix.
+  const fallback = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin']
+    .flatMap((dir) => ['claude', 'codex', 'pi', 'opencode', 'agy'].map((id) => join(dir, id)))
+    .filter(existsSync)
+  const isolate = []
+  if (process.platform === 'darwin' || (fallback.length && process.platform !== 'win32')) {
+    assert.equal(process.platform, 'darwin', 'Use a clean Web runner without global kernel CLIs')
+    isolate.push(
+      '/usr/bin/sandbox-exec',
+      '-p',
+      '(version 1)(allow default)' +
+        '(deny file-write* (subpath ' +
+        JSON.stringify(homedir()) +
+        '))' +
+        '(deny file-read* (subpath ' +
+        JSON.stringify(join(homedir(), 'Documents')) +
+        ') ' +
+        fallback.map((p) => '(literal "' + p + '")').join(' ') +
+        ')',
+    )
+  }
+  const [exe, ...args] = [...isolate, process.execPath]
+  web = spawn(
+    exe,
+    [
+      ...args,
+      cli,
+      '--profile',
+      'web',
+      '--patch',
+      override,
+      '--no-open',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '0',
+    ],
+    {
+      env,
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'pipe'],
     },
-  })
-  writeFileSync(patch, stringify(rows))
-  web = spawn(process.execPath, [cli, 'web', '--no-open', '--host', '127.0.0.1', '--port', '0'], {
-    env,
-    cwd: root,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+  )
   let output = ''
   for (const stream of [web.stdout, web.stderr])
     stream.on('data', (data) => {
@@ -102,48 +207,404 @@ try {
     args: ['--disable-background-networking', '--disable-sync', '--no-first-run'],
   })
   page = await browser.newPage({ viewport: { width: 1200, height: 816 }, locale: 'zh-CN' })
-  const errors = []
+
   page.on('pageerror', (e) => errors.push(e.name))
-  page.setDefaultTimeout(12000)
+  page.setDefaultTimeout(30000)
   await page.goto(url).catch(() => {
     throw Error('Could not open the isolated Web session')
   })
-  const button = (name) => page.getByRole('button', { name, exact: true }).first()
-  const tip = (label) =>
-    page.getByRole('tooltip').filter({ hasText: label }).first().waitFor({ timeout: 2700 })
-  await button('继续').click()
-  const picker = page.locator('button[aria-label^="选择内核，"]').first()
-  if (!(await picker.isVisible())) {
-    const add = page.locator('button[aria-label*="工作区”中新建会话"]').first()
-    await add.or(picker).first().waitFor({ state: 'attached' })
-    if (!(await picker.isVisible())) await add.click({ force: true })
+}
+async function stop() {
+  await browser?.close()
+  if (web && web.exitCode === null) {
+    web.kill()
+    for (let i = 0; i < 40 && web.exitCode === null && web.signalCode === null; i++) await wait(100)
+    if (web.exitCode === null && web.signalCode === null) web.kill('SIGKILL')
   }
-  await picker.waitFor()
+}
+try {
+  mkdirSync(home)
+  // macOS and Windows resolve Documents via the OS, independently of HOME.
+  // Override only the host workspace policy, leaving Bridge unconfigured.
+  writeFileSync(
+    override,
+    stringify([
+      {
+        id: 'workspace-controller',
+        name: '@deepseek-ai/dsh-api-workspace-controller',
+        config: { documentsDirectory },
+      },
+    ]),
+  )
+  const local = join(root, 'bridge.tgz')
+  copyFileSync(pkg, local)
+  const fixture = join(root, 'fixture.mjs')
+  copyFileSync(resolve('test/fixture.mjs'), fixture)
+  const plugin = (...args) =>
+    execFileSync(process.execPath, [cli, 'plugin', '--profile', 'web', ...args], {
+      cwd: root,
+      env: { ...env, PATH: process.env.PATH },
+      stdio: 'ignore',
+      timeout: 180000,
+    })
+  const install = (file) => plugin('add', file, '--save-exact')
+  install(local)
+  if (process.platform !== 'win32') symlinkSync(process.execPath, join(root, 'node'))
+  await start()
+  // No plugin configuration has been written. DSH shows a dismissible
+  // account prompt when no provider is ready.
+  await button('继续').click()
+  await page.getByText('开始使用', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  assert(existsSync(workspace), 'DSH must initialize its default workspace inside the disposable root')
+  await openKernels()
+  const management = page.getByRole('region', { name: '内核管理' })
+  await management.getByRole('button', { name: '安装', exact: true }).first().waitFor()
+  assert.equal(await management.getByText('未安装', { exact: true }).count(), 5)
+  assert.equal(await management.getByRole('button', { name: '安装', exact: true }).count(), 5)
+  await button('保存').hover()
+  await tip('将选中的内核和模型')
+  console.log('Fresh install shows only installation actions, no installed kernels.')
+  await stop()
+  if (process.platform !== 'win32') {
+    writeFileSync(
+      join(root, 'opencode'),
+      '#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.19.6; exit; fi\nexec "' +
+        process.execPath +
+        '" "' +
+        fixture +
+        '"\n',
+      {
+        mode: 0o700,
+      },
+    )
+    // Install the observer separately, after the clean first boot.
+    const dir = join(root, 'package')
+    mkdirSync(dir)
+    const name = 'bridge-web-observer'
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        name,
+        version: '1.0.0',
+        type: 'module',
+        main: './index.mjs',
+        dsh: { bundle: { patch: './cordis.patch.yml' } },
+      }),
+    )
+    writeFileSync(join(dir, 'cordis.patch.yml'), stringify([{ insert: [{ id: name, name, config: {} }] }]))
+    copyFileSync(resolve('test/fixtures/web-observer.mjs'), join(dir, 'index.mjs'))
+    execFileSync('tar', ['-czf', 'observer.tgz', 'package'], { cwd: root })
+    install(join(root, 'observer.tgz'))
+    mkdirSync(join(root, 'node_modules'))
+    symlinkSync(
+      resolve('node_modules/@modelcontextprotocol'),
+      join(root, 'node_modules/@modelcontextprotocol'),
+    )
+    for (const name of ['codex', 'claude']) {
+      const peer = join(root, 'web-' + name + '.mjs')
+      copyFileSync(resolve('test/fixtures/web-' + name + '.mjs'), peer)
+      writeFileSync(join(root, name), '#!/bin/sh\nexec "' + process.execPath + '" "' + peer + '" "$@"\n', {
+        mode: 0o700,
+      })
+    }
+    await start()
+    await sessionReady()
+    await openKernels()
+    const codexRow = page.locator('[data-kernel="codex"]')
+    await codexRow.getByText('已登录', { exact: true }).waitFor()
+    await button('Codex').click()
+    await page.getByText('本机默认 · App Server').waitFor()
+    await page.locator('[data-kernel="claude"]').getByText('已登录', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: /检查账号|检查状态/ }).count(), 0)
+    const signedOut = join(root, 'signed-out')
+    writeFileSync(signedOut, '')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await codexRow.locator('.sab-manager-row').getByRole('button', { name: '登录' }).waitFor()
+    rmSync(signedOut)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await codexRow.getByText('已登录', { exact: true }).waitFor()
+    assert.equal(requests().length, 0)
+    console.log('Account checks followed external sign-out and sign-in without a click or model turn.')
+    for (const alias of ['Alpha', 'Beta']) {
+      await button('添加账号').click()
+      await page.getByLabel('账号名称', { exact: true }).fill(alias)
+      await button('添加并启用').click()
+      await page.getByText(alias + ' · App Server', { exact: true }).waitFor()
+      await codexRow.getByText('已登录', { exact: true }).waitFor()
+    }
+    const choice = page.getByRole('button', { name: /^选择默认账号，/ })
+    await choice.click()
+    await page.keyboard.press('ArrowDown')
+    await tip('选择默认账号')
+    await page.getByText('Alpha', { exact: true }).last().click()
+    await page.getByText('Alpha · App Server', { exact: true }).waitFor()
+    await button('OpenCode').click()
+    await button('禁用配置').click()
+    await page.getByText('已禁用', { exact: true }).waitFor()
+    await stop()
+    await start()
+    await sessionReady()
+    await openKernels()
+    await button('Codex').click()
+    await page.getByText('Alpha · App Server', { exact: true }).waitFor()
+    await page.getByText('已禁用', { exact: true }).waitFor()
+    await closeSettings()
+    console.log('Codex default and disabled OpenCode persisted after restart.')
+    await button('新建会话').click()
+    const codexMenu = await openModels()
+    await codexMenu.locator('[data-menu-group-heading]').filter({ hasText: 'Alpha' }).waitFor()
+    assert.doesNotMatch(await codexMenu.innerText(), /Beta/)
+    const alpha = await selectGroup(codexMenu, 'Alpha')
+    await selectedProvider(alpha)
+    const composer = page.locator('[contenteditable=true]:visible').last()
+    const send = async (text) => {
+      await composer.click()
+      if (text) await page.keyboard.insertText(text)
+      await page.keyboard.press('Enter')
+    }
+
+    const reply = async (n) => {
+      await page
+        .getByText(/^Web-reply-/)
+        .nth(n - 1)
+        .waitFor()
+      await button('停止生成').waitFor({ state: 'hidden' })
+      assert.equal(requests().length, n)
+      return requests().at(-1)
+    }
+    assert.equal(requests().length, 0)
+    await send('Alpha private message')
+    const first = await reply(1)
+    assert(first.account)
+
+    // Choose Beta once. No model turn, even when dismissing the transfer prompt.
+    const account = button('会话账号')
+    const selectDefault = async (name) => {
+      await openKernels()
+      await button('Codex').click()
+      await page.getByRole('button', { name: /^选择默认账号，/ }).click()
+      await page.getByText(name, { exact: true }).last().click()
+      await page.getByText(name + ' · App Server', { exact: true }).waitFor()
+      await closeSettings()
+      assert.equal(await account.count(), 0)
+    }
+    await selectDefault('Beta')
+    assert.equal(requests().length, 1)
+    await send('Beta no history')
+    const dialog = page.getByRole('dialog', { name: '交接对话摘录' })
+    await dialog.getByText('交接对话摘录').waitFor()
+    await dialog.getByText(/Alpha · 独立登录.*→ Beta · 独立登录/).waitFor()
+    await dialog.getByText(/Codex · App Server · 建立独立线程/).waitFor()
+    assert.doesNotMatch(await dialog.innerText(), /acp-p-|isolated|native/)
+    assert.equal(requests().length, 1)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal((await composer.innerText()).trim(), 'Beta no history')
+    await send()
+    await button('不带历史继续').click()
+    const second = await reply(2)
+    assert(second.account)
+    assert.notEqual(second.account, first.account)
+    assert.notEqual(second.threadId, first.threadId)
+    assert.match(JSON.stringify(second.input), /Beta no history/)
+    assert.doesNotMatch(JSON.stringify(second.input), /Alpha private message/)
+    assert(!JSON.stringify(second.input).includes(first.text))
+    // Only Beta's interval may be shared when resuming Alpha.
+    await selectDefault('Alpha')
+    assert.equal(requests().length, 2)
+    await send('Back on Alpha')
+    await dialog.getByText(/Beta .*→ Alpha/).waitFor()
+    await dialog.getByText(/恢复已绑定线程/).waitFor()
+    await button('记住此方向 · 所有会话').click()
+    const third = await reply(3)
+    assert.equal(third.account, first.account)
+    assert.equal(third.threadId, first.threadId)
+    assert.match(JSON.stringify(third.input), /Beta no history/)
+    assert(!JSON.stringify(third.input).includes(first.text))
+    await button('引用会话与查看时间线').click()
+    await button('查看会话时间线').click()
+    await page
+      .getByRole('dialog', { name: '会话时间线' })
+      .getByText(/已将对话摘录加入请求/)
+      .waitFor()
+    await button('关闭会话面板').click()
+    await openKernels()
+    const revoke = button('撤销 · Beta → Alpha')
+    await revoke.hover()
+    await tip('停止自动传递对话摘录')
+    await revoke.click()
+    await revoke.waitFor({ state: 'hidden' })
+    await closeSettings()
+    console.log('Kernel defaults, scoped transfer and revocation from Settings passed.')
+    await selectDefault('Beta')
+    assert.equal(requests().length, 3)
+    await send('Retained draft')
+    await button('不带历史继续').click()
+    const fourth = await reply(4)
+    assert.equal(fourth.threadId, second.threadId)
+    assert.equal(fourth.account, second.account)
+    assert.match(JSON.stringify(fourth.input), /Retained draft/)
+    assert.doesNotMatch(JSON.stringify(fourth.input), /Back on Alpha|Alpha private message/)
+    console.log('The same chat followed three kernel default changes and resumed Beta in place.')
+    checkObservation('app-server', [1, 2, 3, 4])
+    await send('web-child-test')
+    const fifth = await reply(5)
+    assert.equal(fifth.threadId, fourth.threadId)
+    await button('原生会话 · 子代理、上下文和分支').click()
+    const child = page.locator('.sab-child button[aria-expanded]').first()
+    await child.hover()
+    await tip('查看子代理消息与工具')
+    await child.click()
+    await page
+      .locator('article[data-state=completed]')
+      .getByText(/Web child answer/)
+      .first()
+      .waitFor()
+    await button('关闭原生会话面板').click()
+    console.log('Native Codex child activity, disclosure and reply verified.')
+
+    await button('新建会话').click()
+    // Wait for the previous session's composer to unmount. Its picker
+    // remains clickable while DSH creates and activates the blank session.
+    await page.getByText(fifth.text, { exact: true }).waitFor({ state: 'hidden' })
+    assert.equal(await account.count(), 0)
+    const claudeProvider = await selectGroup(await openModels(), 'Claude Code')
+    await selectedProvider(claudeProvider)
+    const modelMenu = page.getByRole('button', { name: /^选择模型，当前.*推理等级/ }).first()
+    await modelMenu.click()
+    const nativeMenu = page.locator('[data-model-menu]')
+    await nativeMenu.locator('[data-model-menu-pane="agent-team"]').waitFor()
+    await nativeMenu.getByText('成员与人工询问', { exact: true }).waitFor()
+    assert.equal(await nativeMenu.locator('[data-model-menu-pane="agent-team"]').count(), 1)
+    await nativeMenu.getByRole('menuitem', { name: /推理等级/ }).click()
+    await nativeMenu.getByRole('menuitemradio').filter({ hasText: /^高$/ }).click()
+    await page.keyboard.press('Escape')
+    await modelMenu.filter({ hasText: '高' }).waitFor()
+    await send('Web tool activity')
+    await page.getByText('Web Stream JSON reply', { exact: true }).waitFor()
+    await button('停止生成').waitFor({ state: 'hidden' })
+    assert.deepEqual(read(join(root, 'effort.jsonl')), ['high'])
+    await button('原生会话 · 子代理、上下文和分支').click()
+    await page.getByRole('progressbar', { name: '内核上下文用量' }).waitFor()
+    await page.getByText(/内核上下文 7.8%/).waitFor()
+    await button('关闭原生会话面板').click()
+    assert.equal(await account.count(), 0)
+    console.log('Native DSH effort selection reached Stream JSON. Team controls and context fallback passed.')
+    const events = () => read(join(dsh, 'events.jsonl'))
+    const observed = events()
+    const pipeline = observed.filter((e) => e.type.startsWith('tools/'))
+    assert.deepEqual(
+      pipeline.map((e) => e.type),
+      ['tools/pre-execute', 'tools/execute', 'tools/post-execute', 'tools/result'],
+    )
+    const activity = observed.filter((e) => e.protocol === 'stream-json')
+    assert.deepEqual(
+      activity.map((e) => [e.origin, e.state]),
+      [
+        ['kernel', 'in_progress'],
+        ['kernel', 'failed'],
+        ['mcp', 'in_progress'],
+        ['dsh', 'completed'],
+      ],
+    )
+    const [shell, failure, goal, receipt] = activity
+    assert(shell.callId && goal.callId && receipt.hostCallId)
+    assert.equal(shell.callId, failure.callId)
+    assert.equal(goal.callId, receipt.callId)
+    assert.notEqual(shell.callId, goal.callId)
+    assert(pipeline.every((e) => e.callId === receipt.hostCallId))
+    assert(activity.every((e) => e.sessionId === shell.sessionId && e.turn === 1))
+    assert(observed.indexOf(goal) < observed.indexOf(pipeline[0]))
+    assert(observed.indexOf(receipt) > observed.indexOf(pipeline.at(-1)))
+    const sessionEvents = observed.filter((e) => e.sessionId === shell.sessionId)
+    assert(sessionEvents.some((e) => e.type === 'user/message'))
+    assert.deepEqual(
+      sessionEvents.filter((e) => e.type !== 'user/message').map((e) => e.state ?? e.type),
+      ['turn/start', 'in_progress', 'failed', 'in_progress', 'completed', 'assistant/message', 'turn/end'],
+    )
+    console.log('Stream JSON reported a failed native command and a single correlated DSH tool execution.')
+
+    const dirHistory = join(home, '.claude/projects/web')
+    mkdirSync(dirHistory, { recursive: true })
+    const snapshot = [
+      ['user', 'Web history question'],
+      ['assistant', [{ type: 'tool_use', name: 'Bash', id: 'past', input: { command: 'hidden-command' } }]],
+      ['user', [{ type: 'tool_result', tool_use_id: 'past', content: 'hidden-output' }]],
+      ['assistant', 'Web history answer'],
+    ].map(([type, content]) =>
+      JSON.stringify({ type, cwd: workspace, sessionId: 'web-history', message: { role: type, content } }),
+    )
+    writeFileSync(join(dirHistory, 'web-history.jsonl'), snapshot.join('\n') + '\n')
+    await openKernels()
+    await page.getByRole('tab', { name: '历史会话' }).click()
+    const historyRow = page.getByRole('button', { name: /Claude Code · Web history question/ })
+    await historyRow.click()
+    await page.getByText('Web history answer', { exact: true }).waitFor()
+    assert.doesNotMatch(await page.locator('body').innerText(), /hidden-command|hidden-output/)
+    await button('导入并打开').click()
+    await settingsDialog().waitFor({ state: 'hidden' })
+    await selectedProvider(claudeProvider)
+    const imported = events().slice(observed.length)
+    assert.deepEqual(
+      imported.map((e) => e.type),
+      ['plugin:dsh-agent-bridge/history'],
+    )
+    assert(imported[0].sessionId && imported[0].sessionId !== shell.sessionId)
+    await openKernels()
+    await page.getByRole('tab', { name: '历史会话' }).click()
+    await historyRow.click()
+    await button('打开会话').click()
+    await settingsDialog().waitFor({ state: 'hidden' })
+    await selectedProvider(claudeProvider)
+    assert.deepEqual(events().slice(observed.length), imported)
+    assert.deepEqual(read(join(root, 'claude-turns.jsonl')), [1])
+    console.log('Import and reopen committed one excerpt without replaying a turn or tool.')
+
+    await stop()
+  }
+  // Replace only the temporary profile's Bridge row for the custom ACP
+  // scenario. Keep DSH's onboarding setting and the independent observer.
+  const patch = join(dsh, 'profiles/web/cordis.patch.yml')
+  const rows = parse(readFileSync(patch, 'utf8')).filter((r) => r.id !== 'dsh-agent-bridge')
+  const marker = 'bridge-web-test-hidden-value'
+  rows.push({
+    id: 'dsh-agent-bridge',
+    name: 'dsh-agent-bridge',
+    config: {
+      agents: Object.fromEntries(
+        ['one', 'two'].map((id) => [
+          id,
+          {
+            name: 'Lab ' + id,
+            command: process.execPath,
+            args: [fixture, '--smoke-' + id],
+            ...(id === 'one' && { env: { BRIDGE_SMOKE_MARKER: marker } }),
+          },
+        ]),
+      ),
+    },
+  })
+  const managedId = 'p-193ed9bd-9c26-439f-aea9-d8d7d621f29f'
+  if (process.platform !== 'win32')
+    rows.at(-1).config.agents[managedId] = { name: 'Local OpenCode', command: 'opencode', args: ['acp'] }
+  writeFileSync(patch, stringify(rows))
+  await start()
+  const picker = modelTrigger()
+  if (!(await picker.isVisible())) {
+    const add = page.getByRole('button', { name: /^新建会话/ }).first()
+    await add.or(picker).first().waitFor()
+    if (!(await picker.isVisible())) await add.click()
+  }
+  await sessionReady()
   const pick = async (id, confirm) => {
-    await picker.click()
-    const input = page.locator('[data-search-field] input:visible').last()
-    await input.fill('Lab')
-    const clear = page.locator('[data-search-field] button:visible').last()
-    await clear.hover()
-    await tip('清除搜索')
-    await input.fill('')
-    const group = page
-      .locator('button:visible')
-      .filter({ hasText: 'Lab ' + id + ' · ACP' })
-      .last()
-    await group.hover()
-    await tip('Lab ' + id)
-    await group.click()
-    await page.locator('button:visible .sat-model-name').last().click()
+    const provider = await selectGroup(await openModels(), 'Lab ' + id)
     if (confirm) {
       await button(confirm).click()
       await page.getByRole('dialog', { name: '切换内核' }).waitFor({ state: 'hidden', timeout: 3800 })
     }
-    console.log('Selected', id)
-    await page
-      .locator('button[aria-label^="选择内核，"]')
-      .filter({ hasText: 'Lab ' + id })
-      .waitFor()
+    await selectedProvider(provider)
+    console.log('DSH model picker selected', id)
   }
   const send = async (text, n) => {
     await page.locator('[contenteditable=true]:visible').last().click()
@@ -157,6 +618,20 @@ try {
   await pick('one')
   const one = await send('hello 1', 0)
   assert.match(one, /^Reply-one-/)
+  // Cancelling a selection through the native menu must never commit a
+  // provisional route, dispatch a message or erase the active draft.
+  const original = await picker.locator('[data-provider-id]').getAttribute('data-provider-id')
+  const input = page.locator('[contenteditable=true]:visible').last()
+  await input.click()
+  await page.keyboard.insertText('draft')
+  await selectGroup(await openModels(), 'Lab two')
+  await page
+    .getByRole('dialog', { name: '切换内核' })
+    .getByRole('button', { name: '取消', exact: true })
+    .click()
+  await selectedProvider(original)
+  assert.equal((await input.innerText()).trim(), 'draft')
+  await input.fill('')
   await pick('two', '在此切换')
   const two = await send('hello 2', 1)
   assert.match(two, /^Reply-two-/)
@@ -164,6 +639,7 @@ try {
   await pick('one', '返回原线程')
   assert.equal(await send('hello 3', 2), one)
   assert.equal(await page.getByText('Agent 活动暂时不可用。', { exact: false }).count(), 0)
+  if (process.platform !== 'win32') checkObservation('acp', [2, 3])
   console.log('DSH Web switched A → B → A and resumed the original thread.')
   const panel = button('原生会话 · 子代理、上下文和分支')
   await panel.focus()
@@ -184,57 +660,154 @@ try {
   assert.equal(await page.getByText(/^Compact-one-/).count(), 1)
   console.log('Web tool activity, hover, focus and opt-in automatic compaction passed.')
 
-  // Exercise DSH's actual bundle configuration slot. The kernel picker alone can
-  // work while the settings form rejects its own namespace and hides every row.
+  // Both entry points must expose the same manager. Edit through DSH's
+  // installed plugin settings, then return from the Settings dialog.
   await button('插件').click()
   await button('dsh-agent-bridge').click()
-  const acp = page.locator('[data-dsh-acp-panel]')
-  const agent = (id) => acp.locator(`[data-dsh-acp-agent="${id}"]`)
+  const launch = button('打开 Agent 内核')
+  await launch.hover()
+  await tip('管理本机内核')
+  await launch.click()
+  const manager = page.getByRole('region', { name: '内核管理' })
+  await manager.waitFor()
+  const codex = manager.getByRole('button', { name: 'Codex', exact: true })
+  await codex.hover()
+  await tip('展开Codex')
+  await codex.click()
+  const advanced = button('高级设置')
+  await advanced.focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await tip('查看连接协议')
+  // Dispatch a real touch after desktop hover checks. A touch-only context
+  // would suppress hover tooltips for the entire Web session.
+  const device = await page.context().newCDPSession(page)
+  await device.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+  await advanced.scrollIntoViewIfNeeded()
+  const rect = await advanced.boundingBox()
+  assert(rect)
+  await device.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }],
+  })
+  await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await device.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await page.getByRole('button', { name: /为Codex选择连接协议/ }).waitFor()
   const settings = () =>
-    parse(readFileSync(patch, 'utf8')).find((row) => row.id === 'sat-acp').config
+    parse(readFileSync(patch, 'utf8')).find((row) => row.id === 'dsh-agent-bridge').config
   const before = settings()
-  const invalid = acp.getByText(/ACP 配置无效|ACP configuration is invalid/)
-  await invalid.or(agent('one')).first().waitFor()
-  assert.equal(await invalid.count(), 0, 'The embedded ACP panel rejected its own settings')
-  for (const id of ['one', 'two'])
-    await agent(id).getByRole('button', { name: '管理 Lab ' + id, exact: true }).waitFor()
-  assert.equal(await acp.locator('[data-dsh-acp-agent]').count(), 2)
-  const editor = acp.locator('[data-dsh-acp-editor]')
-  const edit = async (name) => {
-    await agent('one').getByRole('button', { name: '管理 ' + name, exact: true }).click()
-    await page.getByRole('menuitem', { name: '编辑', exact: true }).click()
-    await editor.getByRole('button', { name: /^环境变量/ }).click()
-    await editor.getByText('BRIDGE_SMOKE_MARKER', { exact: true }).waitFor()
-    assert.equal(await editor.getByRole('textbox', { name: '环境变量' }).inputValue(), '')
-    assert(!((await editor.textContent()) ?? '').includes(marker))
-  }
+  const editor = page.getByRole('form', { name: '自定义 ACP 配置' })
+  await button('编辑 Lab one').click()
+  assert(!((await editor.textContent()) ?? '').includes(marker))
+  await editor.getByLabel('显示名称').fill('Lab edited')
   const save = async () => {
-    await editor.getByRole('button', { name: '保存', exact: true }).click()
+    await editor.getByRole('button', { name: '保存配置' }).click()
     await editor.waitFor({ state: 'hidden' })
   }
-  // A normal form edit and a host-side ID rename both need to preserve the
-  // opaque environment. Perform them after the session assertions above.
-  await edit('Lab one')
-  await editor.getByRole('textbox', { name: '显示名称' }).fill('Lab edited')
   await save()
   before.agents.one.name = 'Lab edited'
   assert.deepEqual(settings(), before)
-  await edit('Lab edited')
-  await editor.getByRole('textbox', { name: 'ID', exact: true }).fill('renamed')
+  await closeSettings()
+  await openKernels()
+  await button('编辑 Lab edited').waitFor()
+  await button('添加自定义 ACP').click()
+  await editor.getByLabel('显示名称').fill('Lab three')
+  await editor.getByLabel('启动命令').fill(process.execPath)
+  await editor.getByLabel('启动参数').fill(fixture + '\n--smoke-three')
   await save()
-  await agent('renamed').getByRole('button', { name: '管理 Lab edited' }).waitFor()
-  before.agents.renamed = before.agents.one
-  delete before.agents.one
-  assert.deepEqual(settings(), before)
-  assert.equal(await invalid.count(), 0)
-  assert.deepEqual(errors, [])
-  console.log('ACP panel displayed both agents and preserved masked values through edit and rename.')
-} finally {
-  await browser?.close()
-  if (web && web.exitCode === null) {
-    web.kill()
-    for (let i = 0; i < 40 && web.exitCode === null && web.signalCode === null; i++) await wait(100)
-    if (web.exitCode === null && web.signalCode === null) web.kill('SIGKILL')
+  await button('编辑 Lab three').waitFor()
+  assert.ok(
+    Object.values(settings().agents).some(
+      (a) =>
+        a.name === 'Lab three' &&
+        a.command === process.execPath &&
+        a.args[0] === fixture &&
+        a.args[1] === '--smoke-three',
+    ),
+  )
+  if (process.platform !== 'win32') {
+    const product = manager.getByRole('button', { name: 'OpenCode', exact: true })
+    await product.click()
+    await button('禁用配置').click()
+    await manager.getByText('已禁用', { exact: true }).waitFor()
+    assert.equal(settings().agents[managedId].disabled, true)
+    await product.locator('..').getByRole('button', { name: '启用', exact: true }).click()
+    await button('禁用配置').waitFor()
+    assert.equal(settings().agents[managedId].disabled, false)
+    await button('移除配置').click()
+    await button('确认移除配置').click()
+    await button('确认移除配置').waitFor({ state: 'hidden' })
+    assert(!settings().agents[managedId])
   }
+  await closeSettings()
+  const name = 'dsh-agent-bridge'
+  const toggle = (checked) => page.getByRole('switch', { name: '启用 ' + name, exact: true, checked })
+  await toggle(true).click()
+  await toggle(false).waitFor()
+  await button('打开 Agent 内核').waitFor({ state: 'hidden' })
+  await openSettings()
+  assert.equal(await button('Agent 内核').count(), 0)
+  await closeSettings()
+  await toggle(false).click()
+  await toggle(true).waitFor()
+  await button('打开 Agent 内核').waitFor()
+  await openKernels()
+  assert.equal(await page.getByRole('button', { name: 'Agent 内核', exact: true }).count(), 1)
+  await closeSettings()
+  await button('新建会话').click()
+  await sessionReady()
+  const lab = await selectGroup(await openModels(), 'Lab three')
+  await selectedProvider(lab)
+  for (const [action, outcome] of [
+    ['拒绝', '未执行'],
+    ['允许一次', '已允许一次'],
+  ]) {
+    await input.click()
+    await page.keyboard.insertText('BRIDGE_PERMISSION')
+    await page.keyboard.press('Enter')
+    await button(action).click()
+    await page.getByText(outcome, { exact: true }).last().waitFor()
+    await button('停止生成').waitFor({ state: 'hidden' })
+  }
+  await button('引用会话与查看时间线').click()
+  await page.getByLabel('搜索可引用的会话').waitFor()
+  await button('关闭会话面板').click()
+  await input.click()
+  await page.keyboard.insertText('@')
+  await page
+    .getByText(/委派模型 · 发送后启动原生子代理/)
+    .first()
+    .waitFor()
+  await page.keyboard.press('Escape')
+  await input.fill('')
+  console.log(
+    'Custom ACP denied and approved separate requests. Session references and delegation menu present.',
+  )
+  await stop()
+
+  // dsh plugin forwards to the package manager. Remove and add the very
+  // same local archive, keeping the profile's existing settings in place.
+  plugin('remove', name)
+  await start()
+  await button('插件').click()
+  await button('添加插件').waitFor()
+  assert.equal(await button(name).count(), 0)
+  await openSettings()
+  assert.equal(await button('Agent 内核').count(), 0)
+  await stop()
+  install(local)
+  await start()
+  await sessionReady()
+  await button('插件').click()
+  await button(name).click()
+  await button('打开 Agent 内核').click()
+  await button('编辑 Lab edited').waitFor()
+  assert.equal(await page.getByRole('region', { name: '内核管理' }).count(), 1)
+  assert.equal(await page.getByRole('button', { name: 'Agent 内核', exact: true }).count(), 1)
+  console.log('Disabled, re-enabled, uninstalled and reinstalled the local package in the same Web profile.')
+  assert.deepEqual(errors, [])
+  console.log('Both entry points reached Agent Bridge, preserving hidden configuration through edits.')
+} finally {
+  await stop()
   rmSync(root, { recursive: true, force: true, maxRetries: 4 })
 }

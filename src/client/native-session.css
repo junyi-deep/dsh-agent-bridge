@@ -1,4 +1,4 @@
-.sat.sab-session {
+.sab.sab-session {
   overflow: hidden;
   height: min(500px, 74vh);
   outline: none;
@@ -156,7 +156,7 @@
   padding-block: 3px;
   white-space: normal;
 }
-.sat.sab-session {
+.sab.sab-session {
   height: auto;
 }
 .sab-session .sab-scroll {

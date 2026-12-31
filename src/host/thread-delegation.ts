@@ -13,7 +13,7 @@ export function kernelTarget(ctx: Context) {
 // Only owner-issued, session-bound single-use chips authorize starting a child.
 // Seeing a model name, an old transcript, or an @mention in a tool result cannot launch one.
 export function takeGrants(sid: string, text: string, grants: Map<string, Grant>) {
-  const keys = Array.from(text.matchAll(/\[\[sat-delegate:([a-f0-9-]{36})\]\]/g), (m) => m[1]!)
+  const keys = Array.from(text.matchAll(/\[\[bridge-delegate:([a-f0-9-]{36})\]\]/g), (m) => m[1]!)
   if (!keys.length) return []
   if (new Set(keys).size !== keys.length || keys.length > 4)
     throw Error('一次最多委派四个模型，请重新选择。')
@@ -35,8 +35,8 @@ export async function redeem(
   signal: AbortSignal,
 ) {
   const original = input.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n')
-  if (!/\[\[sat-delegate:[a-f0-9-]{36}\]\]/.test(original)) return
-  const prompt = original.replace(/\[\[sat-delegate:[a-f0-9-]{36}\]\]/g, '').trim()
+  if (!/\[\[bridge-delegate:[a-f0-9-]{36}\]\]/.test(original)) return
+  const prompt = original.replace(/\[\[bridge-delegate:[a-f0-9-]{36}\]\]/g, '').trim()
   const provider = kernelTarget(ctx)
   if (
     !provider ||

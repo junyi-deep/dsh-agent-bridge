@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
 
-// Exercise the packaged RPC methods. The old adapter may still have an entry
-// and even the same revision in a migrated profile. Its settings are separate.
 export async function verifyAcpSettings(fromAdapter) {
   const { AcpRemoteService } = await fromAdapter('remote/service')
-  const bridge = { options: { id: 'sat-acp', name: 'dsh-agent-bridge/acp' } }
-  const old = { options: { id: 'dsh-acp-adapter', name: '@zaimokuza/dsh-acp-adapter' } }
+  const bridge = { options: { id: 'dsh-agent-bridge', name: 'dsh-agent-bridge' } }
+  const old = { options: { id: 'other', name: 'other-plugin' } }
   let selected = bridge
   const settings = {
     writable: true,

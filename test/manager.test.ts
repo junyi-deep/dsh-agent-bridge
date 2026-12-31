@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -24,13 +25,20 @@ import { external, externalCli } from '../src/host/manager-process.ts'
 import { stateFor, save } from '../src/host/manager-store.ts'
 
 const win = process.platform === 'win32'
-const binary = (name: string) => name + (win ? '.cmd' : '')
+const binary = (name: string) => name + (win ? (name === 'claude' ? '.exe' : '.cmd') : '')
 const row = (view: ManagerView, kernel: KernelId) => view.rows.find((x) => x.kernel === kernel)!
 async function issue(manager: KernelManager, request: Exclude<ManagerRequest, { action: 'list' }>) {
   const current = row(await manager.request({ action: 'list' }), request.kernel)
   return manager.request({ ...request, expectedActive: current.active, expectedRevision: current.revision })
 }
 function command(path: string, source: string) {
+  if (win && path.endsWith('claude.exe')) {
+    // Claude discovery deliberately ignores .cmd shims. Use a native Node
+    // executable with a test-only preload so the real lookup still runs.
+    copyFileSync(process.execPath, path)
+    writeFileSync(path + '.cjs', source + '\nprocess.exit(0)')
+    return
+  }
   if (win) {
     writeFileSync(path + '.cjs', source)
     writeFileSync(path, '@echo off\r\n"' + process.execPath + '" "%~f0.cjs" %*\r\n')
@@ -57,26 +65,38 @@ function fixture(t: TestContext) {
     PATH: dir,
     TMPDIR: dir,
   }
-  if (win)
+  if (win) {
+    const preload = join(dir, 'preload.cjs')
+    writeFileSync(preload, "if (process.execPath.endsWith('claude.exe')) require('./claude.exe.cjs')")
+    env.NODE_OPTIONS = '--require "' + preload.replaceAll('\\', '/') + '"'
     Object.assign(env, {
       SystemRoot: process.env.SystemRoot,
       ComSpec: process.env.ComSpec,
       PATHEXT: process.env.PATHEXT,
     })
-  const manager = new KernelManager(root, env)
-  t.after(() => {
-    manager.dispose()
-    rmSync(dir, { recursive: true, force: true })
+  }
+  let settings: Record<string, unknown> = { aiApproval: false }
+  const config = {
+    read: () => settings,
+    async edit(change: (value: Record<string, unknown>) => Record<string, unknown>) {
+      settings = change(structuredClone(settings))
+    },
+  }
+  const manager = new KernelManager(root, env, config)
+  manager.verifyConnection = async () => {}
+  t.after(async () => {
+    await manager.dispose()
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
   })
   async function settled(kernel: KernelId) {
     for (let i = 0; i < 400; i++) {
       const item = row(await manager.request({ action: 'list' }), kernel)
-      if (!item.busy) return item
+      if (!item.busy && !item.checkingAccount) return item
       await pause(20)
     }
     throw Error('timeout')
   }
-  return { dir, root, env, manager, settled }
+  return { dir, root, env, manager, settled, config }
 }
 
 test('manager rejects shell input, unrelated secret names, invalid dispatch, and unexpected paths', () => {
@@ -93,33 +113,34 @@ test('manager rejects shell input, unrelated secret names, invalid dispatch, and
 })
 
 test('isolated accounts persist, preserve original thread homes, and never fall back to a different account', async (t) => {
-  const { root, manager } = fixture(t)
+  const { manager } = fixture(t)
   const kernel = 'codex'
-  assert.deepEqual(kernelRuntime(kernel, root).env, {})
+  assert.deepEqual(manager.runtime(kernel).env, {})
   const account = row(
     await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
     kernel,
   )
   assert.equal(account.accounts.length, 2)
-  const path = kernelRuntime(kernel, root, account.active).env.CODEX_HOME!
+  const path = manager.runtime(kernel, account.active).env.CODEX_HOME!
   writeFileSync(join(path, 'auth.json'), 'retained-test-file')
   assert.equal(managerRequest.safeParse({ action: 'forget', kernel, id: account.active }).success, false)
   await issue(manager, { action: 'route', kernel, route: 'native' })
   await issue(manager, { action: 'select', kernel, id: 'default' })
-  assert.equal(kernelRuntime(kernel, root).route, 'native')
-  assert.deepEqual(kernelRuntime(kernel, root).env, {})
-  assert.equal(kernelRuntime(kernel, root, account.active).env.CODEX_HOME, path)
-  assert.throws(() => kernelRuntime(kernel, root, 'not-an-account'))
+  assert.equal(manager.runtime(kernel).route, 'native')
+  assert.deepEqual(manager.runtime(kernel).env, {})
+  assert.equal(manager.runtime(kernel, account.active).env.CODEX_HOME, path)
+  assert.throws(() => manager.runtime(kernel, 'not-an-account'))
   assert.equal(readFileSync(join(path, 'auth.json'), 'utf8'), 'retained-test-file')
 })
 
 test('Kimi provider routes only selected credentials in child processes, CC Switch keeps CLI configuration', async (t) => {
-  const { dir, root, env, manager } = fixture(t)
+  const { dir, config, env, manager, settled } = fixture(t)
   env.KIMI_WORK_API_KEY = 'isolated-value'
   env.KIMI_API_KEY = 'other-value'
   env.ANTHROPIC_AUTH_TOKEN = 'legacy-value'
   env.OPENAI_API_KEY = 'legacy-openai'
   for (const kernel of ['claude', 'codex'] as const) {
+    command(join(dir, binary(kernel)), 'process.exit(1)')
     const input = {
       action: 'add',
       kernel,
@@ -129,8 +150,13 @@ test('Kimi provider routes only selected credentials in child processes, CC Swit
     } as const
     const result = await issue(manager, input)
     assert.equal(result.error, undefined)
-    const runtime = kernelRuntime(kernel, root)
-    const view = JSON.stringify({ runtime, result }) + readFileSync(join(root, kernel + '.json'), 'utf8')
+    const runtime = manager.runtime(kernel)
+    assert.equal((await settled(kernel)).auth, 'configured')
+    delete env.KIMI_WORK_API_KEY
+    await manager.request({ action: 'list', accounts: 'refresh' })
+    assert.equal((await settled(kernel)).auth, 'signed-out')
+    env.KIMI_WORK_API_KEY = 'isolated-value'
+    const view = JSON.stringify({ runtime, result, settings: config.read() })
     assert.doesNotMatch(view, /isolated-value|other-value|legacy-value/)
     const child = { ...env }
     applyKernelEnvironment(kernel, runtime, child)
@@ -164,7 +190,12 @@ test('Kimi provider routes only selected credentials in child processes, CC Swit
       provider: 'cc-switch',
     })
     assert.equal(switched.error, undefined)
-    const local = kernelRuntime(kernel, root)
+    assert.equal((await settled(kernel)).auth, 'unknown')
+    env[kernel === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'] = dir
+    writeFileSync(join(dir, kernel === 'codex' ? 'config.toml' : 'settings.json'), '')
+    await manager.request({ action: 'list', accounts: 'refresh' })
+    assert.equal((await settled(kernel)).auth, 'configured')
+    const local = manager.runtime(kernel)
     assert.deepEqual(local.env, {})
     const cleaned: NodeJS.ProcessEnv = { ...env, CLAUDE_CONFIG_DIR: dir }
     applyKernelEnvironment(kernel, local, cleaned)
@@ -209,7 +240,7 @@ test('external install is never updated, taken over, or removed; failed diagnost
 })
 
 test('login uses the active isolated directory, allows cancellation, and never returns CLI output', async (t) => {
-  const { root, dir, manager, settled, env } = fixture(t)
+  const { dir, manager, settled, env } = fixture(t)
   const kernel = 'codex'
   command(
     join(dir, binary(kernel)),
@@ -235,7 +266,7 @@ test('login uses the active isolated directory, allows cancellation, and never r
   const completed = await settled(kernel)
   assert.equal(completed.auth, 'signed-in')
   assert.doesNotMatch(JSON.stringify(completed), /browser-token/)
-  assert.ok(existsSync(join(kernelRuntime(kernel, root).env.CODEX_HOME!, 'proof')))
+  assert.ok(existsSync(join(manager.runtime(kernel).env.CODEX_HOME!, 'proof')))
 })
 
 test('managed install verifies, rolls back failed updates, protects owned metadata and preserves user files', async (t) => {
@@ -311,6 +342,18 @@ test('managed install verifies, rolls back failed updates, protects owned metada
   assert.equal((await perform('uninstall')).installation, 'missing')
   assert.equal(existsSync(current), false)
   assert.equal(readFileSync(join(history, 'session'), 'utf8'), 'user history')
+  manager.onInstalled = async () => manager.activate(row(await manager.request({ action: 'list' }), kernel))
+  const enabled = await perform('install')
+  const profileId = enabled.profileId!
+  assert.ok(profileId)
+  for (const action of ['disable', 'remove'] as const) {
+    assert.equal((await issue(manager, { action, kernel, profileId })).error, undefined)
+    assert.equal((await perform('uninstall')).installation, 'missing')
+    const reinstalled = await perform('install')
+    assert.equal(reinstalled.installation, 'managed')
+    assert.equal(reinstalled.profileId, undefined)
+    assert.equal(manager.target(reinstalled), undefined)
+  }
 })
 
 test('a mismatched agy artifact or off-domain release cannot be installed', async (t) => {
@@ -336,9 +379,9 @@ test('a mismatched agy artifact or off-domain release cannot be installed', asyn
 test('stale edits and redirected state directories cannot replace a newer profile', async (t) => {
   const { root, dir } = fixture(t)
   const old = stateFor(root, 'codex')
-  save(root, 'codex', { ...old, route: 'native' })
+  save(root, 'codex', old)
   assert.throws(() => save(root, 'codex', old), /刷新/)
-  assert.equal(stateFor(root, 'codex').route, 'native')
+  assert.ok(stateFor(root, 'codex').revision)
   const alias = join(dir, 'link')
   symlinkSync(root, alias, win ? 'junction' : 'dir')
   assert.throws(() => stateFor(alias, 'codex'), /管理目录/)
@@ -387,9 +430,9 @@ test(
 )
 
 test('a stale manager view cannot authorize a different account, even after switching away and back', async (t) => {
-  const { dir, root, env, manager } = fixture(t)
+  const { dir, root, config, env, manager } = fixture(t)
   const kernel = 'codex'
-  const second = new KernelManager(root, env)
+  const second = new KernelManager(root, env, config)
   t.after(() => second.dispose())
   command(join(dir, binary(kernel)), 'throw Error("must not run")')
   const saved = row(
@@ -431,4 +474,330 @@ test('probe and launch agree on explicit PATH, CLI overrides and kernel-specific
     assert.equal(await lookup('codex', { ...env, CODEX_PATH: join(dir, 'absent') }), undefined)
     assert.equal(await lookup('codex', { ...env, CODEX_PATH: codex, PATH: '' }, true), codex)
   }
+})
+
+test('first discovery saves only working CLIs and leaves an explicit empty selection untouched', async (t) => {
+  const { manager, dir, config } = fixture(t)
+  command(join(dir, binary('pi')), 'console.log("pi 1.2.3")')
+  command(join(dir, binary('opencode')), 'process.exit(2)')
+  await manager.discover()
+  const saved = config.read()
+  assert.equal(saved.aiApproval, false)
+  const ids = Object.keys(saved.agents as object)
+  assert.equal(ids.length, 1)
+  assert.match(ids[0]!, /^p-[a-f0-9-]+$/)
+  const selected = row(await manager.request({ action: 'list' }), 'pi')
+  assert.equal(selected.profileId, ids[0])
+  assert.equal(selected.route, 'acp')
+  await config.edit((current) => ({ ...current, agents: {} }))
+  await manager.discover()
+  assert.deepEqual(config.read().agents, {})
+})
+
+test('discovery prefers a stable native CLI with working protocol switches only on first configuration', async (t) => {
+  const { manager, dir, config, root, env } = fixture(t)
+  const codex = join(dir, binary('codex'))
+  command(
+    codex,
+    'console.log(process.argv.includes("--version")?"codex-cli 0.125.0":"Usage: codex app-server --listen stdio://")',
+  )
+  command(join(dir, binary('opencode')), 'console.log("1.1.1")')
+  if (!win)
+    command(
+      join(dir, 'claude'),
+      'console.log(process.argv.includes("--version")?"2.1.358 (Claude Code)":"--input-format stream-json --output-format stream-json --include-partial-messages --permission-prompt-tool")',
+    )
+  await manager.discover()
+  const list = await manager.request({ action: 'list' })
+  assert.equal(row(list, 'codex').route, 'native')
+  if (!win) assert.equal(row(list, 'claude').route, 'native')
+  assert.equal(row(list, 'opencode').route, 'acp')
+  const id = row(list, 'codex').profileId
+  assert.ok(id)
+  command(codex, 'process.exit(1)')
+  const restarted = new KernelManager(root, env, config)
+  t.after(() => restarted.dispose())
+  await restarted.discover()
+  const current = row(await restarted.request({ action: 'list' }), 'codex')
+  assert.equal(current.route, 'native')
+  assert.equal(current.profileId, id)
+})
+
+test('an account switch publishes configuration and provider together or leaves dispatch unchanged', async (t) => {
+  const { manager, dir, root, config } = fixture(t)
+  command(join(dir, binary('codex')), 'console.log("codex-cli 0.125.0-beta.3")')
+  await manager.discover()
+  const kernel = 'codex'
+  const before = row(await manager.request({ action: 'list' }), kernel)
+  assert.equal(before.route, 'acp')
+  const work = row(
+    await issue(manager, { action: 'add', kernel, label: 'Work', provider: 'isolated' }),
+    kernel,
+  )
+  assert.notEqual(work.active, before.active)
+  assert.notEqual(work.profileId, before.profileId)
+  assert.equal(existsSync(join(root, 'codex.json')), false)
+  assert.equal(manager.target(before)?.account, work.active)
+  assert.equal(manager.lookup('acp-' + before.profileId)?.account, 'default')
+  assert.equal(manager.lookup('acp-' + before.profileId)?.persistent, false)
+  assert.equal(manager.target(before)?.persistent, true)
+  config.edit = async (change) => {
+    change(structuredClone(config.read()))
+    throw Error('denied')
+  }
+  const failed = await issue(manager, { action: 'select', kernel, id: 'default' })
+  assert.ok(failed.error)
+  assert.equal(row(failed, kernel).active, work.active)
+  assert.equal(manager.target(before)?.provider, 'acp-' + work.profileId)
+})
+
+test('disabled and deleted profiles stay absent, a renamed profile keeps its identity, and damaged siblings survive repair', async (t) => {
+  const { manager, dir, config } = fixture(t)
+  command(join(dir, binary('codex')), 'console.log("codex-cli 0.125.0")')
+  command(join(dir, binary('pi')), 'console.log("pi 1.0.0")')
+  await manager.discover()
+  const kernel = 'codex'
+  const selected = row(await manager.request({ action: 'list' }), kernel)
+  const id = selected.profileId!
+  const saved = config.read() as {
+    agents: Record<string, { name: string; disabled?: boolean }>
+    kernels: Record<string, unknown>
+  }
+  saved.kernels.pi = 'broken'
+  saved.agents[id]!.name = 'Work'
+  await manager.discover()
+  assert.equal(manager.target(selected)?.id, id)
+  saved.agents[id]!.disabled = true
+  await manager.discover()
+  assert.equal(manager.target(selected), undefined)
+  delete saved.agents[id]
+  await manager.discover()
+  assert.equal(manager.target(selected), undefined)
+  const list = await manager.request({ action: 'list' })
+  assert.ok(row(list, 'pi').detail)
+  await manager.activate(row(list, kernel))
+  assert.equal((config.read().kernels as Record<string, unknown>).pi, 'broken')
+  assert.ok(manager.target(selected))
+  assert.notEqual(manager.target(selected)?.id, id)
+  assert.equal(manager.lookup('acp-' + id), undefined)
+})
+
+test('a default account switch keeps both earlier ACP and native conversations on their original protocol', async (t) => {
+  const { manager, dir } = fixture(t)
+  command(
+    join(dir, binary('codex')),
+    'console.log(process.argv.includes("--version")?"codex-cli 0.125.0":"--listen stdio://")',
+  )
+  await manager.discover()
+  const kernel = 'codex'
+  const native = row(await manager.request({ action: 'list' }), kernel)
+  const acp = row(await issue(manager, { action: 'route', kernel, route: 'acp' }), kernel)
+  const next = row(
+    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
+    kernel,
+  )
+  assert.equal(manager.target(native)?.account, next.active)
+  assert.equal(manager.target(native)?.route, 'native')
+  assert.equal(manager.target(acp)?.account, next.active)
+  assert.equal(manager.target(acp)?.route, 'acp')
+  assert.equal(manager.target(native, 'default')?.id, native.profileId)
+  assert.equal(manager.target(acp, 'default')?.id, acp.profileId)
+})
+
+test('an edit racing profile removal cannot silently recreate the removed identity', async (t) => {
+  const { manager, dir, config } = fixture(t)
+  command(join(dir, binary('codex')), 'console.log("codex-cli 0.126.0")')
+  await manager.discover()
+  const kernel = 'codex'
+  const before = row(await manager.request({ action: 'list' }), kernel)
+  await config.edit((data) => ({ ...data, agents: {} }))
+  const result = await manager.request({
+    action: 'route',
+    kernel,
+    route: 'native',
+    expectedActive: before.active,
+    expectedRevision: before.revision,
+  })
+  assert.ok(result.error)
+  assert.deepEqual(config.read().agents, {})
+  assert.equal(row(result, kernel).profileId, undefined)
+})
+
+test('profile removal and disabling survive restarts and switches without deleting the account or reusing an ID', async (t) => {
+  const { manager, dir, config, root, env } = fixture(t)
+  command(join(dir, binary('codex')), 'console.log("codex-cli 0.126.0")')
+  await manager.discover()
+  const kernel = 'codex'
+  const work = row(
+    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
+    kernel,
+  )
+  const profileId = work.profileId!
+  const disabled = await issue(manager, { action: 'disable', kernel, profileId })
+  assert.equal(disabled.error, undefined)
+  assert.equal(row(disabled, kernel).profileId, undefined)
+  assert.equal(manager.lookup('acp-' + profileId)?.available, false)
+  await manager.activate(row(disabled, kernel))
+  assert.equal(manager.target(work)?.id, profileId)
+  const path = manager.runtime(kernel, work.active).env.CODEX_HOME!
+  writeFileSync(join(path, 'proof'), 'retained')
+  const removed = await issue(manager, { action: 'remove', kernel, profileId })
+  assert.equal(removed.error, undefined)
+  assert.equal(manager.lookup('acp-' + profileId), undefined)
+  const second = new KernelManager(root, env, config)
+  t.after(() => second.dispose())
+  await second.discover()
+  await issue(second, { action: 'select', kernel, id: 'default' })
+  const after = row(await issue(second, { action: 'select', kernel, id: work.active }), kernel)
+  assert.equal(after.profileId, undefined)
+  assert.equal(second.target(after), undefined)
+  assert.equal(readFileSync(join(path, 'proof'), 'utf8'), 'retained')
+  await second.activate(after)
+  assert.ok(second.target(after))
+  assert.notEqual(second.target(after)?.id, profileId)
+})
+
+test('renaming an account preserves both protocol identities while deleting and recreating it does not', async (t) => {
+  const { manager } = fixture(t)
+  const kernel = 'codex'
+  await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
+  const before = row(await issue(manager, { action: 'route', kernel, route: 'native' }), kernel)
+  const id = before.active
+  const renamed = row(await issue(manager, { action: 'rename', kernel, id, label: 'Office' }), kernel)
+  assert.equal(renamed.accounts.find((a) => a.id === id)?.label, 'Office')
+  assert.equal(renamed.active, id)
+  assert.deepEqual(renamed.profiles, before.profiles)
+  assert.equal(
+    (await issue(manager, { action: 'deleteAccount', kernel, id })).error?.includes('默认账号'),
+    true,
+  )
+  await issue(manager, { action: 'select', kernel, id: 'default' })
+  const removed = row(await issue(manager, { action: 'deleteAccount', kernel, id }), kernel)
+  assert.ok(!removed.accounts.some((a) => a.id === id))
+  assert.ok(!removed.profiles?.some((a) => a.account === id))
+  const next = row(
+    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Office' }),
+    kernel,
+  )
+  assert.notEqual(next.active, id)
+  assert.ok(!before.profiles?.some((p) => p.id === next.profileId))
+})
+
+test('passive account checks coalesce, never lock edits and discard a late result for the previous identity', async (t) => {
+  const { manager, dir, settled } = fixture(t)
+  const kernel = 'codex'
+  const log = join(dir, 'checks')
+  const release = join(dir, 'release')
+  const done = join(dir, 'done')
+  command(
+    join(dir, binary(kernel)),
+    `
+    const fs = require('node:fs')
+    if (process.argv.slice(-2).join(' ') !== 'login status') process.exit(2)
+    const isolated = !!process.env.CODEX_HOME
+    fs.appendFileSync(${JSON.stringify(log)}, isolated ? 'B' : 'A')
+    if (isolated) process.exit(1)
+    const timer = setInterval(() => {
+      if (!fs.existsSync(${JSON.stringify(release)})) return
+      clearInterval(timer)
+      fs.writeFileSync(${JSON.stringify(done)}, 'ok')
+    }, 10)
+  `,
+  )
+  assert.equal(row(await manager.request({ action: 'list' }), kernel).checkingAccount, undefined)
+  const check = () => manager.request({ action: 'list', accounts: 'refresh' })
+  const [first, second] = await Promise.all([check(), check()])
+  for (const view of [first, second]) {
+    assert.equal(row(view, kernel).checkingAccount, true)
+    assert.equal(row(view, kernel).busy, undefined)
+    assert.equal(row(view, 'claude').checkingAccount, undefined)
+  }
+  for (let i = 0; !existsSync(log) && i < 200; i++) await pause(20)
+  assert.equal(readFileSync(log, 'utf8'), 'A')
+  const result = await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
+  assert.equal(result.error, undefined)
+  assert.equal((await settled(kernel)).auth, 'signed-out')
+  writeFileSync(release, '')
+  for (let i = 0; !existsSync(done) && i < 200; i++) await pause(20)
+  assert.ok(existsSync(done))
+  await pause(80)
+  const poll = row(await manager.request({ action: 'list', accounts: 'ensure' }), kernel)
+  assert.equal(poll.auth, 'signed-out')
+  assert.ok(!poll.checkingAccount)
+  assert.equal(readFileSync(log, 'utf8'), 'AB')
+  await issue(manager, { action: 'select', kernel, id: 'default' })
+  assert.equal((await settled(kernel)).auth, 'signed-in')
+  assert.equal(readFileSync(log, 'utf8'), 'ABA')
+})
+
+test('an inconclusive login check stays quiet until a fresh visit or focus', async (t) => {
+  const { manager, dir, settled } = fixture(t)
+  const kernel = 'claude'
+  const flag = join(dir, 'ready')
+  command(
+    join(dir, binary(kernel)),
+    `
+    if (!process.argv.includes('--json')) process.exit(2)
+    console.log(require('node:fs').existsSync(${JSON.stringify(flag)}) ? '{"loggedIn":true}' : 'unsupported')
+  `,
+  )
+  await manager.request({ action: 'list', accounts: 'refresh' })
+  assert.equal((await settled(kernel)).auth, 'unknown')
+  writeFileSync(flag, '')
+  const poll = await manager.request({ action: 'list', accounts: 'ensure' })
+  assert.ok(!row(poll, kernel).checkingAccount)
+  await manager.request({ action: 'list', accounts: 'refresh' })
+  assert.equal((await settled(kernel)).auth, 'signed-in')
+})
+
+test('first discovery verifies a native handshake, falls back to verified ACP only, and never reprobes a saved route', async (t) => {
+  const { manager, dir } = fixture(t)
+  for (const kernel of ['codex', 'claude'])
+    command(
+      join(dir, binary(kernel)),
+      kernel === 'codex'
+        ? 'console.log(process.argv.includes("--version")?"codex-cli 0.180.0":"--listen stdio://")'
+        : 'console.log(process.argv.includes("--version")?"2.1.358 (Claude Code)":"--input-format stream-json --output-format stream-json --include-partial-messages --permission-prompt-tool")',
+    )
+  const attempts: string[] = []
+  manager.verifyConnection = async (kernel, route) => {
+    attempts.push(kernel + '/' + route)
+    if (kernel !== 'codex' || route !== 'acp') throw Error('failed initialization')
+  }
+  await manager.discover()
+  const list = await manager.request({ action: 'list' })
+  assert.equal(row(list, 'codex').route, 'acp')
+  assert.ok(row(list, 'codex').profileId)
+  assert.equal(row(list, 'claude').profileId, undefined)
+  assert.deepEqual(
+    attempts.filter((a) => a.startsWith('codex')),
+    ['codex/native', 'codex/acp'],
+  )
+  attempts.length = 0
+  await manager.discover()
+  assert.deepEqual(attempts, [])
+})
+
+test('the management page can refresh an initial list captured before handshake completion', async (t) => {
+  const { manager, dir } = fixture(t)
+  command(join(dir, binary('pi')), 'console.log("pi 1.2.3")')
+  const started = Promise.withResolvers<void>()
+  const connected = Promise.withResolvers<void>()
+  manager.verifyConnection = async () => {
+    started.resolve()
+    await connected.promise
+  }
+  const discovery = manager.discover()
+  await started.promise
+  try {
+    const pending = await manager.request({ action: 'list' })
+    assert.equal(pending.discovering, true)
+    assert.equal(row(pending, 'pi').profileId, undefined)
+  } finally {
+    connected.resolve()
+    await discovery
+  }
+  const ready = await manager.request({ action: 'list' })
+  assert.ok(!ready.discovering)
+  assert.ok(row(ready, 'pi').profileId)
 })

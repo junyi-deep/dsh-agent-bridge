@@ -1,8 +1,8 @@
-import { ui } from './client-state.ts'
 import { groupedModels } from './kernels.ts'
 import { Action } from './action.tsx'
 import { AgentIcon } from './icons.tsx'
-import { engine, type Engine } from '../shared/schema.ts'
+import { engine, profiles } from './profile-directory.ts'
+import type { Engine } from '../shared/schema.ts'
 import { createPortal } from 'react-dom'
 import { Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useState, useLayoutEffect, useEffect, useRef, useId } from 'react'
@@ -49,6 +49,7 @@ export function Choice({
   placeholder,
   onChange,
 }: Props) {
+  profiles.useValue()
   const menuId = 'sab-choice-' + useId().replace(/[^a-z0-9_-]/gi, '')
   const [local, setLocal] = useState(defaultValue ?? (placeholder ? undefined : items[0]?.id))
   const [open, setOpen] = useState(false)
@@ -70,18 +71,12 @@ export function Choice({
   const searchable = grouped || items.length >= 6
   const shown = searchable && term ? items.filter((x) => x.label.toLowerCase().includes(term)) : items
   const render = (x: Option) =>
-    x.provider ? (
+    x.provider || x.engine ? (
       <>
-        <AgentIcon agent={x.engine ?? engine(x.provider)} />
+        <AgentIcon agent={x.engine ?? engine(x.provider!)} />
         {(x.caption ?? x.label) && (
           <span>
-            {grouped &&
-            x.group &&
-            (x.group.id.includes('-account-') ||
-              x.group.id.endsWith('-native') ||
-              engine(x.group.id) === 'external')
-              ? x.group.label + ' · '
-              : ''}
+            {grouped && x.group && x.group.id !== 'dsh' ? x.group.label + ' · ' : ''}
             {x.caption ?? x.label}
           </span>
         )}
@@ -93,7 +88,7 @@ export function Choice({
     ...x,
     label: (
       <MenuCaption label={x.label} hint={label + ' · ' + x.label}>
-        {grouped ? <span className="sat-model-name">{x.caption ?? x.label}</span> : render(x)}
+        {grouped ? <span className="sab-model-name">{x.caption ?? x.label}</span> : render(x)}
         {x.detail && <small>{x.detail}</small>}
       </MenuCaption>
     ),
@@ -111,9 +106,9 @@ export function Choice({
             label: (
               <MenuCaption label={hint} hint={hint} expanded={expanded}>
                 <AgentIcon agent={engine(provider)} />
-                <span className="sat-group-name">{group.label}</span>
-                <span className="sat-group-value">{current}</span>
-                <span className="sat-group-count">{count}</span>
+                <span className="sab-group-name">{group.label}</span>
+                <span className="sab-group-value">{current}</span>
+                <span className="sab-group-count">{count}</span>
                 <Glyph name="down" />
               </MenuCaption>
             ),
@@ -126,7 +121,7 @@ export function Choice({
     <>
       {name && <input type="hidden" name={name} disabled={disabled} value={selected?.id ?? ''} />}
       <Menu
-        className="sat-choice"
+        className="sab-choice"
         listClassName={menuId}
         open={open && !disabled && !!items.length}
         portal
@@ -166,7 +161,7 @@ export function Choice({
         anchor={
           <Action
             type="button"
-            className="sat-trigger"
+            className="sab-trigger"
             aria-label={label + '，' + caption}
             aria-haspopup="menu"
             aria-expanded={open && !disabled && !!items.length}
@@ -199,7 +194,7 @@ export function Choice({
 // DSH owns the actual menuitem button. Anchor its hint to the full row,
 // not to the small logo nested inside the item label.
 let dismissMenuHint: (() => void) | undefined
-function MenuCaption({
+export function MenuCaption({
   hint,
   label,
   children,
@@ -302,7 +297,7 @@ function MenuCaption({
     <span
       hidden={!!clear}
       ref={ref}
-      className={clear ? undefined : ui + '-agent-choice'}
+      className={clear ? undefined : 'sab-agent-choice'}
       data-expanded={expanded}
       aria-label={label}
     >
@@ -311,7 +306,7 @@ function MenuCaption({
         createPortal(
           <span
             role="tooltip"
-            className={ui + '-choice-hint'}
+            className="sab-choice-hint"
             style={{
               left: Math.max(8, Math.min(bounds.left, innerWidth - 308)),
               ...(bounds.top > innerHeight / 2

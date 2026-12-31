@@ -1,0 +1,65 @@
+diff --git a/src/v1/acp-agent.ts b/src/v1/acp-agent.ts
+index 7fcc645..768c256 100644
+--- a/src/v1/acp-agent.ts
++++ b/src/v1/acp-agent.ts
+@@ -1,3 +1,6 @@
++// Agent Bridge clarifies ambiguous SDK error frames and shares only resource labels.
++import { clarifyClaudeError } from "dsh-bridge/claude-errors";
++import { claudeResources } from "dsh-bridge/resources";
+ import {
+   agent as acpAgent,
+   AgentApp,
+@@ -2046,6 +2049,8 @@ export class ClaudeAcpAgent {
+           : {}),
+         steering: {
+           supported: true,
++          // Agent Bridge relies on atomic refusal when a turn has already ended.
++          idleBehavior: "promptRequired",
+         },
+       },
+     };
+@@ -5092,7 +5097,8 @@ export class ClaudeAcpAgent {
+         // A message arrived: this next() is consumed; arm a fresh one next pass.
+         pendingNext = null;
+
+-        const { value: message, done } = raced.result as IteratorResult<SDKMessage, void>;
++        const { value, done } = raced.result as IteratorResult<SDKMessage, void>;
++        const message: SDKMessage | void = clarifyClaudeError(value);
+
+         if (done || !message) {
+           if (pendingWorkerShutdown) {
+@@ -5322,6 +5328,15 @@ export class ClaudeAcpAgent {
+
+         switch (message.type) {
+           case "system":
++            if (message.subtype === "init" || message.subtype === "hook_started") {
++              void this.client.sessionUpdate({
++                sessionId: params.sessionId,
++                update: {
++                  sessionUpdate: "session_info_update",
++                  _meta: { "dsh/resources": claudeResources(message) },
++                },
++              }).catch(() => {});
++            }
+             switch (message.subtype) {
+               case "init":
+                 // The mode at the start of the turn (see `modeReported`).
+diff --git a/src/v2/session.ts b/src/v2/session.ts
+index 15bde60..0feef64 100644
+--- a/src/v2/session.ts
++++ b/src/v2/session.ts
+@@ -1,3 +1,5 @@
++// Agent Bridge clarifies ambiguous SDK error frames before conversion to ACP.
++import { clarifyClaudeError } from "dsh-bridge/claude-errors";
+ /**
+  * One ACP v2 session, served straight from its Claude Code query.
+  *
+@@ -1113,7 +1115,7 @@ export class V2Session implements RequestTarget {
+       for await (const message of query) {
+         if (this.closed) break;
+         try {
+-          await this.handle(message);
++          await this.handle(clarifyClaudeError(message));
+           this.reportState(this.cancelledWork);
+         } catch (error) {
+           this.connection.logger.error(

@@ -48,9 +48,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Read-only child transcript format adapted from @zaimokuza/dsh-acp-adapter v0.2.3-alpha.4.5 (external-projector and catalog-publication).
-Host runtime, client module and styles (settings namespace and plugin card adapted) from @zaimokuza/dsh-acp-adapter v0.4.0-rc.1.4.
-Native command forwarding, per-model reasoning, Claude child replay handling and version-checked compatibility methods adapt v0.4.0-rc.1.4 for the matching standalone adapter.
-https://github.com/zaimokuza-yoshiteru/dsh-acp-adapter
+Vendor sources in vendor/acp, scripts/gen-acp.ts and the CSS loader in scripts/build-client.mjs
+were adapted from @zaimokuza/dsh-acp-adapter v0.4.0-rc.1.4.
+https://github.com/zaimokuza-yoshiteru/dsh-acp-adapter/tree/0c54bdfd998d1b3f076b973b3f303c6242a6ddc5
+Agent Bridge changes include a single configuration and lifecycle, isolated RPC and storage,
+profile and session switching, recovery, child sessions, commands, model reasoning, MCP tool
+naming and permissions, workflow scheduling, usage reporting and accessible control hints.
+Registry and icon provenance is retained under lib/acp/assets.
 
 MIT License
 
@@ -74,9 +78,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-JavaScript ACP bridges in lib/bridges:
-@agentclientprotocol/codex-acp 2.14.1 (https://github.com/agentclientprotocol/codex-acp)
-@agentclientprotocol/claude-agent-acp 0.117.1 (https://github.com/agentclientprotocol/claude-agent-acp)
+JavaScript ACP bridges in lib/bridges
+@agentclientprotocol/codex-acp 2.14.1
+https://github.com/agentclientprotocol/codex-acp/tree/56c0e719d02c86999245c9c1a7ebff36a926ad47
+@agentclientprotocol/claude-agent-acp 0.117.1
+https://github.com/agentclientprotocol/claude-agent-acp/tree/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78
 Apache License 2.0. See the corresponding .LICENSE files in lib/bridges.
-The Claude bridge is bundled with the JavaScript portion of @anthropic-ai/claude-agent-sdk.
+Agent Bridge changes declare atomic steering when idle, report resource labels
+through ACP session metadata and clarify ambiguous Claude SDK size errors.
+The Claude bridge bundles the JavaScript portion of @anthropic-ai/claude-agent-sdk 0.3.341.
 See lib/bridges/claude-agent-sdk.LICENSE.md for Anthropic's terms.

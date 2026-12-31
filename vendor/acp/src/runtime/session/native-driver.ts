@@ -1,0 +1,50 @@
+import type * as Protocol from '@agentclientprotocol/sdk/unstable'
+import type { AcpAgentProcess } from '../process/agent-process.ts'
+
+// Host callbacks, not a message dispatcher. The session runtime already
+// understands these value shapes, including MCP leases and tool updates.
+export type NativeKernel = 'claude' | 'codex'
+export type NativePipe = Pick<AcpAgentProcess, 'stdin' | 'stdout' | 'exitPromise' | 'close'>
+export interface NativeLaunch {
+  cwd: string
+  servers: readonly Protocol.McpServer[]
+  source: string | undefined
+  cursor: string | undefined
+  fork: boolean
+  replay: boolean
+  cursors: boolean
+  children: boolean
+  spawn(args: string[], env?: NodeJS.ProcessEnv): NativePipe
+  update(notification: Protocol.SessionNotification): void
+  permission(
+    request: Protocol.RequestPermissionRequest,
+    signal: AbortSignal,
+  ): Promise<Protocol.RequestPermissionResponse>
+  ask(request: Protocol.CreateElicitationRequest, signal: AbortSignal): Promise<Protocol.CreateElicitationResponse>
+  disconnect(): void
+}
+export interface NativeDriver {
+  readonly id: string
+  readonly configOptions: Protocol.SessionConfigOption[]
+  ready(): Promise<void>
+  configure(id: string, value: unknown): Promise<Protocol.SetSessionConfigOptionResponse>
+  prompt(input: Protocol.ContentBlock[]): Promise<Protocol.PromptResponse>
+  owns(id: string): boolean
+  cancel(id: string): Promise<void>
+  close(): Promise<void> | undefined
+}
+export type NativeDriverFactory = (
+  kernel: NativeKernel,
+  launch: NativeLaunch,
+  env: Record<string, string>,
+) => NativeDriver
+
+export class NativeRequestError extends Error {
+  constructor(
+    readonly code: number,
+    message: string,
+    readonly data?: unknown,
+  ) {
+    super(message)
+  }
+}

@@ -1,44 +1,16 @@
 import assert from 'node:assert/strict'
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { after, before, test } from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { join } from 'node:path'
+import { test } from 'node:test'
 
-const {
-  advertiseAtomicSteering,
-  buildRuntimeBridge,
-  compactReceipt,
-  compactionStatus,
-  runtimeView,
-  turnOutcome,
-} = await import(new URL('../scripts/acp-runtime-bridge.mjs', import.meta.url).href)
-const { reserveSteering } = await import(new URL('../scripts/acp-recovery.mjs', import.meta.url).href)
-const root = dirname(fileURLToPath(import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')))
-const dest = await mkdtemp(join(dirname(root), '.sat-runtime-'))
-const moduleAt = (file: string) => import(pathToFileURL(join(dest, 'lib', file + '.js')).href)
-before(async () => {
-  await writeFile(join(dest, 'package.json'), '{"type":"module"}')
-  await cp(join(root, 'lib'), join(dest, 'lib'), {
-    recursive: true,
-    filter: (file) => !file.endsWith('.map') && !file.endsWith('.d.ts'),
-  })
-  await buildRuntimeBridge(dest)
-})
-after(() => rm(dest, { recursive: true, force: true }))
-
-test('only pinned bridges implementing atomic refusal may advertise steering', async () => {
-  for (const [name, entry] of [
-    ['codex-acp', 'index'],
-    ['claude-agent-acp', 'v1/acp-agent'],
-  ] as const) {
-    const dir = dirname(fileURLToPath(import.meta.resolve('@agentclientprotocol/' + name + '/package.json')))
-    const text = await readFile(join(dir, 'dist', entry + '.js'), 'utf8')
-    assert.match(advertiseAtomicSteering(text), /supported: true, idleBehavior: "promptRequired"/)
-    assert.throws(() => advertiseAtomicSteering(text.replaceAll('noRunningTurn', 'other')))
-  }
-})
-
+const { compactReceipt, compactionStatus, runtimeView, turnOutcome } = await import(
+  new URL('../lib/acp/lib/contract/runtime.mjs', import.meta.url).href
+)
+const { reserveSteering } = await import(
+  new URL('../lib/acp/lib/contract/recovery.mjs', import.meta.url).href
+)
+const moduleAt = (file: string) => import(new URL('../lib/acp/lib/' + file + '.js', import.meta.url).href)
 test('steering requires atomic idle refusal, a live dispatch proof, and a positive ACK', async () => {
   const { AcpClientConnection } = await moduleAt('protocol/v1/connection')
   const connection = Object.create(AcpClientConnection.prototype)
@@ -87,7 +59,7 @@ test('steering requires atomic idle refusal, a live dispatch proof, and a positi
 test('an interrupted dispatch rejects every prior message, including steered inputs after restart', async (t) => {
   const { createAcpSidecar } = await moduleAt('persistence/sidecar')
   const { DispatchLedger } = await moduleAt('runtime/session/dispatch-ledger')
-  const dir = await mkdtemp(join(tmpdir(), 'sat-runtime-'))
+  const dir = await mkdtemp(join(tmpdir(), 'bridge-runtime-'))
   let store = createAcpSidecar({ root: dir })
   t.after(async () => {
     store.dispose()

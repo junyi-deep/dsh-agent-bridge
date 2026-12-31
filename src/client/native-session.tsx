@@ -1,5 +1,6 @@
+import { fallbackUsage, type Pressure } from './context-meter.ts'
 import { ToolCards } from './tool-cards.tsx'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { BridgeChild } from '../shared/bridge-children.ts'
 import type { SessionResources, SessionView } from '../shared/bridge-session.ts'
@@ -7,7 +8,7 @@ import type { ThreadsResult } from '../shared/threads.ts'
 import type { ThreadActions } from './threads.tsx'
 import { AgentIcon } from './icons.tsx'
 import { kernelName } from './kernels.ts'
-import { engine } from '../shared/schema.ts'
+import { engine } from './profile-directory.ts'
 import { Action, Disclosure } from './action.tsx'
 import { Glyph, IconAction } from './glyph.tsx'
 
@@ -186,8 +187,9 @@ function ChildRows({
   )
 }
 
-type Props = { sid: string; provider: string; locked: boolean; actions: ThreadActions }
-export function NativeSession({ sid, provider, locked, actions }: Props) {
+type Props = { sid: string; provider: string; locked: boolean; actions: ThreadActions; pressure: Pressure }
+export function NativeSession({ sid, provider, locked, actions, pressure }: Props) {
+  const host = useSyncExternalStore(pressure.subscribe, pressure.getSnapshot)
   const anchor = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLElement>(null)
   const [tab, select] = useState<'活动' | '资源' | '原生记录'>()
@@ -203,6 +205,7 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
   const visible = !!tab
   const runtime = data?.runtime
   const usage = runtime?.usage
+  const fallback = fallbackUsage(host, data)
   const selected = log?.turns?.find((r) => r.seq === point)
   const active =
     locked || !!data?.children.some((c) => ['running', 'cancelling', 'waiting'].includes(c.state))
@@ -343,7 +346,7 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
   const children = data?.children ?? []
   const pendingStop = children.some((c) => c.state === 'cancelling')
   return (
-    <span className="sat-link-trigger" ref={anchor}>
+    <span className="sab-link-trigger" ref={anchor}>
       <IconAction
         name="stack"
         label="原生会话 · 子代理、上下文和分支"
@@ -357,7 +360,7 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
             ref={panel}
             role="dialog"
             aria-label="原生会话"
-            className="sab sat-threads sab-session"
+            className="sab sab-threads sab-session"
             onKeyDown={(e) => {
               if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
                 e.stopPropagation()
@@ -416,6 +419,18 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
               {!error && !(tab === '原生记录' ? log : data) && <p>正在同步…</p>}
               {tab === '活动' && data && (
                 <>
+                  {fallback && (
+                    <div className="sab-runtime">
+                      <div>
+                        {usage ? '内核上下文' : '上次内核上下文'}{' '}
+                        {Math.round((fallback.used * 1000) / fallback.size) / 10}%
+                        <small>
+                          {fallback.used.toLocaleString()} / {fallback.size.toLocaleString()} tokens
+                        </small>
+                      </div>
+                      <progress value={fallback.used} max={fallback.size} aria-label="内核上下文用量" />
+                    </div>
+                  )}
                   {runtime && (
                     <div className="sab-runtime">
                       <div>
@@ -425,20 +440,6 @@ export function NativeSession({ sid, provider, locked, actions }: Props) {
                             (runtime.steering ? '支持运行中追加' : '可在下一轮发送')}
                         </small>
                       </div>
-                      {usage && usage.size > 0 && (
-                        <>
-                          <div>
-                            上下文 {Math.round((usage.used * 100) / usage.size)}%{' '}
-                            <small>
-                              {usage.used.toLocaleString()} / {usage.size.toLocaleString()}
-                            </small>
-                          </div>
-                          <small>
-                            可用预算 {Math.max(0, usage.size - usage.used).toLocaleString()} tokens
-                          </small>
-                          <progress value={usage.used} max={usage.size} aria-label="上下文用量" />
-                        </>
-                      )}
                       {((runtime.compact && usage) || !!data.threshold) && (
                         <div className="sab-budget" role="group" aria-label="自动压缩阈值">
                           <small>自动压缩</small>

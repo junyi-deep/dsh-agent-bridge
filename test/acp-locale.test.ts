@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Context } from '@deepseek-ai/cordis'
-import type { AcpAgentSessionSnapshotView } from '@zaimokuza/dsh-acp-adapter/client'
+import type { AcpAgentSessionSnapshotView } from 'dsh-agent-bridge.protocol/client'
 import { chineseAcpControls, installAcpLocale } from '../src/client/acp-locale.tsx'
 
 const snapshot: AcpAgentSessionSnapshotView = {
@@ -80,7 +80,7 @@ test('Ultracode shows next-turn choices without changing current values or unloc
 })
 
 test('grouped modes, booleans and collaboration options preserve provider values and custom labels', () => {
-  const profile = { value: 'permission-profile:plan', name: 'Plan', description: 'Team profile' }
+  const profile = { value: 'permission-profile:plan', name: 'Plan', description: 'Project profile' }
   const model = {
     id: 'model',
     name: 'Mode',
@@ -157,7 +157,7 @@ test('grouped modes, booleans and collaboration options preserve provider values
 })
 
 test('OpenCode and Pi controls leave unrecognized modes untouched', () => {
-  const custom = { id: 'build', name: 'Team build', description: 'User-defined mode' }
+  const custom = { id: 'build', name: 'Project build', description: 'User-defined mode' }
   const result = chineseAcpControls({
     ...snapshot,
     modes: [
@@ -169,7 +169,7 @@ test('OpenCode and Pi controls leave unrecognized modes untouched', () => {
   })
   assert.deepEqual(
     result.modes?.map((m) => m.name),
-    ['执行', '规划', '推理强度 · 高', 'Team build'],
+    ['执行', '规划', '推理强度 · 高', 'Project build'],
   )
   assert.equal(result.modes?.at(-1), custom)
 })
@@ -218,7 +218,7 @@ test('adapter load, language changes, reconnects and disposal retain one native 
   })
   slots.register(
     { name: 'root', children: { [slot]: { kind: 'list', scope: 'session' } } },
-    ({ renderSlot }) => renderSlot(slot),
+    ({ renderSlot }) => renderSlot(slot, {}),
   )
   const ctx = {
     slots,

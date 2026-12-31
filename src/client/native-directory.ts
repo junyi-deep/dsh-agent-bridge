@@ -1,6 +1,9 @@
-import type { AcpAgentSessionSnapshotView } from '@zaimokuza/dsh-acp-adapter/client'
+import type { AcpAgentSessionSnapshotView } from 'dsh-agent-bridge.protocol/client'
 import { commandName, commandToken, nativeSpelling } from '../shared/native-command.ts'
 import { builtins, commandCaption } from './command-captions.ts'
+import { acpRouteId } from '../../vendor/acp/src/contract/agent-config.ts'
+import type { Engine } from '../shared/schema.ts'
+import { engine } from './profile-directory.ts'
 import type { LocalCommand } from '../shared/bridge-remote.ts'
 
 export type NativeEntry = {
@@ -18,8 +21,9 @@ export function directoryFor(
     Pick<AcpAgentSessionSnapshotView, 'sessionId' | 'profileId' | 'nativeCommands' | 'freshness'> | undefined,
   preview: LocalCommand[],
   chinese = true,
+  kernel: Engine = engine(provider),
 ): NativeEntry[] {
-  if (view && (view.sessionId !== sid || 'acp-' + view.profileId !== provider)) return []
+  if (view && (view.sessionId !== sid || acpRouteId(view.profileId) !== provider)) return []
   const announced = view?.freshness === 'live' && view.nativeCommands
   const local = new Map(preview.map((row) => [row.name, row]))
   const commands = new Map<string, NativeEntry>()
@@ -36,7 +40,7 @@ export function directoryFor(
     commands.set(name, {
       name,
       kind,
-      ...(chinese ? commandCaption(provider, name, description, inputHint) : { description, inputHint }),
+      ...(chinese ? commandCaption(kernel, name, description, inputHint) : { description, inputHint }),
       connection,
     })
   }
@@ -44,7 +48,7 @@ export function directoryFor(
   if (announced) for (const item of announced.commands) add(item, announced.connectionId)
   else {
     for (const item of preview) add(item)
-    for (const [name, description] of builtins(provider)) add({ name, description })
+    for (const [name, description] of builtins(kernel)) add({ name, description })
   }
   return [...commands.values()]
 }

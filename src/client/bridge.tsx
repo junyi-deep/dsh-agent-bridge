@@ -1,3 +1,6 @@
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import { Action } from './action.tsx'
+import { Glyph } from './glyph.tsx'
 import { marketBridge } from './market.ts'
 import { commandToken } from '../shared/native-command.ts'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -7,7 +10,6 @@ import { ClaudeUsagePanel } from './claude-usage.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type { MainPanelId, PanelInfo, UsePanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-api-settings-controller/remote'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -20,14 +22,16 @@ import type {
   SessionSnapshot,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createPortal } from 'react-dom'
-import { useCallback, useState, useId } from 'react'
+import { useCallback, useEffect, useState, useId } from 'react'
+import { MainModelMenu } from './model-menu.tsx'
 import { KernelPicker } from './kernel-picker.tsx'
 import { installAcpLocale } from './acp-locale.tsx'
 import { installEffortLocale } from './effort-locale.tsx'
 import { installNativeCommands } from './native-commands.tsx'
 import { bundleName, contribution } from '../shared/bridge-remote.ts'
-import { names, engine, type Engine } from '../shared/schema.ts'
-import { Navigation, SidebarTip } from './navigation.tsx'
+import { engine, followProfiles, profiles } from './profile-directory.ts'
+import { names, type Engine } from '../shared/schema.ts'
+import { Navigation, SettingsTip } from './navigation.tsx'
 import { AgentIcon } from './icons.tsx'
 import { HistoryImport } from './history.tsx'
 import { Settings } from './settings.tsx'
@@ -49,7 +53,7 @@ export function SidebarAgent({ sessionId, agent }: { sessionId: string; agent: E
     [sessionId],
   )
   const mark = (
-    <span className="sat-session-agent" role="img" aria-label={names[agent]}>
+    <span className="sab-session-agent" role="img" aria-label={names[agent]}>
       <AgentIcon agent={agent} />
     </span>
   )
@@ -61,19 +65,23 @@ export function SidebarAgent({ sessionId, agent }: { sessionId: string; agent: E
   )
 }
 
-// Provided by the client build. The settings namespace belongs to the
-// embedded entry only. A standalone adapter mounts its own UI and RPC client.
 declare function bundledAcp(): { inject: string[]; apply(ctx: Context): Promise<() => Promise<void>> }
 
-export const name = 'agent-bridge-client'
-export const inject = ['slots', 'remote', 'uiWorkspace', 'sessions', 'layout']
+export const name = bundleName
+export const inject = ['slots', 'remote', 'uiWorkspace', 'sessions']
 export async function apply(ctx: Context) {
   await ctx.remote.$mount(contribution)
+  ctx.provide('agentBridgeModelMenu', {
+    component: (props: Omit<Parameters<typeof MainModelMenu>[0], 'refresh'>) => (
+      <MainModelMenu {...props} refresh={() => ctx.get('modelDirectories', false)?.refreshCatalog?.()} />
+    ),
+  })
+  followProfiles(ctx)
   installAcpLocale(ctx)
   installEffortLocale(ctx)
   ctx.inject(['configForms'], (scope) => {
     scope.effect(() =>
-      scope.configForms.whileServed(['sat-acp'], () => {
+      scope.configForms.whileServed([bundleName], () => {
         const fiber = scope.plugin(bundledAcp())
         return () => {
           void fiber.dispose()
@@ -86,19 +94,18 @@ export async function apply(ctx: Context) {
     const invalidateCommands = installNativeCommands(scope, remote)
     installThreads(scope, remote)
     installLive(scope, remote)
-    const adapter = optionalClient(scope, 'remote.dshAcp', (child) => child.remote.dshAcp as Adapter)
+    const adapter = optionalClient(scope, 'remote.bridgeAcp', (child) => child.remote.bridgeAcp as Adapter)
     const open = (id: string) =>
       scope.uiWorkspace.openSession(id as Parameters<typeof scope.uiWorkspace.openSession>[0])
     scope.inject(['remote.models'], (child) => {
-      const panel = bundleName as MainPanelId
       const pages = clientValue(0)
       const refresh = clientValue(0)
-      child.slots.inject('sidebar.panellist', () =>
+      child.slots.inject('settings.section.icon', () =>
         child.slots.register(
-          { name: 'sidebar.panellist', id: bundleName, order: 2, label: () => 'Agent 内核' },
+          { name: 'settings.section.icon', id: bundleName },
           function Mark({ size }: { size: number }) {
             return (
-              <SidebarTip size={size} label="设置默认内核、检测连接与导入会话">
+              <SettingsTip label="管理内核、账号和历史会话">
                 <svg
                   width={size}
                   height={size}
@@ -113,20 +120,19 @@ export async function apply(ctx: Context) {
                   <rect x="5" y="5" width="14" height="14" rx="3" />
                   <path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 10l2 2-2 2m4 0h2" />
                 </svg>
-              </SidebarTip>
+              </SettingsTip>
             )
           },
         ),
       )
-      child.slots.inject('main', () =>
+      child.slots.inject('settings.section', () =>
         child.slots.register(
-          { name: 'main', key: panel },
-          function BridgeHome({ usePanelInfo }: { usePanelInfo: UsePanelInfo }) {
-            const active = usePanelInfo((s: PanelInfo) => s.activePanelId === panel)
+          { name: 'settings.section', id: bundleName, order: 35, label: () => 'Agent 内核' },
+          function BridgeSettings({ close }: PropsRuntime<'settings.section'>) {
             const tab = pages.useValue()
             const revision = refresh.useValue()
             const id = useId()
-            if (!active) return null
+            useEffect(() => () => pages.publish(0), [])
             return (
               <div className="sab-frame">
                 <Navigation
@@ -146,6 +152,7 @@ export async function apply(ctx: Context) {
                   <div className="sab sab-home">
                     {tab === 0 && (
                       <Settings
+                        form={child.get('configForms', false)?.get(bundleName)}
                         revision={revision}
                         remote={remote}
                         adapter={adapter.read}
@@ -162,8 +169,16 @@ export async function apply(ctx: Context) {
                   hidden={tab !== 1}
                   tabIndex={0}
                 >
-                  <div className="sab sab-home sat-dashboard">
-                    {tab === 1 && <HistoryImport remote={remote} open={open} />}
+                  <div className="sab sab-home sab-dashboard">
+                    {tab === 1 && (
+                      <HistoryImport
+                        remote={remote}
+                        open={(sid) => {
+                          close()
+                          open(sid)
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
               </div>
@@ -174,10 +189,27 @@ export async function apply(ctx: Context) {
       const navigation = {
         open(page: 'history' | 'settings') {
           pages.publish(page === 'settings' ? 0 : 1)
-          child.layout.selectPanel(panel)
+          child.get('settingsNavigation')?.open({ section: bundleName })
         },
       }
       child.provide('agentBridgeNavigation', navigation)
+      child.slots.inject('plugins.bundle.config', () =>
+        child.slots.register({ name: 'plugins.bundle.config', key: bundleName }, function PluginSettings() {
+          return (
+            <div className="sab sab-plugin-settings">
+              <Action
+                title="管理本机内核、账号和默认模型，或导入历史会话"
+                className="main"
+                type="button"
+                onClick={() => navigation.open('settings')}
+              >
+                <Glyph name="设置" />
+                打开 Agent 内核
+              </Action>
+            </div>
+          )
+        }),
+      )
       child.provide(
         'agentBridgeMarketV1',
         marketBridge(remote, navigation, () => {
@@ -190,7 +222,7 @@ export async function apply(ctx: Context) {
       scope.slots.register(
         {
           name: 'conversation.session.panel.section',
-          id: 'sat-claude-usage',
+          id: 'bridge-claude-usage',
           order: 30,
           label: () => 'Token 用量 · Claude Code',
         },
@@ -203,8 +235,17 @@ export async function apply(ctx: Context) {
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection,
           )
           const running = useSession((s: SessionSnapshot) => s.running)
-          if ((selection?.lastUsed?.provider ?? selection?.next?.provider) !== 'acp-claude') return null
-          return <ClaudeUsagePanel key={sessionId} remote={remote} sid={sessionId} running={running} />
+          profiles.useValue()
+          const provider = selection?.lastUsed?.provider ?? selection?.next?.provider
+          if (!provider || engine(provider) !== 'claude') return null
+          return (
+            <ClaudeUsagePanel
+              key={sessionId + ':' + provider}
+              remote={remote}
+              sid={sessionId}
+              running={running}
+            />
+          )
         },
       ),
     )
@@ -213,7 +254,7 @@ export async function apply(ctx: Context) {
         const hero = name === 'conversation.hero.options'
         child.slots.inject(name, () =>
           child.slots.register(
-            { name, id: 'super-agent-kernel', order: hero ? -100 : 1 },
+            { name, id: 'agent-bridge-kernel', order: hero ? -100 : 1 },
             function Picker({ sessionId, useSession, useAccess }: PropsRuntime<typeof name>) {
               const subagent = useSession((s: SessionSnapshot) => s.subagent)
               const blank = useSession((s: SessionSnapshot) => s.blank)
@@ -228,6 +269,7 @@ export async function apply(ctx: Context) {
                   key={sessionId}
                   settings={() => scope.get('agentBridgeNavigation', false)?.open('settings')}
                   sid={sessionId}
+                  session={(scope.sessions as unknown as ISessions).binding(sessionId)?.session}
                   blank={blank}
                   locked={locked}
                   actions={{
@@ -258,7 +300,7 @@ export async function apply(ctx: Context) {
                           [{ type: 'text', text: commandToken(provider, 'compact') }],
                           'queue',
                           undefined,
-                          ('sat-command-' + crypto.randomUUID()) as SessionRequestId,
+                          ('bridge-command-' + crypto.randomUUID()) as SessionRequestId,
                         )
                       ).ok
                     },
@@ -288,19 +330,21 @@ export async function apply(ctx: Context) {
     })
     scope.slots.inject('sidebar.session.row.trailing', () =>
       scope.slots.register(
-        { name: 'sidebar.session.row.trailing', id: 'super-agent-logo', order: 10 },
+        { name: 'sidebar.session.row.trailing', id: 'agent-bridge-logo', order: 10 },
         function Logo({ sessionId, useSessions }: PropsRuntime<'sidebar.session.row.trailing'>) {
           const provider = useSessions(
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection?.next?.provider,
           )
+          profiles.useValue()
           return <SidebarAgent sessionId={sessionId} agent={engine(provider ?? '')} />
         },
       ),
     )
     scope.slots.inject('sidebar.session.row.hover', () =>
       scope.slots.register(
-        { name: 'sidebar.session.row.hover', id: 'super-agent-label', order: 10 },
+        { name: 'sidebar.session.row.hover', id: 'agent-bridge-label', order: 10 },
         function Label({ sessionId, useSessions }: PropsRuntime<'sidebar.session.row.hover'>) {
+          profiles.useValue()
           const m = useSessions(
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection?.next,
           )

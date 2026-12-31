@@ -9,6 +9,7 @@ const cache = new Map<string, { stamp: string; usage: ClaudeUsage }>()
 export async function localClaudeUsage(
   root: string,
   sid: string,
+  provider: string,
   wid: string,
   cwd: string,
   home = homedir(),
@@ -22,14 +23,15 @@ export async function localClaudeUsage(
     try {
       const row = db
         .prepare('SELECT acp_session_id, payload FROM bindings WHERE dsh_session_id=? AND acp_provider_id=?')
-        .get(sid, 'acp-claude')
+        .get(sid, provider)
       if (typeof row?.payload !== 'string' || typeof row.acp_session_id !== 'string') return null
       const binding = JSON.parse(row.payload)
       id = row.acp_session_id
       if (
         !/^[0-9a-f-]{36}$/i.test(id) ||
         binding.agentSessionId !== id ||
-        binding.provider !== 'acp-claude' ||
+        binding.provider !== provider ||
+        binding.profileId !== provider.slice(4) ||
         binding.executionHost !== 'local' ||
         binding.workspaceId !== wid ||
         binding.canonicalCwd !== resolve(cwd)

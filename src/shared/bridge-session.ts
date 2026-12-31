@@ -5,6 +5,7 @@ const scope = { sid: z.string().min(1).max(256), provider: z.string().regex(/^ac
 export const budgetThreshold = z.union([z.literal(0), z.literal(70), z.literal(80), z.literal(90)])
 export const toolActivity = z.strictObject({
   order: z.int().positive(),
+  origin: z.enum(['kernel', 'mcp', 'dsh']).optional(),
   kind: z.string(),
   name: z.string(),
   state: z.string(),
@@ -32,8 +33,10 @@ export const sessionResources = z.strictObject({
   agents: names.optional(),
   mcp: z.array(z.strictObject({ name: z.string(), status: z.string() })).optional(),
 })
+const contextUsage = z.strictObject({ used: z.int().nonnegative(), size: z.int().positive() })
 export const sessionView = z.strictObject({
   children: z.array(bridgeChild),
+  savedUsage: contextUsage.optional(),
   resources: sessionResources,
   threshold: budgetThreshold.optional(),
   runtime: z
@@ -42,7 +45,7 @@ export const sessionView = z.strictObject({
       followup: z.enum(['none', 'injecting', 'injected', 'promptRequired', 'unknown']),
       steering: z.boolean(),
       compact: z.boolean(),
-      usage: z.strictObject({ used: z.number(), size: z.number() }).optional(),
+      usage: contextUsage.optional(),
       compaction: z.enum(['running', 'completed', 'failed']).optional(),
     })
     .nullable(),

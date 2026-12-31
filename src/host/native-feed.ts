@@ -4,7 +4,6 @@ import { open, opendir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Line } from '../shared/threads.ts'
-import { productFor } from '../shared/profiles.ts'
 import { regular, visibleText } from './history-files.ts'
 
 type Kernel = 'codex' | 'claude'
@@ -16,10 +15,13 @@ const object = (item: unknown): item is Record<string, unknown> =>
   !!item && typeof item === 'object' && !Array.isArray(item)
 
 export function nativeProfile(ctx: Context, provider: string) {
-  const route = productFor(provider)
-  if (!route || route.account) return
-  const scope = ctx.get('satLocalAgents', false)?.commandScope?.(provider.slice(4))
-  if (scope && !scope.projectOnly && scope.kernel === route.kernel) return route.kernel
+  if (!provider.startsWith('acp-')) return
+  const profiles = ctx.get('bridgeProfiles', false)
+  const scope = profiles?.commandScope?.(provider.slice(4))
+  if (!scope || scope.projectOnly || (scope.kernel !== 'claude' && scope.kernel !== 'codex')) return
+  const identity = profiles?.lookup?.(provider)
+  if (!identity?.available || identity.account !== 'default' || identity.kernel !== scope.kernel) return
+  return scope.kernel
 }
 
 // Resolve an ID obtained from the host, never a client-provided path. Codex

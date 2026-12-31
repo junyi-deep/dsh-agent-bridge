@@ -1,12 +1,13 @@
 import { ContextBudgets } from './context-budget.ts'
 import { budgetThreshold } from '../shared/bridge-session.ts'
-import { KernelManager } from './manager.ts'
+import type { KernelManager } from './manager.ts'
 import type { Manage } from '../shared/bridge-remote.ts'
 import type { KernelId, ManagerRow, ManagerView } from '../shared/manager.ts'
 import { BridgeResources } from './bridge-resources.ts'
 import type {} from './bridge-runtime.ts'
 import type { SessionRequest, SessionView } from '../shared/bridge-session.ts'
 import { Threads } from './threads.ts'
+import { nativeProfile } from './native-feed.ts'
 import { localClaudeUsage } from './claude-usage.ts'
 import { link, type Link, type ThreadsRequest } from '../shared/threads.ts'
 import { SessionHistory } from './history.ts'
@@ -26,7 +27,7 @@ import {
   contribution,
   type DefaultModel,
 } from '../shared/bridge-remote.ts'
-import { fresh, type Result } from '../shared/schema.ts'
+import type { Result } from '../shared/schema.ts'
 import { registerBridgeCapabilities } from './bridge-capabilities.ts'
 import { NativeChildren } from './projection.ts'
 import { NativeHost } from './runtime.ts'
@@ -37,9 +38,10 @@ import { claudeLive } from './live-claude.ts'
 import { codexLive } from './live-codex.ts'
 import type { LiveRequest } from '../shared/live.ts'
 
-import { supportsNativeCommands, watchStandalone } from './standalone.ts'
-
-export const name = 'agent-bridge'
+import { createProfiles } from './profiles.ts'
+import { applyAdapter, registrationIssues, type BridgeConfig } from './acp.ts'
+export { Config } from './acp.ts'
+export const name = bundleName
 export const inject = [
   'typert',
   'storageDomain',
@@ -66,6 +68,7 @@ class BridgeService extends TypertRemoteService {
     private mailbox: LiveMailbox,
     private manager: KernelManager,
     private budgets: ContextBudgets,
+    private config: BridgeConfig,
   ) {
     super(ctx, serviceKey, { namespace })
   }
@@ -104,12 +107,19 @@ class BridgeService extends TypertRemoteService {
     const sent =
       request.action === 'cancel' ? ((await service?.cancel(sid, request.child)) ?? false) : undefined
     const children = (await service?.list(sid)) ?? []
+    const state = this.ctx.get('agentBridgeRuntime', false)
+    const runtime = state?.read(sid, provider) ?? null
+    const savedUsage =
+      !runtime?.usage && (!runtime || runtime.turn === 'idle')
+        ? await state?.savedUsage(sid, provider).catch(() => undefined)
+        : undefined
     if (!allowed()) return null
     return {
       children,
       sent,
       threshold: budgetThreshold.parse(this.budgets.read(sid, provider)),
-      runtime: this.ctx.get('agentBridgeRuntime', false)?.read(sid, provider) ?? null,
+      runtime,
+      savedUsage,
       resources: this.ctx.get('agentBridgeResources', false)?.read(sid, provider) ?? {},
     }
   }
@@ -127,38 +137,38 @@ class BridgeService extends TypertRemoteService {
   }
   async manage(request: Manage): Promise<ManagerView> {
     this.owner()
-    if (request.action === 'uninstall' || request.action === 'update') {
-      if (hasActiveKernel(this.ctx, request.kernel))
+    if (
+      request.action === 'deleteAccount' ||
+      request.action === 'uninstall' ||
+      request.action === 'update' ||
+      'profileId' in request
+    ) {
+      if (hasActiveKernel(this.ctx, request.kernel, 'profileId' in request ? request.profileId : undefined))
         return { rows: [], error: '请等待正在运行的会话和审批结束后再操作。' }
     }
     const state = await this.manager.request(request.action === 'attach' ? { action: 'list' } : request)
-    if (
-      !state.error &&
-      'kernel' in request &&
-      ['attach', 'add', 'select', 'route'].includes(request.action)
-    ) {
+    if (!state.error && request.action === 'attach') {
       const row = state.rows.find((r) => r.kernel === request.kernel)
-      if (
-        row &&
-        request.action === 'attach' &&
-        (row.active !== request.expectedActive || row.revision !== request.expectedRevision)
-      )
+      if (row && (row.active !== request.expectedActive || row.revision !== request.expectedRevision))
         return { ...state, error: '账号或配置已变更，请核对后重试。' }
       if (row)
         try {
           await activate(this.ctx, row)
+          return this.manager.request({ action: 'list', accounts: 'ensure' })
         } catch {
           return {
             ...state,
-            error: '未能启用此配置。请检查内置 ACP 是否开启、配置 ID 是否已占用以及写入权限。原绑定已保留。',
+            error: '未能启用此配置。请检查配置 ID 和写入权限。原绑定已保留。',
           }
         }
     }
+    if (request.action === 'list' && !state.error)
+      return { ...state, error: registrationIssues(this.ctx, this.config) }
     return state
   }
   async scanAgents() {
     this.owner()
-    return this.ctx.get('satLocalAgents', false)?.scan() ?? []
+    return this.ctx.get('bridgeProfiles', false)?.scan() ?? []
   }
   async claudeUsage({ sid }: { sid: string }) {
     this.owner()
@@ -166,31 +176,34 @@ class BridgeService extends TypertRemoteService {
     const workspace = ws.list().find((w) => w.sessionIds.some((id) => id === sid))
     if (!workspace || ws.archivedSessionIds.some((id) => id === sid)) return null
     const agent = this.ctx.agents.get(workspace.sessionIds.find((id) => id === sid)!)
-    if (agent?.session.header.origin === 'subagent') return null
+    if (!agent || agent.session.header.origin === 'subagent') return null
+    const provider = agent.session.requestHeader()?.config.provider ?? agent.model.current()?.provider
+    if (!provider || nativeProfile(this.ctx, provider) !== 'claude') return null
     const home = (this.ctx as unknown as { get(name: string): ((dir: string) => string) | undefined }).get(
       'dshHomePath',
     )
     return home
       ? localClaudeUsage(
-          home('dsh-acp'),
+          home('dsh-agent-bridge'),
           sid,
+          provider,
           workspace.id,
-          agent?.session.header.cwd ?? ws.environments.mainDirectory(workspace.defaultEnvironmentId),
+          agent.session.header.cwd ?? ws.environments.mainDirectory(workspace.defaultEnvironmentId),
         )
       : null
   }
   async commandPreview({ sid, provider }: { sid: string; provider: string }) {
     this.owner()
-    if (!supportsNativeCommands(this.ctx, provider)) return null
+    if (!this.ctx.get('agentBridgeV1', false)?.describe(provider)) return null
     const ws = this.ctx.workspaceRegistry
     const workspace = ws.list().find((w) => w.sessionIds.some((id) => id === sid))
     if (!workspace || ws.archivedSessionIds.some((id) => id === sid)) return null
     const agent = this.ctx.agents.get(workspace.sessionIds.find((id) => id === sid)!)
     const active = agent?.model.current()?.provider
     if (agent?.session.header.origin === 'subagent' || (active && active !== provider)) return null
-    const scope = this.ctx.get('satLocalAgents', false)?.commandScope?.(provider.slice(4))
+    const scope = this.ctx.get('bridgeProfiles', false)?.commandScope?.(provider.slice(4))
     // [] retains the live commands returned by this connection. Never guess
-    // local directories for a standalone adapter or a customized launch.
+    // local directories for a customized launch.
     if (!scope || this.ctx.get('agentBridgeV1', false)?.describe(provider)?.engine !== scope.kernel) return []
     return localCommands(
       provider,
@@ -225,7 +238,7 @@ class BridgeService extends TypertRemoteService {
   }
   async snapshot() {
     this.owner()
-    return { ...(await this.host.catalog()), data: fresh(), pluginVersion }
+    return { ...(await this.host.catalog()), pluginVersion }
   }
 }
 declare module '@deepseek-ai/cordis' {
@@ -234,24 +247,33 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-export function hasActiveKernel(ctx: Context, kernel: KernelId) {
-  const local = ctx.get('satLocalAgents', false)
+export function hasActiveKernel(ctx: Context, kernel: KernelId, profileId?: string) {
+  const local = ctx.get('bridgeProfiles', false)
   return ctx.agents.list().some((agent) => {
     if (agent.status === 'idle' && !agent.inbox.nextTurn.length && !agent.inbox.nextStep.length) return false
     const provider = agent.model.current()?.provider
     if (!provider?.startsWith('acp-')) return false
     const id = provider.slice(4)
+    if (profileId) return id === profileId
     return id === kernel || local?.kind(id) === kernel
   })
 }
 
 async function activate(ctx: Context, row: ManagerRow) {
-  const service = ctx.get('satLocalAgents', false)
-  if (!service?.activate) throw Error('Bundled adapter required')
+  const service = ctx.get('bridgeProfiles', false)
+  if (!service?.activate) throw Error('Agent Bridge configuration is unavailable')
   await service.activate(row)
 }
-export async function apply(ctx: Context) {
-  const manager = new KernelManager()
+export async function apply(ctx: Context, config: BridgeConfig) {
+  ctx.inject(['settings' as never], (scope) => {
+    const settings = scope.get('settings' as never) as unknown as {
+      configure(options: { auto: boolean }, owner: typeof ctx.fiber): () => void
+    }
+    scope.effect(() => settings.configure({ auto: false }, ctx.fiber))
+  })
+  const profiles = createProfiles(ctx, config)
+  ctx.provide('bridgeProfiles', profiles)
+  const manager = profiles.manager
   manager.beforePublish = (kernel) => {
     if (hasActiveKernel(ctx, kernel)) throw Error('Kernel in use')
   }
@@ -261,8 +283,10 @@ export async function apply(ctx: Context) {
     if (row) await activate(ctx, row)
   }
   ctx.effect(() => () => manager.dispose())
-  ctx.provide('agentBridgeResources', new BridgeResources())
-  watchStandalone(ctx)
+  ctx.provide('agentBridgeResources', new BridgeResources(ctx))
+  ctx.inject(['subprocess', 'dshHomePath', 'attachments'] as never[], async (scope) => {
+    await applyAdapter(scope, config, profiles)
+  })
   const abort = new AbortController()
   ctx.effect(() => () => abort.abort())
   const budgetStore = await ctx.storageDomain.open(
@@ -301,7 +325,7 @@ export async function apply(ctx: Context) {
   const histories = new SessionHistory(ctx, host)
   const links = await ctx.storageDomain.open(
     defineDomain({
-      name: 'super_agent_threads',
+      name: 'agent_bridge_threads',
       version: 1,
       tables: { links: domainTable<string, Link>(link) },
     }),
@@ -328,14 +352,14 @@ export async function apply(ctx: Context) {
         'dshHomePath',
       )
       if (!home) throw Error('DSH home unavailable')
-      return boundNativeIds(home('dsh-acp'))
+      return boundNativeIds(home('dsh-agent-bridge'))
     },
     abort.signal,
   )
   const fiber = ctx.plugin(
     class extends BridgeService {
       constructor(scope: Context) {
-        super(scope, host, histories, threads, mailbox, manager, budgets)
+        super(scope, host, histories, threads, mailbox, manager, budgets, config)
       }
     },
   )
@@ -353,9 +377,16 @@ export async function apply(ctx: Context) {
   await fiber
   ctx.on(
     'agent/pre-step',
-    async ({ agent, modelSelection, signal, step }, next) => {
+    async ({ agent, modelSelection, signal, step, messages }, next) => {
       const previous = agent.session.requestHeader()?.config.provider
-      if (!threads.allowRoute(agent, modelSelection, previous)) {
+      if (
+        !threads.allowRoute(
+          agent,
+          modelSelection,
+          previous,
+          step === 1 && messages?.some((m) => m.source.kind === 'user'),
+        )
+      ) {
         ctx.logger.warn('Kernel switch is not authorized for this session.')
         return { kind: 'reject' }
       }
@@ -363,7 +394,7 @@ export async function apply(ctx: Context) {
       if (decision.kind !== 'enter' || signal.aborted) return decision
       const inputs = decision.messages.filter((m) => m.source.kind === 'user')
       const delegation = inputs.some((item) =>
-        item.content.some((c) => c.type === 'text' && /\[\[sat-delegate:[a-f0-9-]{36}\]\]/.test(c.text)),
+        item.content.some((c) => c.type === 'text' && /\[\[bridge-delegate:[a-f0-9-]{36}\]\]/.test(c.text)),
       )
       const direct = inputs[0]?.source
       if (
@@ -374,7 +405,7 @@ export async function apply(ctx: Context) {
           direct.kind !== 'user' ||
           !('rpcId' in direct) ||
           (direct.principal && direct.principal.kind !== 'owner') ||
-          String(direct.rpcId).startsWith('sat-command-'))
+          String(direct.rpcId).startsWith('bridge-command-'))
       )
         throw Error('请将模型委派单独发送，不能混入命令或插话。')
       if (step !== 1) return decision
@@ -384,8 +415,8 @@ export async function apply(ctx: Context) {
       // Keep the namespace through DSH's command and skill matching. Restore
       // the selected spelling only on the addressed, direct user message.
       const first = m.content[0]
-      if (typeof m.source.rpcId === 'string' && m.source.rpcId.startsWith('sat-command-')) {
-        if (!supportsNativeCommands(ctx, modelSelection.provider) || first?.type !== 'text')
+      if (typeof m.source.rpcId === 'string' && m.source.rpcId.startsWith('bridge-command-')) {
+        if (!ctx.get('agentBridgeV1', false)?.describe(modelSelection.provider) || first?.type !== 'text')
           return { kind: 'reject' }
         const text = unwrapCommand(modelSelection.provider, first.text)
         if (!text) return { kind: 'reject' }
@@ -409,7 +440,7 @@ export async function apply(ctx: Context) {
     { global: true },
   )
   ctx.tools.register({
-    name: 'super_team_history',
+    name: 'agent_bridge_history',
     host: 'independent',
     description:
       'Search prior segments of this session before its handoff. Returns bounded untrusted text [ordinal,role,text] without tools, current segment, or other branches. Use before for earlier messages.',

@@ -40,7 +40,7 @@ test(
   'Windows resolves actual files with stale PATH, honours overrides and skips unrelated workspaces',
   { skip: process.platform !== 'win32' },
   async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'SAT CLI 安装 '))
+    const dir = await mkdtemp(join(tmpdir(), 'Bridge CLI 安装 '))
     t.after(() => rm(dir, { recursive: true, force: true }))
     const host = { Path: '', APPDATA: dir, LOCALAPPDATA: dir, USERPROFILE: dir, PNPM_HOME: join(dir, 'pnpm') }
     for (const [cli, file] of [

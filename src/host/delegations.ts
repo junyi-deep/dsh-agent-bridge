@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { KernelId } from '../shared/manager.ts'
 
 export type Activity = {
   dshSessionId: string
@@ -40,7 +41,7 @@ const opencode = z.object({
 
 // Only accept confirmed outcomes from the bound parent. Never infer lineage from
 // assistant text or a title, or promote a successful spawn to task completion.
-export function collect(provider: string, sid: string, binding: string, rows: Activity[]): Delegation[] {
+export function collect(kernel: KernelId, sid: string, binding: string, rows: Activity[]): Delegation[] {
   const latest = new Map<string, Activity>()
   for (const row of rows) {
     if (row.kind !== 'tool' || row.dshSessionId !== sid || row.ownerDshSessionId !== sid) continue
@@ -56,7 +57,7 @@ export function collect(provider: string, sid: string, binding: string, rows: Ac
     } catch {
       continue
     }
-    if (provider === 'acp-codex') {
+    if (kernel === 'codex') {
       const parsed = codex.safeParse(raw)
       if (!parsed.success) continue
       const input = parsed.data.rawInput
@@ -84,7 +85,7 @@ export function collect(provider: string, sid: string, binding: string, rows: Ac
           end: row.time,
         })
       }
-    } else if (provider === 'acp-opencode') {
+    } else if (kernel === 'opencode') {
       const parsed = opencode.safeParse(raw)
       if (!parsed.success) continue
       const { rawInput: input, rawOutput: output } = parsed.data

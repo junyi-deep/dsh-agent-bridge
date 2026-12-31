@@ -5,7 +5,9 @@ import { appendFile, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'no
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Context } from '@deepseek-ai/cordis'
+import { eventObserver } from './fixtures/event-observer.ts'
+import { freshSession } from './fixtures/session.ts'
+import { Context } from '@deepseek-ai/cordis'
 import { SessionId, buildSessionHeader, checkSessionLog } from '@deepseek-ai/dsh-session'
 import { Session } from '@deepseek-ai/dsh-session-store'
 import { historyRows, pendingHistory, SessionHistory } from '../src/host/history.ts'
@@ -14,7 +16,7 @@ import { historyPage, historyRequest, historyResult, type HistoryRequest } from 
 import type { NativeHost } from '../src/host/runtime.ts'
 
 async function project(t: TestContext) {
-  const home = await realpath(await mkdtemp(join(tmpdir(), 'sat-history-')))
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'bridge-history-')))
   t.after(() => rm(home, { force: true, recursive: true }))
   const cwd = join(home, 'workspace')
   await mkdir(cwd)
@@ -185,6 +187,30 @@ test('sort, paging and filters honor workspace, agent, date and message matches'
   assert.equal(last.rows[0]?.archived, true)
 })
 
+function historyProfiles() {
+  const ids = new Map([
+    ['claude/acp', 'acp-claude'],
+    ['claude/native', 'acp-claude-native'],
+    ['codex/acp', 'acp-codex'],
+  ])
+  return {
+    ids,
+    target({ kernel, route }: { kernel: string; route: string }, account: string) {
+      assert.equal(account, 'default')
+      const provider = ids.get(kernel + '/' + route)
+      return provider && { provider, kernel, route, account, available: true }
+    },
+    lookup(route: string) {
+      const key = [...ids].find(([, provider]) => provider === route)?.[0]
+      return key && { kernel: key.split('/')[0], account: 'default', available: true }
+    },
+    commandScope(id: string) {
+      const key = [...ids].find(([, provider]) => provider === 'acp-' + id)?.[0]
+      return key && { kernel: key.split('/')[0] }
+    },
+  }
+}
+
 function fakeHost(cwd: string, home: string, bound: boolean | string = false, parked = false) {
   // Use the session-store's own in-memory data implementation, avoiding any
   // writes to the local DSH database or starts of the user's installed CLIs.
@@ -204,6 +230,7 @@ function fakeHost(cwd: string, home: string, bound: boolean | string = false, pa
   let before!: Step
   let verifier!: Context['agentBridgeHistory']
   const agents = new Map<string, { session: Session }>()
+  const profiles = historyProfiles()
   const ctx = {
     agents,
     provide: (_key: string, value: Context['agentBridgeHistory']) => {
@@ -213,13 +240,13 @@ function fakeHost(cwd: string, home: string, bound: boolean | string = false, pa
       if (event === 'agent/pre-step') before = listener
     },
     get: (key: string) =>
-      key === 'satLocalAgents'
-        ? { commandScope: (id: string) => ({ kernel: id.replace(/-native$/, '') }) }
+      key === 'bridgeProfiles'
+        ? profiles
         : key === 'agentBridgeKernelSwitch' && parked
           ? { active: () => true, parked: () => [{ provider: bound, nativeId: 'claude-a' }] }
           : key === 'dshHomePath'
             ? (subdir: string) => join(home, subdir)
-            : key === 'dshAcp' && bound
+            : key === 'bridgeAcp' && bound
               ? {
                   recoverySnapshot: async () => ({
                     dshSessionId: 'live',
@@ -279,7 +306,7 @@ function fakeHost(cwd: string, home: string, bound: boolean | string = false, pa
     assert.deepEqual(decision.messages.at(-1), input)
     return decision.messages
   }
-  return { sessions, archived, selected, run, prepare, send, verifier }
+  return { sessions, archived, selected, run, prepare, send, verifier, profiles }
 }
 
 test('native continuation is idempotent, rechecks the writer and never injects a history excerpt', async (t) => {
@@ -311,6 +338,73 @@ test('native continuation is idempotent, rechecks the writer and never injects a
   assert.equal(await verifier.verify(first.sid, 'acp-claude', cwd), undefined)
 })
 
+test('a DSH listener sees a history import commit without replaying tools or sending responses to the model', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  await write(
+    '.claude/projects/w/a.jsonl',
+    claude,
+    {
+      ...claude,
+      type: 'assistant',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'old', name: 'Bash', input: { command: 'private' } }],
+      },
+    },
+    {
+      ...claude,
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'old', content: 'private' }] },
+    },
+  )
+  const ctx = new Context()
+  const { plugin, events, activity } = eventObserver()
+  const listener = ctx.plugin(plugin)
+  await listener
+  t.after(() => listener.dispose())
+  const committed: string[] = []
+  ctx.on('session/event', (_, event) => {
+    committed.push(event.type)
+  })
+  const sessionIds: string[] = []
+  ctx.provide('bridgeProfiles', historyProfiles() as never)
+  ctx.provide('workspaceRegistry', {
+    list: () => [{ id: 'w', title: 'test', sessionIds, defaultEnvironmentId: 'env' }],
+    environments: { mainDirectory: () => cwd },
+    archivedSessionIds: [],
+  } as never)
+  ctx.provide('llm', { resolveCallConfig: async () => ({}) } as never)
+  let session: Session | undefined
+  ctx.provide('sessionController', {
+    create: async ({ sessionId }: { sessionId: string }) => {
+      session = await freshSession(t, ctx, sessionId)
+      sessionIds.push(sessionId)
+      return { sessionId }
+    },
+  } as never)
+  const service = new SessionHistory(
+    ctx,
+    {
+      models: async () => ['m'],
+      agent: async () => ({ session, model: { select() {} } }),
+      rename: async () => {},
+    } as unknown as NativeHost,
+    home,
+  )
+  const list = await service.run({ action: 'list' })
+  assert(list.kind === 'list')
+  const id = list.rows[0]!.id
+  const view = await service.run({ action: 'preview', id, workspace: 'w' })
+  assert(view.kind === 'preview')
+  assert.doesNotMatch(JSON.stringify(view), /private/)
+  const request = { action: 'import', id, workspace: 'w', revision: view.revision, model: 'm' } as const
+  const first = await service.run(request)
+  assert.equal(first.kind, 'opened')
+  assert.deepEqual(await service.run(request), first)
+  assert.equal(committed.length, 1)
+  assert.deepEqual(events, [])
+  assert.deepEqual(activity, [])
+})
+
 test('double import uses one real DSH session record; it is not a fabricated turn and enters context once', async (t) => {
   const { home, cwd, write, claude } = await project(t)
   await write('.claude/projects/w/a.jsonl', claude)
@@ -328,7 +422,7 @@ test('double import uses one real DSH session record; it is not a fabricated tur
   assert.equal(session.deriveMessages().length, 0)
   assert.equal(pendingHistory(session, 'acp-pi'), undefined)
   assert.equal((await send('/help')).length, 1)
-  assert.equal((await send('native command', 'owner', 'sat-command-1')).length, 1)
+  assert.equal((await send('native command', 'owner', 'bridge-command-1')).length, 1)
   assert.equal((await send('read', 'guest')).length, 1)
   const first = await send('继续')
   assert.equal(first.length, 2)
@@ -376,6 +470,26 @@ test('default direct profiles keep active and parked owners, never adopting a cu
     assert(list.kind === 'list')
     assert.equal(list.rows[0]?.sid, undefined)
   }
+})
+
+test('history preview and pending excerpt stay with the exact local profile, even after recreation', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  await write('.claude/projects/w/a.jsonl', claude)
+  const { profiles, run, prepare, selected, send } = fakeHost(cwd, home)
+  const old = 'acp-p-2b363685-16f2-4320-9777-45bb1dad671e'
+  const replacement = 'acp-p-634e3d97-5443-4099-b993-c02d506a528f'
+  profiles.ids.set('claude/acp', old)
+  const stale = await prepare()
+  profiles.ids.set('claude/acp', replacement)
+  assert.equal((await run(stale)).kind, 'error')
+  assert.equal((await run(await prepare())).kind, 'opened')
+  assert.deepEqual(selected, [{ provider: replacement, model: 'm' }])
+  assert.equal((await send('next', 'owner', 'test', old)).length, 1)
+  assert.equal((await send('next', 'owner', 'test', replacement)).length, 2)
+  profiles.commandScope = () => undefined
+  assert.equal((await send('next', 'owner', 'test', replacement)).length, 1)
+  profiles.ids.delete('claude/acp')
+  assert.equal((await send('next', 'owner', 'test', replacement)).length, 1)
 })
 
 test('preview binds direct default-account choice to a revision and original thread, including excerpt consent', async (t) => {

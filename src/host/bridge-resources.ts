@@ -1,4 +1,6 @@
-import { ToolTimeline } from './tool-activity.ts'
+import type { Context } from '@deepseek-ai/cordis'
+import { scopeTarget, type Scoped } from '@deepseek-ai/dsh-scope'
+import { ToolTimeline, type ToolScope, type ToolEvent } from './tool-activity.ts'
 import type { SessionResources } from '../shared/bridge-session.ts'
 
 type Entry = {
@@ -34,7 +36,33 @@ const states = new Set([
 // Nothing here is used to authorize an action. Keep only the visible names,
 // never the original notification, recursively nested metadata or tool args.
 export class BridgeResources {
+  constructor(private ctx?: Context) {}
   private entries = new Map<string, Entry>()
+  prompt(scope: ToolScope, runtime: object, current: () => boolean) {
+    const { sessionId, provider } = scope
+    const existing = this.entries.get(sessionId)
+    const entry: Entry =
+      existing?.runtime.deref() === runtime && existing.provider === provider
+        ? existing
+        : { runtime: new WeakRef(runtime), current, provider, data: {} }
+    entry.tools ??= new ToolTimeline()
+    this.retain(sessionId, entry)
+    const agent = this.ctx?.get('agents', false)?.get(sessionId as never)
+    const receiver = scopeTarget({}, agent)
+    return entry.tools.prompt(scope, (event) => {
+      try {
+        this.ctx?.emit(receiver, 'dsh-agent-bridge/tool-activity', event)
+      } catch {
+        // Observation cannot block a tool, change its result, or trigger a retry.
+        this.ctx?.logger.warn('工具活动监听器出错。')
+      }
+    })
+  }
+  private retain(sid: string, entry: Entry) {
+    this.entries.delete(sid)
+    if (this.entries.size >= 128) this.entries.delete(this.entries.keys().next().value!)
+    this.entries.set(sid, entry)
+  }
   observe(
     sid: string,
     provider: string,
@@ -67,7 +95,7 @@ export class BridgeResources {
       const skillNames = commands
         .map((x) => x?.name)
         .filter((x) => typeof x === 'string' && /^(\$|skill:)/.test(x))
-      if (provider === 'acp-codex' || skillNames.length)
+      if (skillNames.length || this.ctx?.get('bridgeProfiles', false)?.lookup(provider)?.kernel === 'codex')
         data.skills = names(skillNames.map((s) => s.replace(/^(\$|skill:)/, '')))
     }
     for (const key of ['agents', 'hooks', 'skills'] as const) {
@@ -79,9 +107,7 @@ export class BridgeResources {
         .slice(0, 256)
         .filter((m) => valid(m?.name))
         .map((m) => ({ name: String(m.name), status: states.has(m.status) ? String(m.status) : 'unknown' }))
-    this.entries.delete(sid)
-    if (this.entries.size >= 128) this.entries.delete(this.entries.keys().next().value!)
-    this.entries.set(sid, { provider, runtime: new WeakRef(runtime), current, data, tools })
+    this.retain(sid, { provider, runtime: new WeakRef(runtime), current, data, tools })
   }
   read(sid: string, provider: string): SessionResources {
     const entry = this.entries.get(sid)
@@ -94,6 +120,9 @@ export class BridgeResources {
 }
 
 declare module '@deepseek-ai/cordis' {
+  interface Events {
+    'dsh-agent-bridge/tool-activity'(this: Scoped<object>, event: ToolEvent): void
+  }
   interface Context {
     agentBridgeResources: BridgeResources
   }

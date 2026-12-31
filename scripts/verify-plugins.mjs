@@ -1,26 +1,32 @@
-import { readFileSync, existsSync } from 'node:fs'
+import { verifyBridge } from './verify-bridges.mjs'
+import { parse } from 'yaml'
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createRequire, registerHooks } from 'node:module'
+import { createRequire } from 'node:module'
+import { verifyLifecycle } from './verify-lifecycle.mjs'
 import { verifyAcpSettings } from './verify-acp-settings.mjs'
 import { verifyAcpClient } from './verify-acp-client.mjs'
-// pnpm isolates undeclared DSH peers. In this dev-only import smoke test,
-// resolve those peers from the pinned adapter's own peer set. The installed
-// profile uses DSH's loader, never this hook.
-const peers = import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')
-registerHooks({
-  resolve(spec, context, next) {
-    if (spec.startsWith('@deepseek-ai/') && context.parentURL?.includes('/lib/acp/'))
-      return next(spec, { ...context, parentURL: peers })
-    return next(spec, context)
-  },
-})
 const read = (p) => readFileSync(p, 'utf8')
 const id = 'agent-bridge'
 const root = resolve('dist', id),
   pkg = JSON.parse(read(root + '/package.json'))
 const req = createRequire(root + '/package.json')
+// The test observer must never become a second shipped plugin, even in a bundle.
+for (const path of readdirSync(root, { recursive: true })) {
+  assert.doesNotMatch(path, /(^|[/\\])(?:test|fixtures)(?:[/\\]|$)|(?:event|web)-observer/)
+  const file = resolve(root, path)
+  if (statSync(file).isFile() && /\.(?:[cm]?js|json|ya?ml)$/.test(path))
+    assert.doesNotMatch(read(file), /bridge-(?:test-event|web)-observer/, path)
+}
+// A fresh install must include the same getting-started guide as the project.
+const guide = read(root + '/README.md')
+assert.equal(guide.trim(), read('README.md').split('## 版本和开发')[0].trim())
+for (const link of guide.matchAll(/\]\((docs\/[^)#]+)\)/g))
+  assert(read(root + '/' + link[1]).length, link[1])
+for (const file of ['LICENSE', 'NOTICE']) assert.equal(read(root + '/' + file), read(file))
+assert(guide.includes('默认账号') && guide.includes('高级设置'), 'Account and protocol choices are missing')
 const self = await import(pathToFileURL(req.resolve(pkg.name)))
 assert.equal(typeof self.apply, 'function')
 assert(!self.inject.includes('dshAcp'))
@@ -30,17 +36,38 @@ assert(!pkg.scripts && !pkg.devDependencies)
 for (const entry of Object.keys(pkg.exports))
   assert(existsSync(req.resolve(pkg.name + (entry === '.' ? '' : entry.slice(1)))))
 assert(client.includes('__ModuleLoader__'))
-assert.equal(self.name, 'agent-bridge')
-assert.match(patch, /id: sat-acp\s+name: dsh-agent-bridge\/acp/)
-assert.doesNotMatch(patch, /name: dsh-super-agent-team\b/)
-for (const file of ['lib/bridges/claude-agent-acp.js', 'lib/bridges/codex-acp.js', 'lib/host/acp-run.js'])
-  assert(read(root + '/' + file).length)
-assert.doesNotMatch(patch, /legacy-preset/)
-await import(pathToFileURL(req.resolve(pkg.name + '/acp')))
+assert.equal(self.name, 'dsh-agent-bridge')
+assert.deepEqual(parse(patch), [{ insert: [{ id: self.name, name: self.name, config: {} }] }])
+assert.deepEqual(Object.keys(pkg.exports).sort(), ['.', './client', './icon', './package.json'])
+assert.deepEqual(self.Config({}).agents.get(), {})
+const input = {
+  agents: {
+    broken: { command: 1, env: { TOKEN: 'invalid-entry' } },
+    work: { name: 'Work', command: 'codex-acp', runtime: 'codex' },
+    home: { name: 'Home', command: 'codex-acp', runtime: 'codex' },
+  },
+  kernels: { codex: { active: 'default' } },
+}
+const settings = self.Config(input)
+assert.deepEqual(Object.keys(settings.agents.get()), ['work', 'home'])
+assert.deepEqual(settings.kernels.get(), input.kernels)
+assert.equal(input.agents.broken.env.TOKEN, 'invalid-entry')
+assert.deepEqual(Object.keys(self.Config['~standard'].validate(input).value.agents.get()), ['work', 'home'])
+assert(read(root + '/lib/host/acp-run.js').length)
+const notice = read(root + '/NOTICE')
+for (const [name, version] of [['codex-acp', '2.14.1'], ['claude-agent-acp', '0.117.1']]) {
+  const path = root + '/lib/bridges/' + name
+  assert(read(path + '.js').length)
+  assert.match(read(path + '.LICENSE'), /Apache License/)
+  assert(notice.includes('@agentclientprotocol/' + name + ' ' + version))
+  assert.match(notice, new RegExp('github.com/agentclientprotocol/' + name + '/tree/[0-9a-f]{40}'))
+  await verifyBridge(root, name, version)
+}
+assert(read(root + '/lib/bridges/claude-agent-sdk.LICENSE.md').length)
 const fromAdapter = (path) => import(pathToFileURL(root + '/lib/acp/lib/' + path + '.js'))
 await verifyAcpSettings(fromAdapter)
 const { ACP_SETTINGS_NS } = await fromAdapter('contract/agent-config')
-assert.equal(ACP_SETTINGS_NS, 'sat-acp')
+assert.equal(ACP_SETTINGS_NS, self.name)
 verifyAcpClient(client, ACP_SETTINGS_NS, pkg.name)
 const { RequestError } = await import('@agentclientprotocol/sdk')
 const { AcpClientError } = await fromAdapter('protocol/v1/errors')
@@ -67,4 +94,5 @@ assert.match(
   retryableRestoreMessage(failure(-32600, { reason: 'model_provider_mismatch' }), 'zh', true),
   /服务商/,
 )
-console.log('Agent Bridge manifest, DSH entries and host imports verified.')
+await verifyLifecycle(self)
+console.log('Agent Bridge manifest, host configuration, provider isolation and lifecycle verified.')

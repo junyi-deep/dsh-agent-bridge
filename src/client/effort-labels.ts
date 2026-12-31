@@ -1,8 +1,9 @@
+import { isBridgeProvider } from './profile-directory.ts'
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 
 export function managedCaption(state: ModelDirectoryState) {
   const { current, status, groups, failures } = state
-  if (!current?.provider.startsWith('acp-') || status !== 'ready') return
+  if (!current || !isBridgeProvider(current.provider) || status !== 'ready') return
   if (failures.some((group) => group.id === current.provider)) return
   const group = groups.find((g) => g.id === current.provider)
   if (!group?.models.length || group.models.some((m) => m.id === current.model)) return

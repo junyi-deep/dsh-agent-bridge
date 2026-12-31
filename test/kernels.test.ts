@@ -9,17 +9,21 @@ import {
   agentRows,
   kernelName,
   kernelChoices,
+  needsHandoff,
+  menuGroups,
+  missingKernel,
   routeFor,
   modelChoices,
   groupedModels,
   providerOption,
 } from '../src/client/kernels.ts'
 
-test('Claude sign-in diagnostics cover both CLI and API configuration', () => {
+test('sign-in diagnostics follow the detected CLI even for a renamed Claude profile', () => {
+  const agent: Health = { id: 'claude', name: 'Custom', version: null, state: 'auth-required', probe: {} }
+  assert.doesNotMatch(diagnostics(agent).join(' '), /claude auth login/)
+  const id = 'p-5d3edd6d-b742-4559-a8dc-208bdcd6cc11'
   assert.match(
-    diagnostics({ id: 'claude', name: 'Claude Code', version: null, state: 'auth-required', probe: {} }).join(
-      ' ',
-    ),
+    diagnostics({ ...agent, id, local: { id, cli: 'claude', found: true } }).join(' '),
     /claude auth login.*API.*登录后重试/,
   )
 })
@@ -39,7 +43,7 @@ const groups = [
 test('kernel selection respects opaque provider ids, saved models and provider effort', () => {
   assert.equal(kernelName('account', 'Account'), 'DSH · Account')
   assert.equal(kernelName('acp-custom', 'Local'), 'Local')
-  assert.equal(kernelName('acp-codex'), 'Codex')
+  assert.equal(kernelName('acp-codex'), '外部内核')
   assert.equal(routeFor(groups, 'missing'), undefined)
   assert.deepEqual(routeFor(groups, 'acp-custom', { provider: 'account', model: 'native' }), {
     provider: 'acp-custom',
@@ -120,9 +124,9 @@ test('settings distinguish unavailable, unconfigured and unknown agents and pref
   assert.equal(rows.find((r) => r.id === 'acp-custom')?.version, '1.2.3')
   assert.equal(rows.find((r) => r.id === 'acp-custom')?.status, '需要登录')
   assert.equal(rows.find((r) => r.id === 'acp-pi')?.status, '不可用')
-  assert.equal(rows.find((r) => r.id === 'acp-codex')?.status, '未配置')
-  assert.equal(agentRows([], undefined, false, '—')[1]?.status, '适配器未连接')
-  assert.equal(agentRows([], undefined, true, '—')[1]?.status, '状态未知')
+  assert.ok(!rows.some((r) => r.id === 'acp-codex'))
+  assert.equal(agentRows(groups, undefined, false, '—')[1]?.status, '内核服务未连接')
+  assert.equal(agentRows(groups, undefined, true, '—')[1]?.status, '状态未知')
 })
 
 test('model menu preserves exact provider/model pairs, provider badges and reasoning levels', () => {
@@ -372,4 +376,51 @@ test('long provider prefixes leave the distinct model names visible', () => {
     ['Code', 'Code Fast'],
   )
   assert.ok(rows.every((r) => r.detail.startsWith('Long Service · ')))
+})
+
+test('a profile label and opaque route stay distinct from the kernel identity in model pickers', () => {
+  const route = 'acp-p-ee97d621-0023-4fb1-b376-6d609bff379d'
+  const rows = modelChoices([
+    { id: route, name: 'Codex · Work · App Server', models: [{ id: 'sol', name: 'Sol' }] },
+  ])
+  assert.equal(rows[0]?.group.label, 'Codex · Work · App Server')
+  assert.equal(rows[0]?.provider, route)
+  assert.equal(agentRows([], [], true, '1.0').length, 1)
+  assert.equal(kernelName('acp-claude', 'Custom agent'), 'Custom agent')
+})
+
+test('only a change of kernel on an established conversation needs handoff', () => {
+  assert.equal(needsHandoff('account', 'another-dsh-provider'), false)
+  assert.equal(needsHandoff('acp-custom', 'acp-custom'), false)
+  assert.equal(needsHandoff('acp-custom', 'acp-other'), true)
+  assert.equal(needsHandoff('', 'acp-other'), false)
+  assert.equal(needsHandoff('account', 'acp-other'), true)
+  assert.equal(needsHandoff('acp-other', 'account'), true)
+})
+
+test('the native model menu excludes parked accounts without changing shared selections', () => {
+  const known = new Map([
+    ['acp-custom', { engine: 'claude' as const, label: 'Claude Code' }],
+    ['acp-parked', { engine: 'codex' as const, label: 'Old', inactive: true }],
+    ['acp-history', { engine: 'external' as const }],
+  ])
+  const models = [
+    { id: 'default', name: 'Default (recommended)' },
+    { id: 'm', name: 'Custom' },
+  ]
+  const catalog = [
+    groups[0]!,
+    { id: 'acp-custom', name: 'Claude Code', models },
+    { id: 'acp-parked', name: 'Hidden', models },
+  ]
+  const visible = menuGroups(catalog, known)
+  assert.equal(visible[0], catalog[0])
+  assert.equal(visible[1]?.models[0]?.name, 'Claude Code · 默认')
+  assert.equal(visible[1]?.models[1], models[1])
+  assert.equal(visible.length, 2)
+  assert.equal(catalog.length, 3)
+  assert.equal(models[0]?.name, 'Default (recommended)')
+  assert.equal(missingKernel(visible, known), false)
+  assert.equal(missingKernel(visible.slice(0, 1), known), true)
+  assert.equal(menuGroups(groups, undefined), groups)
 })

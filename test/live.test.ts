@@ -97,7 +97,7 @@ test('live chip is scoped to one composer and process, cannot be replaced by pat
   assert.equal((await f.send(pin, 'hi', 'b')).kind, 'error')
   assert.equal((await f.send(f.peer.id)).kind, 'error')
   assert.equal((await f.run({ action: 'send', pin, text: 'hi', path: '/tmp/other' })).kind, 'error')
-  for (const question of ['   ', 'hi\x00', '[[sat-delegate:bogus]]', 'dsh-session:x', 'a'.repeat(5001)]) {
+  for (const question of ['   ', 'hi\x00', '[[bridge-delegate:bogus]]', 'dsh-session:x', 'a'.repeat(5001)]) {
     assert.equal((await f.send(pin, question)).kind, 'error')
   }
   f.replace([{ ...f.peer, instance: randomUUID() }])

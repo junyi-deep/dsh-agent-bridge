@@ -1,34 +1,34 @@
-/* Leave other sessions and standalone panel providers alone. */
-[data-session-panel]:has(.sat-claude-usage) [data-session-panel-section='claude-style-tokens'],
+/* Scope decorations to Bridge sessions. */
+[data-session-panel]:has(.sab-claude-usage) [data-session-panel-section='claude-style-tokens'],
 [data-session-panel]:has([data-session-panel-section='dsh-context'])
   [data-session-panel-section='claude-style-context']:has(.dsh-claude-panel-context[aria-hidden='true']) {
   display: none !important;
 }
-.sat-claude-usage {
+.sab-claude-usage {
   color: var(--dsw-alias-label-secondary, inherit);
   font-size: 13px;
 }
-.sat-claude-usage dl {
+.sab-claude-usage dl {
   margin: 0;
 }
-.sat-claude-usage dl > div {
+.sab-claude-usage dl > div {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   padding-block: 2px;
 }
-.sat-claude-usage dd {
+.sab-claude-usage dd {
   color: var(--dsw-alias-label-primary, inherit);
   font-variant-numeric: tabular-nums;
   margin: 0;
 }
-.sat-kernel {
+.sab-kernel {
   display: inline-flex;
   align-items: center;
   min-width: 0;
   color: var(--dsw-alias-label-secondary);
 }
-.sat-kernel .sat-trigger {
+.sab-kernel .sab-trigger {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -44,57 +44,57 @@
   border-radius: var(--dsw-radius-sm);
   background: transparent;
 }
-.sat-kernel .sat-trigger:enabled:hover {
+.sab-kernel .sab-trigger:enabled:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
-.sat-kernel .sat-trigger:focus-visible {
+.sab-kernel .sab-trigger:focus-visible {
   outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
-.sat-kernel .sat-trigger > span {
+.sab-kernel .sab-trigger > span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sat-kernel .sat-trigger svg {
+.sab-kernel .sab-trigger svg {
   flex-shrink: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .sat-kernel .sat-trigger svg {
+  .sab-kernel .sab-trigger svg {
     transition: transform 120ms ease;
   }
 }
-.sat-kernel .sat-trigger[aria-expanded='true'] > svg:last-child {
+.sab-kernel .sab-trigger[aria-expanded='true'] > svg:last-child {
   transform: rotate(180deg);
 }
-.sat-kernel .sat-trigger:disabled {
+.sab-kernel .sab-trigger:disabled {
   cursor: default;
   opacity: 0.65;
 }
-.sat-kernel [role='alert'] {
+.sab-kernel [role='alert'] {
   color: var(--dsw-alias-state-error-primary);
   max-width: 10em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sat-kernel .sat-trigger > span {
+.sab-kernel .sab-trigger > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sat-kernel .sat-trigger > .am-agent-icon {
+.sab-kernel .sab-trigger > .am-agent-icon {
   flex: none;
 }
 /* Only grow the leading cell that owns our icon. DSH keeps the native
    status in the same cell and already lets the title ellipsize. */
-[role='treeitem'][data-row-key^='session:'] > span:first-child:has(> .sat-session-agent) {
+[role='treeitem'][data-row-key^='session:'] > span:first-child:has(> .sab-session-agent) {
   width: max-content;
   min-width: 16px;
   column-gap: 2px;
 }
-.sat-session-agent {
+.sab-session-agent {
   display: inline-flex;
   order: -1;
   flex: 0 0 16px;
@@ -103,95 +103,95 @@
   pointer-events: none;
 }
 /* Archived rows reserve a blank cell and explain their state on hover. */
-[role='treeitem'][data-row-key^='session:'][aria-description] > span:first-child > .sat-session-agent {
+[role='treeitem'][data-row-key^='session:'][aria-description] > span:first-child > .sab-session-agent {
   display: none;
 }
-.sat-home .sat-settings-note:not(:empty) {
+.sab-home .sab-settings-note:not(:empty) {
   color: var(--sub);
   margin: 6px 0;
 }
-.sat-home .sat-health strong {
+.sab-home .sab-health strong {
   display: flex;
   gap: 7px;
   align-items: center;
   font-weight: 550;
 }
-.sat-home .sat-health {
+.sab-home .sab-health {
   padding-block: 10px;
 }
-.sat-home .sat-health button,
-.sat-home .sat-health-heading button {
+.sab-home .sab-health button,
+.sab-home .sab-health-heading button {
   padding-block: 4px;
   min-height: 29px;
 }
-.sat-home .sat-defaults {
+.sab-home .sab-defaults {
   margin-bottom: 10px;
 }
-.sat-home .sat-defaults label {
+.sab-home .sab-defaults label {
   font-weight: 500;
 }
-.sat-home .sat-settings p {
+.sab-home .sab-settings p {
   font-size: 12px;
 }
-.sat-home .sat-health-heading {
+.sab-home .sab-health-heading {
   margin-top: 24px;
 }
-@container sat (max-width: 610px) {
-  .sat-home .sat-health {
+@container sab (max-width: 610px) {
+  .sab-home .sab-health {
     grid-template-columns: 1fr 1fr;
     gap: 6px;
   }
-  .sat-home .sat-version {
+  .sab-home .sab-version {
     text-align: left;
     font-size: 12px;
   }
 }
-.sat-home .sat-defaults {
+.sab-home .sab-defaults {
   display: flex;
   gap: 10px;
   align-items: end;
   flex-wrap: wrap;
 }
-.sat-home .sat-defaults label {
+.sab-home .sab-defaults label {
   flex: 1 1 145px;
   min-width: 0;
   display: grid;
   gap: 5px;
 }
-.sat-home .sat-health {
+.sab-home .sab-health {
   display: grid;
   gap: 8px;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) 6.5em;
   align-items: center;
   border-bottom: 1px solid var(--edge);
 }
-.sat-home .sat-health button {
+.sab-home .sab-health button {
   justify-self: end;
 }
-.sat-home .sat-health strong {
+.sab-home .sab-health strong {
   padding-inline-start: 5px;
 }
-.sat-home .sat-health .sat-health-name {
+.sab-home .sab-health .sab-health-name {
   justify-self: start;
   padding-inline: 5px;
   border: 0;
   background: transparent;
   font-weight: 550;
 }
-.sat-home .sat-health-name .sat-glyph {
+.sab-home .sab-health-name .sab-glyph {
   width: 14px;
   color: var(--sub);
 }
-.sat-home .sat-health-name[aria-expanded='true'] .sat-glyph {
+.sab-home .sab-health-name[aria-expanded='true'] .sab-glyph {
   transform: rotate(180deg);
 }
-.sat-home .sat-health-state {
+.sab-home .sab-health-state {
   color: var(--sub);
 }
-.sat-home .sat-health-state[data-ok] {
+.sab-home .sab-health-state[data-ok] {
   color: var(--ink);
 }
-.sat-home .sat-health-state[data-ok]::before {
+.sab-home .sab-health-state[data-ok]::before {
   display: inline-block;
   content: '';
   width: 6px;
@@ -201,12 +201,12 @@
   background: var(--dsw-alias-state-success-primary, var(--ink));
   vertical-align: middle;
 }
-.sat-home .sat-version {
+.sab-home .sab-version {
   font-variant-numeric: tabular-nums;
   text-align: right;
   color: var(--sub);
 }
-.sat-home .sat-health-detail {
+.sab-home .sab-health-detail {
   grid-column: 1/-1;
   padding: 8px 12px;
   background: var(--hover);
@@ -216,46 +216,48 @@
   user-select: text;
   line-height: 1.7;
 }
-@container sat (max-width: 610px) {
-  .sat-home .sat-health {
+@container sab (max-width: 610px) {
+  .sab-home .sab-health {
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
     gap: 2px 6px;
   }
-  .sat-home .sat-health-state {
+  .sab-home .sab-health .sab-health-state {
     grid-column: 2;
     grid-row: 1/3;
   }
-  .sat-home .sat-version {
+  .sab-home .sab-version {
     grid-column: 1;
     grid-row: 2;
     text-align: left;
     padding-left: 28px;
   }
-  .sat-home .sat-health button:not(.sat-health-name) {
+  .sab-home .sab-health button:not(.sab-health-name) {
     grid-column: 3;
     grid-row: 1/3;
     padding-inline: 7px;
   }
-  .sat-home .sat-defaults label {
+}
+@container sab (max-width: 450px) {
+  .sab-home .sab-defaults label {
     flex-basis: 100%;
   }
 }
 
-.sat-home.sat-dashboard .sat-import {
+.sab-home.sab-dashboard .sab-import {
   padding-top: 18px;
 }
-.sat-health-state,
-.sat-version {
+.sab-health-state,
+.sab-version {
   font-size: 12px;
 }
-.sat-home .sat-health-name {
+.sab-home .sab-health-name {
   min-width: 0;
   max-width: 100%;
 }
-.sat-home .sat-health-name:hover {
+.sab-home .sab-health-name:hover {
   background: var(--hover);
 }
-.sat-home .sat-health-detail {
+.sab-home .sab-health-detail {
   overflow-wrap: anywhere;
 }
 
@@ -318,7 +320,7 @@
 .sab-live-row [role='status'] {
   margin-inline-start: auto;
 }
-.sab-live-summary[aria-expanded='true'] .sat-glyph {
+.sab-live-summary[aria-expanded='true'] .sab-glyph {
   transform: rotate(180deg);
 }
 .sab-live-body {
@@ -358,7 +360,7 @@
   .sab-live[data-pending='true'] [role='status']::before {
     animation: sab-live-wait 1.3s ease-in-out infinite alternate;
   }
-  .sab-live-summary .sat-glyph {
+  .sab-live-summary .sab-glyph {
     transition: transform 140ms ease-out;
   }
 }

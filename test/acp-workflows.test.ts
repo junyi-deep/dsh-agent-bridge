@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 const { DeferredWorkflows, allowNextWorkflow } = await import(
-  new URL('../scripts/acp-workflows.mjs', import.meta.url).href
+  new URL('../lib/acp/lib/contract/workflows.mjs', import.meta.url).href
 )
 
 function fixture(initial: boolean | string = 'off') {
@@ -91,8 +91,16 @@ test('only the native live Claude workflow menu is enabled while busy with write
     id,
     choices: [{ disabled: true }],
   }))
-  const snapshot = { profileId: 'claude', freshness: 'live' }
-  for (const change of [{ freshness: 'stale' }, { profileId: 'other' }, { preselection: true }])
+  const snapshot = {
+    profileId: 'p-5d3edd6d-b742-4559-a8dc-208bdcd6cc11',
+    canScheduleWorkflow: true,
+    freshness: 'live',
+  }
+  for (const change of [
+    { freshness: 'stale' },
+    { profileId: 'claude', canScheduleWorkflow: undefined },
+    { preselection: true },
+  ])
     assert.equal(allowNextWorkflow(groups, { ...snapshot, ...change }, true, true), false)
   assert.equal(allowNextWorkflow(groups, snapshot, true, false), false)
   assert.equal(allowNextWorkflow(groups, snapshot, false, true), false)

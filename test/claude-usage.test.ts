@@ -8,21 +8,23 @@ import { DatabaseSync } from 'node:sqlite'
 import { localClaudeUsage } from '../src/host/claude-usage.ts'
 
 test('Claude usage is scoped to the bound local session and deduplicated by message', async (t) => {
-  const home = await mkdtemp(join(await realpath(tmpdir()), 'sat-usage-'))
+  const home = await mkdtemp(join(await realpath(tmpdir()), 'bridge-usage-'))
   t.after(() => rm(home, { recursive: true, force: true }))
   const cwd = join(home, 'project')
   const id = randomUUID()
+  const provider = 'acp-p-' + randomUUID()
   const db = new DatabaseSync(join(home, 'sidecar.sqlite'))
   db.exec(
     'CREATE TABLE bindings (dsh_session_id TEXT, acp_provider_id TEXT, acp_session_id TEXT, payload TEXT)',
   )
   db.prepare('INSERT INTO bindings VALUES (?,?,?,?)').run(
     's',
-    'acp-claude',
+    provider,
     id,
     JSON.stringify({
       agentSessionId: id,
-      provider: 'acp-claude',
+      provider,
+      profileId: provider.slice(4),
       executionHost: 'local',
       workspaceId: 'w',
       canonicalCwd: cwd,
@@ -48,14 +50,15 @@ test('Claude usage is scoped to the bound local session and deduplicated by mess
       },
       ...extra,
     }) + '\n'
-  const read = () => localClaudeUsage(home, 's', 'w', cwd, home)
+  const read = () => localClaudeUsage(home, 's', provider, 'w', cwd, home)
   assert.equal(await read(), null)
   await writeFile(
     file,
     row('a') + row('a') + row('b', { sessionId: 'elsewhere' }) + row('c', { isSidechain: true }),
   )
   assert.deepEqual(await read(), { input: 2, read: 4, write: 1, output: 3 })
-  assert.equal(await localClaudeUsage(home, 's', 'elsewhere', cwd, home), null)
+  assert.equal(await localClaudeUsage(home, 's', provider, 'elsewhere', cwd, home), null)
+  assert.equal(await localClaudeUsage(home, 's', 'acp-p-' + randomUUID(), 'w', cwd, home), null)
   await appendFile(file, row('d'))
   assert.deepEqual(await read(), { input: 4, read: 8, write: 2, output: 6 })
   await appendFile(file, '{')

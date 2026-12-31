@@ -3,7 +3,7 @@
 // before translating, so a project command called "model" keeps its own help.
 type Entry = [name: string, original: string, zh: string]
 const catalog: Record<string, Entry[]> = {
-  'acp-claude': [
+  claude: [
     ['model', 'Set the AI model for Claude Code', '设置 Claude Code 使用的模型'],
     ['context', 'Show current context usage', '查看当前上下文用量'],
     ['compact', 'Free up context by summarizing the conversation so far', '总结对话并释放上下文空间'],
@@ -17,7 +17,7 @@ const catalog: Record<string, Entry[]> = {
     ],
     ['init', 'Initialize a new CLAUDE.md file with codebase documentation', '根据项目生成 CLAUDE.md'],
   ],
-  'acp-pi': [
+  pi: [
     [
       'session',
       'Show session stats (messages, tokens, cost, session file)',
@@ -39,7 +39,7 @@ const catalog: Record<string, Entry[]> = {
       '查看或设置后续消息的发送方式',
     ],
   ],
-  'acp-codex': [
+  codex: [
     ['skills', 'List available skills.', '列出当前可用技能'],
     ['status', 'Display session configuration and token usage.', '查看会话配置和用量'],
     [
@@ -81,17 +81,16 @@ const hints = new Map([
   ['commit sha', '提交哈希'],
   ['(no args to show) all | one-at-a-time', '留空查看，或填 all / one-at-a-time'],
 ])
-export function builtins(provider: string) {
-  return catalog[provider] ?? []
+export function builtins(kernel: string) {
+  return catalog[kernel] ?? []
 }
 
-export function commandCaption(provider: string, name: string, description: string, inputHint?: string) {
+export function commandCaption(kernel: string, name: string, description: string, inputHint?: string) {
   const matches = ([key, original]: Entry) => key === name && description === original
-  const match =
-    builtins(provider).find(matches) ?? (provider === 'acp-codex' ? codexLive.find(matches) : undefined)
+  const match = builtins(kernel).find(matches) ?? (kernel === 'codex' ? codexLive.find(matches) : undefined)
   const codexHint =
     match &&
-    provider === 'acp-codex' &&
+    kernel === 'codex' &&
     (name === 'goal' && inputHint === '[<objective>|clear|pause|resume]'
       ? '目标或 clear / pause / resume'
       : name === 'mcp' && inputHint === '[reconnect]'

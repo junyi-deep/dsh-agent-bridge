@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { cliCandidates, findCli, scanAgents } from '../src/host/local-agents.ts'
+import { cliCandidates, scanAgents } from '../src/host/local-agents.ts'
 import { isAbsolute, join } from 'node:path'
-import { evaluate } from '@deepseek-ai/cordis-plugin-loader'
+import { parse } from 'yaml'
 import { test } from 'node:test'
-import { launchAgent, seedAgents } from '../src/host/acp-defaults.ts'
+import { launchAgent } from '../src/host/acp-defaults.ts'
 
-const { claudeSignedOut } = await import(new URL('../scripts/acp-command-bridge.mjs', import.meta.url).href)
+const { claudeSignedOut } = await import(new URL('../lib/acp/lib/contract/commands.mjs', import.meta.url).href)
 
 test('only an explicit signed-out Claude status blocks the advertised model route', async () => {
   const signal = new AbortController().signal
@@ -39,28 +39,6 @@ test('only an explicit signed-out Claude status blocks the advertised model rout
   assert.equal(calls, 3)
 })
 
-test('the first profile edit seeds four editable agents without touching other settings', () => {
-  const current = Object.freeze({ aiApproval: false })
-  const seeded = seedAgents(current)
-  assert.deepEqual(seeded, {
-    aiApproval: false,
-    agents: {
-      claude: { name: 'Claude Code', command: 'claude-agent-acp', runtime: 'claude' },
-      codex: { name: 'Codex', command: 'codex-acp', runtime: 'codex' },
-      opencode: { name: 'OpenCode', command: 'opencode', args: ['acp'] },
-      pi: { name: 'Pi', command: 'pi-acp' },
-    },
-  })
-  assert.equal(seedAgents(seeded), seeded)
-})
-
-test('preserve edited profiles and intentional removal of all agents', () => {
-  for (const agents of [{}, { private: { command: 'custom', name: 'Local' } }]) {
-    const existing = { agents }
-    assert.equal(seedAgents(existing), existing)
-  }
-})
-
 test('route preset commands through the local CLI launcher without shell expansion', () => {
   for (const command of ['claude-agent-acp', 'codex-acp', 'pi-acp']) {
     const args = Object.freeze(['a b', '--opt', 'c&d'])
@@ -82,23 +60,15 @@ test('explicit executable paths and native ACP commands pass through untouched',
   }
 })
 
-test('the built-in entry defers to the standalone bundle in either order', () => {
-  const yaml = readFileSync(new URL('../plugins/agent-bridge/cordis.patch.yml', import.meta.url), 'utf8')
-  const guards = [...yaml.matchAll(/^      disabled: !!js "(.*)"$/gm)]
-  assert.equal(guards.length, 1)
-  assert.doesNotMatch(yaml, /legacy-preset/)
-  const bridge = 'dsh-agent-bridge'
-  const adapter = '@zaimokuza/dsh-acp-adapter'
-  for (const [, condition] of guards) {
-    const disabled = (...startedBundles: string[]) =>
-      evaluate(
-        { get: (key: string) => (key === 'profileContext' ? { startedBundles } : undefined) },
-        condition!,
-      )
-    assert.equal(disabled(bridge), false)
-    assert.equal(disabled(bridge, adapter), true)
-    assert.equal(disabled(adapter, bridge), true)
-  }
+test('installing Agent Bridge registers one configurable root entry with no public adapter entry', () => {
+  const read = (file: string) =>
+    readFileSync(new URL('../plugins/agent-bridge/' + file, import.meta.url), 'utf8')
+  const pkg = JSON.parse(read('package.json'))
+  assert.equal(pkg.name, 'dsh-agent-bridge')
+  assert.deepEqual(Object.keys(pkg.exports).sort(), ['.', './client', './icon', './package.json'])
+  assert.deepEqual(parse(read(pkg.dsh.bundle.patch)), [
+    { insert: [{ id: pkg.name, name: pkg.name, config: {} }] },
+  ])
 })
 
 test('runtime manifest and lock exclude Codex and Claude platform packages', () => {
@@ -112,7 +82,7 @@ test('runtime manifest and lock exclude Codex and Claude platform packages', () 
 })
 
 test('scan detects CLI installation and removal and returns resolved paths to the owner without executing CLI code', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'sat cli '))
+  const dir = await mkdtemp(join(tmpdir(), 'bridge cli '))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const path = join(dir, process.platform === 'win32' ? 'codex.cmd' : 'codex')
   const profiles = {
@@ -145,7 +115,7 @@ test('Windows supports npm launchers and absolute overrides without searching a 
 })
 
 test('native OpenCode uses the exact configured path even outside PATH', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'sat opencode '))
+  const dir = await mkdtemp(join(tmpdir(), 'bridge opencode '))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const path = join(dir, process.platform === 'win32' ? 'opencode.exe' : 'opencode')
   await writeFile(path, 'not a runnable program', { mode: 0o755 })
@@ -154,29 +124,9 @@ test('native OpenCode uses the exact configured path even outside PATH', async (
   ])
 })
 
-test(
-  'Pi from the previous private tools directory is a last resort only',
-  { skip: process.platform === 'win32' },
-  async (t) => {
-    const HOME = await mkdtemp(join(tmpdir(), 'bridge-pi-'))
-    t.after(() => rm(HOME, { recursive: true, force: true }))
-    const folder = join(HOME, '.local/share/dsh-super-agent-team/tools/node_modules/.bin')
-    await mkdir(folder, { recursive: true })
-    const file = join(folder, 'pi')
-    await writeFile(file, 'not executed', { mode: 0o700 })
-    const host = { HOME, PATH: '' }
-    const bridge = { cli: 'pi', variable: 'PI_ACP_PI_COMMAND' }
-    assert.equal(await findCli(bridge, {}, host), file)
-    assert.equal(await findCli(bridge, { PATH: '/no-cli' }, host), undefined)
-    assert.equal(await findCli(bridge, { PI_ACP_PI_COMMAND: '/missing-pi' }, host), undefined)
-    await writeFile(join(HOME, 'pi'), 'not executed', { mode: 0o700 })
-    assert.equal(await findCli(bridge, {}, { ...host, PATH: HOME }), join(HOME, 'pi'))
-  },
-)
-
 test('only structured Codex setup rejections can mark a new prompt unsent, never leaking the backend', async () => {
   const { codexRestoreIssue, codexRestoreMessage } = await import(
-    new URL('../scripts/acp-recovery.mjs', import.meta.url).href
+    new URL('../lib/acp/lib/contract/recovery.mjs', import.meta.url).href
   )
   for (const [reason, keyword] of [
     ['thread_active_writer', '客户端'],

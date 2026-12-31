@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ContentBlock, ToolCall, ToolKind } from '@agentclientprotocol/sdk/unstable'
-import { NativeSession, content, httpServers } from './session.ts'
+import { NativeSession, type Model, content, httpServers, toolOutput } from './session.ts'
 import {
   failed,
   identifier,
@@ -41,15 +41,16 @@ type Child = { id: string; owner: string; title: string; task: string; native?: 
 
 export class ClaudeSession extends NativeSession {
   private requests = new Map<string, AbortController>()
+  private denied = new Set<string>()
   private toolOwners = new Map<string, string>()
   private children = new Map<string, Child>()
   private streams = new Map<string, { id: string; streamed: boolean }>()
   private lastMessage?: { id: string; uuid: string }
   private visible = false
-  private used = 0
+  private used?: number
 
   async ready() {
-    const { cli, cwd, source, fork, cursor, servers } = this.launch
+    const { source, fork, cursor, servers } = this.launch
     if ((source && !uuid(source)) || (cursor && !uuid(cursor))) throw invalid()
     this.id = !fork && source ? source : randomUUID()
     const args = [
@@ -68,9 +69,7 @@ export class ClaudeSession extends NativeSession {
     if (cursor) args.push('--resume-session-at', cursor)
     if (!source || fork) args.push('--session-id', this.id)
     this.pipe = new NativeProcess(
-      cli,
-      args,
-      cwd,
+      this.launch.spawn(args),
       (p) => this.event(p),
       () => this.fail(),
     )
@@ -81,9 +80,13 @@ export class ClaudeSession extends NativeSession {
       .map((m) => ({
         value: m.value,
         name: identifier(m.displayName) ? m.displayName : m.value,
+        efforts:
+          m.supportsEffort === true ? [...new Set(strings(m.supportedEffortLevels).filter(identifier))] : [],
       }))
     if (!this.models.length) this.models.push({ value: 'default', name: 'Claude Code' })
-    this.model = this.models.find((m) => m.value === 'default')?.value ?? this.models[0]!.value
+    const model = this.models.find((m) => m.value === 'default') ?? this.models[0]!
+    this.model = model.value
+    this.effort = await this.currentEffort(model)
     if (servers.length) {
       // Dynamic leases travel over the private pipe. Do not persist their URLs
       // in project settings or expose them in process listings.
@@ -102,15 +105,34 @@ export class ClaudeSession extends NativeSession {
     )
     this.resources({ agents: items(init.agents).map((a) => a.name) })
   }
-  protected override async selectModel(value: string) {
-    await this.pipe.control('set_model', { model: value })
+  private async currentEffort(model: Model): Promise<string | undefined> {
+    if (!model.efforts?.length) return
+    const settings = await this.pipe.control('get_settings').catch(() => undefined)
+    const value = settings?.applied?.effort
+    return model.efforts.includes(value) ? value : undefined
+  }
+  protected override async selectModel(model: Model) {
+    await this.pipe.control('set_model', { model: model.value })
+    return this.currentEffort(model)
+  }
+  protected override async selectEffort(value: string) {
+    const before = await this.pipe.control('get_settings')
+    if (!identifier(before.applied?.effort)) throw invalid()
+    // A lone effortLevel also disables an active ultracode workflow on some CLIs.
+    const keepWorkflow = before.applied.ultracodeRequested === true
+    await this.pipe.control('apply_flag_settings', {
+      settings: { effortLevel: value, ...(keepWorkflow && { ultracode: true }) },
+    })
+    const after = await this.pipe.control('get_settings')
+    if (after.applied?.effort !== value || (keepWorkflow && !after.applied.ultracodeRequested)) throw failed()
   }
   protected async start(blocks: ContentBlock[]) {
     this.streams.clear()
     this.toolOwners.clear()
+    this.denied.clear()
     this.lastMessage = undefined
     this.visible = false
-    this.used = 0
+    this.used = undefined
     const parts = blocks
       .map(content)
       .map((block) =>
@@ -206,6 +228,8 @@ export class ClaudeSession extends NativeSession {
       .then((response) => {
         if (this.requests.get(m.request_id) !== request) return
         this.requests.delete(m.request_id)
+        if ('behavior' in response && response.behavior === 'deny' && identifier(m.request.tool_use_id))
+          this.denied.add(m.request.tool_use_id)
         this.pipe.send({
           type: 'control_response',
           response: { subtype: 'success', request_id: m.request_id, response },
@@ -291,7 +315,7 @@ export class ClaudeSession extends NativeSession {
       if (
         (block.name === 'Agent' || block.name === 'Task') &&
         this.children.size < 64 &&
-        this.launch.capabilities.subagents &&
+        this.launch.children &&
         !this.children.has(block.id)
       ) {
         const row = {
@@ -306,15 +330,18 @@ export class ClaudeSession extends NativeSession {
     }
   }
   private results(m: Packet, owner: string) {
-    for (const block of items(m.message?.content)) {
-      if (block.type !== 'tool_result' || !identifier(block.tool_use_id)) continue
+    const receipts = items(m.message?.content).filter((block) => block.type === 'tool_result')
+    for (const block of receipts) {
+      if (!identifier(block.tool_use_id)) continue
       const key = block.tool_use_id
+      const rejected = this.denied.delete(key) && block.is_error && this.toolOwners.get(key) === owner
       this.update(
         {
           sessionUpdate: 'tool_call_update',
           toolCallId: key,
           status: block.is_error ? 'failed' : 'completed',
-          rawOutput: block.content,
+          ...(rejected && { _meta: { 'dsh/outcome': 'rejected' } }),
+          rawOutput: toolOutput(block.content, receipts.length === 1 ? m.tool_use_result : undefined),
         },
         owner,
       )
@@ -364,7 +391,7 @@ export class ClaudeSession extends NativeSession {
       if (!this.visible && typeof m.result === 'string') this.text(m.result, randomUUID())
       if (this.lastMessage) this.cursor(this.lastMessage.uuid, this.lastMessage.id)
       const modelUsage = Object.values(m.modelUsage ?? {})
-      if (modelUsage.length === 1 && isPacket(modelUsage[0]))
+      if (this.used !== undefined && modelUsage.length === 1 && isPacket(modelUsage[0]))
         this.usage(this.used, modelUsage[0].contextWindow)
       this.finish({ stopReason: m.stop_reason === 'max_tokens' ? 'max_tokens' : 'end_turn' })
     }

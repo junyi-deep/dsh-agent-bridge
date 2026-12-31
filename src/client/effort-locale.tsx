@@ -118,6 +118,18 @@ function observePicker(
         }
       }
     }
+    if (trigger && !id && !buttons.includes(trigger)) buttons.push(trigger)
+    if (menu) {
+      for (const row of menu.querySelectorAll<HTMLButtonElement>(
+        '[data-menu-group] button[role=menuitemradio]',
+      )) {
+        if (row.querySelector('[data-provider-id][data-model-id]')) buttons.push(row)
+      }
+      const model = menu.querySelector<HTMLButtonElement>(':scope > button[role=menuitem]')
+      if (model?.querySelector('[data-provider-id][data-model-id]') && !buttons.includes(model))
+        buttons.push(model)
+    }
+    for (const button of buttons) show(button.getAttributeNode('title'), button.title, '')
     tips(buttons)
     if (menu) observer.observe(menu, options)
     observer.observe(slot, options)
@@ -156,7 +168,11 @@ const NativeAnchor = forwardRef<HTMLElement, { target: HTMLElement }>(function N
 const slot = 'conversation.input.right'
 
 function tip(target: HTMLElement) {
-  if (target.getAttribute('role') === 'menuitemradio') return '选择推理等级 · ' + target.textContent
+  if (target.getAttribute('role') === 'menuitemradio') {
+    const group = target.closest('[data-menu-group]')?.querySelector('[data-menu-group-heading]')
+    if (group) return '选择模型 · ' + group.textContent + ' · ' + target.textContent
+    return '选择推理等级 · ' + target.textContent
+  }
   if (target.getAttribute('role') === 'menuitem') {
     return '选择' + target.firstElementChild?.textContent + ' · ' + target.children[1]?.textContent
   }
@@ -167,7 +183,7 @@ export function installEffortLocale(ctx: Context) {
   ctx.inject(['locale', 'modelDirectories'], (scope) =>
     scope.slots.inject(slot, () =>
       scope.slots.register(
-        { name: slot, id: 'sat-effort-labels' },
+        { name: slot, id: 'bridge-effort-labels' },
         function EffortLocale({ sessionId }: PropsRuntime<typeof slot>) {
           const marker = useRef<HTMLSpanElement>(null)
           const [{ buttons, revision }, setButtons] = useState({ buttons: [] as HTMLElement[], revision: 0 })

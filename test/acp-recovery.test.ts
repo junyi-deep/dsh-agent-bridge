@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 
-const { manualGoalResume } = await import(new URL('../scripts/acp-command-bridge.mjs', import.meta.url).href)
+const { manualGoalResume } = await import(new URL('../lib/acp/lib/contract/commands.mjs', import.meta.url).href)
 test('only the freshly resumed goal step can request original-session recovery', async () => {
   const source = { kind: 'goal', goalId: 'g', revision: 3, round: 9 }
   const message = { id: 'new', source }
@@ -51,7 +51,7 @@ test('only the freshly resumed goal step can request original-session recovery',
 
 // Exercise the real 0.4 SQLite guard. The adapter now owns both idle
 // projection and the compare-and-swap transaction on explicit reconnect.
-const adapter = import.meta.resolve('@zaimokuza/dsh-acp-adapter/package.json')
+const adapter = new URL('../lib/acp/',import.meta.url)
 const { createAcpSidecar, permitsLaunchVerification } = await import(
   new URL('./lib/persistence/sidecar.js', adapter).href
 )
@@ -81,7 +81,7 @@ const state = {
   updatedAt: 1,
 }
 async function interrupted(t: TestContext, provider = state.provider) {
-  const root = await mkdtemp(join(tmpdir(), 'sat-recovery-'))
+  const root = await mkdtemp(join(tmpdir(), 'bridge-recovery-'))
   let store = createAcpSidecar({ root })
   t.after(async () => {
     store.dispose()
