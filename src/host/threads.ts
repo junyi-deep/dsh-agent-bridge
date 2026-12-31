@@ -236,10 +236,7 @@ export class Threads {
       return { ok: true, account, grants: store.grants() }
     if (input.action === 'pin') {
       const pin = input.provider && profiles.lookup(input.provider)
-      if (
-        input.provider &&
-        (!pin || profiles.target(source, pin.account)?.provider !== input.provider)
-      )
+      if (input.provider && (!pin || profiles.target(source, pin.account)?.provider !== input.provider))
         return invalid('该账号不可用，请重新登录或更换账号。')
       store.pin(sid, source.kernel, input.provider)
       return { ok: true, account: this.account(sid, current.provider), grants: store.grants() }
