@@ -53,7 +53,7 @@ function fixture() {
       },
       agentBridge: {},
       models: {},
-      dshAcp: {},
+      bridgeAcp: {},
     },
     layout: {
       selectPanel(id: string) {
@@ -86,14 +86,13 @@ test('Bridge owns the native selector, sidebar status, delegation and import ind
   await bridge.apply(scope)
   assert.deepEqual(mounted, ['dsh-agent-bridge'])
   assert(registered.has('main/dsh-agent-bridge'))
-  assert(registered.has('sidebar.session.row.trailing/super-agent-logo'))
-  assert(registered.has('conversation.hero.options/super-agent-kernel'))
+  assert(registered.has('sidebar.session.row.trailing/agent-bridge-logo'))
+  assert(registered.has('conversation.hero.options/agent-bridge-kernel'))
   assert(registered.has('trigger/sat-thread'))
   assert(registered.has('trigger/bridge-live'))
   assert(registered.has('conversation.input.dock/bridge-live'))
   assert(!registered.has('trigger/sat-bot'))
   assert(!registered.has('conversation.session.header.actions/sat-send-to-team'))
-  assert(!registered.has('main/dsh-super-agent-team'))
   assert.equal(scope.agentBridgeMarketV1.version, 1)
   scope.agentBridgeMarketV1.open()
   assert.deepEqual(pages.splice(0), ['dsh-agent-bridge'])

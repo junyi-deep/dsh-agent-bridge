@@ -54,7 +54,7 @@ export function transcript(parent: SessionHeader, provider: string, child: Deleg
       type: 'subagent/descriptor',
       seq: SessionSeq(0),
       time: start,
-      data: { version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'one-shot', provider: 'dsh-super-agent-team', label },
+      data: { version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'one-shot', provider: 'dsh-agent-bridge', label },
     },
     { type: 'turn/start', seq: SessionSeq(1), time: start, data: { turn: 1 } },
     { type: 'step/start', seq: SessionSeq(2), time: start, data: { turn: 1, step: 1 } },
@@ -163,7 +163,7 @@ export class NativeChildren {
     if (!session || !provider || !supported.has(provider) || session.header.origin === 'subagent') return
     // Standard ACP owns Codex children, including reused and nested sessions.
     if (provider === 'acp-codex' && ctx.get('agentBridgeChildren', false)) return
-    const journal = ctx.get('dshAcp' as never, false) as Journal | undefined
+    const journal = ctx.get('bridgeAcp' as never, false) as Journal | undefined
     if (!journal?.activityPage || !journal.recoverySnapshot) return
     const binding = await journal.recoverySnapshot(sid)
     if (binding.dshSessionId !== sid || binding.provider !== provider || !binding.acpSessionId) return

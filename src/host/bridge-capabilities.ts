@@ -93,11 +93,9 @@ export function managedSelection(models: readonly string[], preference?: string)
   return models.length === 1 ? models[0] : 'dsh-acp:current-config'
 }
 
-// The V1 service exists only as long as both the Bridge and the adapter do.
-// The same contract covers the separately installed upstream adapter.
 export function registerBridgeCapabilities(ctx: Context, children: Pick<NativeChildren, 'sync'>) {
-  ctx.inject(['dshAcp' as never], (scope) => {
-    const journal = scope.get('dshAcp' as never, false) as Adapter | undefined
+  ctx.inject(['bridgeAcp' as never], (scope) => {
+    const journal = scope.get('bridgeAcp' as never, false) as Adapter | undefined
     if (!journal) return
     let active = true
     scope.effect(() => () => {
@@ -110,7 +108,7 @@ export function registerBridgeCapabilities(ctx: Context, children: Pick<NativeCh
         !scope.llm.listProviders().some((p) => p.id === provider)
       )
         return
-      const local = scope.get('satLocalAgents', false)
+      const local = scope.get('bridgeProfiles', false)
       const kind = local ? local.kind(provider.slice(4)) : engine(provider)
       if (!kind || kind === 'dsh') return
       return { engine: kind === 'agy' ? 'external' : kind }

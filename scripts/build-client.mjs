@@ -26,7 +26,7 @@ async function adapterClient(pkg) {
   const bound = replaceOnce(
     wrapper[1],
     'const ACP_SETTINGS_NS = "dsh-acp-adapter"',
-    'const ACP_SETTINGS_NS = "sat-acp"',
+    'const ACP_SETTINGS_NS = "dsh-agent-bridge"',
   )
   let adapter = replaceOnce(bound, 'key: "@zaimokuza/dsh-acp-adapter"', 'key: ' + JSON.stringify(pkg.name))
   // Only join a redacted form with the secrets metadata of that same entry
@@ -38,7 +38,6 @@ async function adapterClient(pkg) {
   )
   // DSH scopes the bundled styles to Bridge. Menus and modals portal into
   // document.body, so their owner must agree with the actual client package.
-  // Keep the upstream Typert package and all of its RPC identities intact.
   adapter = replaceOnce(
     adapter,
     'const adapterPackage = "@zaimokuza/dsh-acp-adapter"',
@@ -124,6 +123,8 @@ async function adapterClient(pkg) {
   }
 
   return buildAcpTooltips(adapter)
+    .replaceAll('dshAcp', 'bridgeAcp')
+    .replaceAll('@zaimokuza/dsh-acp-adapter', 'dsh-agent-bridge.protocol')
 }
 
 await mkdir('lib', { recursive: true })

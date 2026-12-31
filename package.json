@@ -106,14 +106,8 @@
     "acp"
   ],
   "imports": {
-    "#sat-acp": {
-      "types": "@zaimokuza/dsh-acp-adapter",
-      "default": "./lib/acp/lib/index.js"
-    },
-    "#sat-acp-typert": {
-      "types": "@zaimokuza/dsh-acp-adapter/typert",
-      "default": "./lib/acp/lib/typert.host.js"
-    }
+    "#bridge-acp": "@zaimokuza/dsh-acp-adapter",
+    "#bridge-acp-typert": "@zaimokuza/dsh-acp-adapter/typert"
   },
   "private": true
 }

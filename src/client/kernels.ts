@@ -124,7 +124,6 @@ export async function scanHealth(
   const selected = agents.filter((agent) => {
     if (!connectionAction(agent)) return false
     if (target !== true) return agent.id === target
-    // A standalone adapter owns its own config and has no satLocalAgents service.
     return (
       agent.local?.found ||
       ['codex-acp', 'claude-agent-acp', 'pi-acp', 'opencode', 'agy'].includes(agent.command ?? '')

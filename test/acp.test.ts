@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { cliCandidates, findCli, scanAgents } from '../src/host/local-agents.ts'
 import { isAbsolute, join } from 'node:path'
-import { evaluate } from '@deepseek-ai/cordis-plugin-loader'
+import { parse } from 'yaml'
 import { test } from 'node:test'
 import { launchAgent, seedAgents } from '../src/host/acp-defaults.ts'
 
@@ -82,23 +82,15 @@ test('explicit executable paths and native ACP commands pass through untouched',
   }
 })
 
-test('the built-in entry defers to the standalone bundle in either order', () => {
-  const yaml = readFileSync(new URL('../plugins/agent-bridge/cordis.patch.yml', import.meta.url), 'utf8')
-  const guards = [...yaml.matchAll(/^      disabled: !!js "(.*)"$/gm)]
-  assert.equal(guards.length, 1)
-  assert.doesNotMatch(yaml, /legacy-preset/)
-  const bridge = 'dsh-agent-bridge'
-  const adapter = '@zaimokuza/dsh-acp-adapter'
-  for (const [, condition] of guards) {
-    const disabled = (...startedBundles: string[]) =>
-      evaluate(
-        { get: (key: string) => (key === 'profileContext' ? { startedBundles } : undefined) },
-        condition!,
-      )
-    assert.equal(disabled(bridge), false)
-    assert.equal(disabled(bridge, adapter), true)
-    assert.equal(disabled(adapter, bridge), true)
-  }
+test('installing Agent Bridge registers one configurable root entry with no public adapter entry', () => {
+  const read = (file: string) =>
+    readFileSync(new URL('../plugins/agent-bridge/' + file, import.meta.url), 'utf8')
+  const pkg = JSON.parse(read('package.json'))
+  assert.equal(pkg.name, 'dsh-agent-bridge')
+  assert.deepEqual(Object.keys(pkg.exports).sort(), ['.', './client', './icon', './package.json'])
+  assert.deepEqual(parse(read(pkg.dsh.bundle.patch)), [
+    { insert: [{ id: pkg.name, name: pkg.name, config: {} }] },
+  ])
 })
 
 test('runtime manifest and lock exclude Codex and Claude platform packages', () => {

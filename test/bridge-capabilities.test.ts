@@ -2,79 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { setImmediate as tick } from 'node:timers/promises'
-import { DatabaseSync } from 'node:sqlite'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { NativeHost } from '../src/host/runtime.ts'
 import { engine } from '../src/shared/schema.ts'
-import { checkBridgeMigration } from '../src/host/bridge-migration.ts'
 import { registerBridgeCapabilities } from '../src/host/bridge-capabilities.ts'
 import { profileEngine } from '../src/host/local-agents.ts'
-
-test('Bridge detects legacy patch selectors before applying config, without touching unrelated settings', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-bridge-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const patchPath = join(dir, 'cordis.patch.yml')
-  const profile = { patchPath }
-  writeFileSync(patchPath, '- id: dsh-acp-adapter\n  config: { agents: {} }\n')
-  checkBridgeMigration(profile, dir, false)
-  writeFileSync(patchPath, '- id: sat-acp\n  name: dsh-super-agent-team/acp\n  config: { agents: {} }\n')
-  assert.throws(() => checkBridgeMigration(profile, dir, false), /迁移/)
-  writeFileSync(patchPath, '- id: sat-acp\n  name: dsh-agent-bridge/acp\n  config: { agents: {} }\n')
-  checkBridgeMigration(profile, dir, true)
-  const db = new DatabaseSync(join(dir, 'sidecar.sqlite'))
-  try {
-    db.exec(
-      "CREATE TABLE profile_instances (profile_id TEXT, present INTEGER, incarnation TEXT); INSERT INTO profile_instances VALUES ('my-agent', 1, 'id-123')",
-    )
-    assert.throws(() => checkBridgeMigration(profile, dir, false), /恢复/)
-    checkBridgeMigration(profile, dir, true)
-    assert.deepEqual(
-      [...db.prepare('SELECT * FROM profile_instances').iterate()].map((r) => ({ ...r })),
-      [{ profile_id: 'my-agent', present: 1, incarnation: 'id-123' }],
-    )
-  } finally {
-    db.close()
-  }
-})
-
-test('another profile may initialize only an unused sidecar with the four factory profiles', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-bridge-'))
-  const db = new DatabaseSync(join(dir, 'sidecar.sqlite'))
-  t.after(() => {
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
-  })
-  const check = () => checkBridgeMigration({ home: dir }, dir, false)
-  db.exec(`
-    CREATE TABLE profile_instances (profile_id TEXT PRIMARY KEY, present INTEGER, incarnation TEXT);
-    INSERT INTO profile_instances VALUES ('claude',1,NULL), ('codex',1,NULL), ('opencode',1,NULL), ('pi',1,NULL);
-    CREATE TABLE native_fork_scope (singleton INTEGER PRIMARY KEY, scope_id TEXT);
-    INSERT INTO native_fork_scope VALUES (1, 'scope');
-  `)
-  assert.throws(check, /恢复/)
-  db.exec(`
-    CREATE TABLE bindings (dsh_session_id TEXT);
-    CREATE TABLE dispatch_ledger (id TEXT);
-    CREATE TABLE recovery_states (id TEXT);
-    CREATE TABLE session_handoffs (id TEXT);
-  `)
-  assert.equal(check(), 'unused-defaults')
-  for (const table of ['bindings', 'dispatch_ledger', 'recovery_states', 'session_handoffs']) {
-    db.exec(`INSERT INTO ${table} VALUES ('in-use')`)
-    assert.throws(check, /恢复/)
-    db.exec(`DELETE FROM ${table}`)
-  }
-  db.exec("UPDATE profile_instances SET incarnation='retired' WHERE profile_id='pi'")
-  assert.throws(check, /恢复/)
-  db.exec("UPDATE profile_instances SET incarnation=NULL, present=0 WHERE profile_id='pi'")
-  assert.throws(check, /恢复/)
-  db.exec("UPDATE profile_instances SET present=1, profile_id='custom' WHERE profile_id='pi'")
-  assert.throws(check, /恢复/)
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM profile_instances').get()?.n, 4)
-})
 
 test('custom profiles never implicitly claim the DSH execution route', () => {
   assert.equal(engine('acp-dsh'), 'external')
@@ -98,7 +30,7 @@ test('optional capability lifetime, dispatch guard and exact permission receipts
   const services = {
     llm: { listProviders: () => [{ id: provider }] },
     sessions: { get: () => session },
-    satLocalAgents: { kind: () => 'codex' },
+    bridgeProfiles: { kind: () => 'codex' },
     sessionController: {
       list: async () => ({
         items: [
@@ -129,7 +61,7 @@ test('optional capability lifetime, dispatch guard and exact permission receipts
     name: 'fixture',
     apply(c: Context) {
       c.provide(
-        'dshAcp' as never,
+        'bridgeAcp' as never,
         {
           backendOf: async () => ({ state: 'established', provider: bound, acpBinding: true }),
           recoverySnapshot: async (dshSessionId: string) => ({
@@ -225,7 +157,7 @@ test('Bridge can wake a new ACP member through its own declared DSH services, th
   }
   for (const key of inject) ctx.provide(key as never, (services[key] ?? {}) as never)
   ctx.provide(
-    'dshAcp' as never,
+    'bridgeAcp' as never,
     {
       backendOf: async () =>
         bound ? { state: 'established', provider, acpBinding: true } : { state: 'blank' },

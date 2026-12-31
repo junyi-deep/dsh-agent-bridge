@@ -1,4 +1,4 @@
-/* Leave other sessions and standalone panel providers alone. */
+/* Scope decorations to Bridge sessions. */
 [data-session-panel]:has(.sat-claude-usage) [data-session-panel-section='claude-style-tokens'],
 [data-session-panel]:has([data-session-panel-section='dsh-context'])
   [data-session-panel-section='claude-style-context']:has(.dsh-claude-panel-context[aria-hidden='true']) {

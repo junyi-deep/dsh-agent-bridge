@@ -61,11 +61,9 @@ export function SidebarAgent({ sessionId, agent }: { sessionId: string; agent: E
   )
 }
 
-// Provided by the client build. The settings namespace belongs to the
-// embedded entry only. A standalone adapter mounts its own UI and RPC client.
 declare function bundledAcp(): { inject: string[]; apply(ctx: Context): Promise<() => Promise<void>> }
 
-export const name = 'agent-bridge-client'
+export const name = bundleName
 export const inject = ['slots', 'remote', 'uiWorkspace', 'sessions', 'layout']
 export async function apply(ctx: Context) {
   await ctx.remote.$mount(contribution)
@@ -73,7 +71,7 @@ export async function apply(ctx: Context) {
   installEffortLocale(ctx)
   ctx.inject(['configForms'], (scope) => {
     scope.effect(() =>
-      scope.configForms.whileServed(['sat-acp'], () => {
+      scope.configForms.whileServed([bundleName], () => {
         const fiber = scope.plugin(bundledAcp())
         return () => {
           void fiber.dispose()
@@ -86,7 +84,7 @@ export async function apply(ctx: Context) {
     const invalidateCommands = installNativeCommands(scope, remote)
     installThreads(scope, remote)
     installLive(scope, remote)
-    const adapter = optionalClient(scope, 'remote.dshAcp', (child) => child.remote.dshAcp as Adapter)
+    const adapter = optionalClient(scope, 'remote.bridgeAcp', (child) => child.remote.bridgeAcp as Adapter)
     const open = (id: string) =>
       scope.uiWorkspace.openSession(id as Parameters<typeof scope.uiWorkspace.openSession>[0])
     scope.inject(['remote.models'], (child) => {
@@ -213,7 +211,7 @@ export async function apply(ctx: Context) {
         const hero = name === 'conversation.hero.options'
         child.slots.inject(name, () =>
           child.slots.register(
-            { name, id: 'super-agent-kernel', order: hero ? -100 : 1 },
+            { name, id: 'agent-bridge-kernel', order: hero ? -100 : 1 },
             function Picker({ sessionId, useSession, useAccess }: PropsRuntime<typeof name>) {
               const subagent = useSession((s: SessionSnapshot) => s.subagent)
               const blank = useSession((s: SessionSnapshot) => s.blank)
@@ -288,7 +286,7 @@ export async function apply(ctx: Context) {
     })
     scope.slots.inject('sidebar.session.row.trailing', () =>
       scope.slots.register(
-        { name: 'sidebar.session.row.trailing', id: 'super-agent-logo', order: 10 },
+        { name: 'sidebar.session.row.trailing', id: 'agent-bridge-logo', order: 10 },
         function Logo({ sessionId, useSessions }: PropsRuntime<'sidebar.session.row.trailing'>) {
           const provider = useSessions(
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection?.next?.provider,
@@ -299,7 +297,7 @@ export async function apply(ctx: Context) {
     )
     scope.slots.inject('sidebar.session.row.hover', () =>
       scope.slots.register(
-        { name: 'sidebar.session.row.hover', id: 'super-agent-label', order: 10 },
+        { name: 'sidebar.session.row.hover', id: 'agent-bridge-label', order: 10 },
         function Label({ sessionId, useSessions }: PropsRuntime<'sidebar.session.row.hover'>) {
           const m = useSessions(
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection?.next,

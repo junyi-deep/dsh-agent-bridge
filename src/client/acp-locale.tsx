@@ -170,6 +170,11 @@ export function chineseAcpControls(snapshot: AcpAgentSessionSnapshotView): AcpAg
   }
 }
 
+declare module '@deepseek-ai/dsh-typert-protocol' {
+  interface TypertRemoteNamespaceMap {
+    bridgeAcp: TypertRemoteNamespace<'dshAcp'>
+  }
+}
 type Remote = TypertRemoteNamespace<'dshAcp'>
 
 // The native component owns writes, first-turn guards and reconnection. Only
@@ -195,7 +200,7 @@ function localizedRemote(remote: Remote) {
 
 const slot = 'conversation.input.left'
 const id = 'dsh-acp-agent-control'
-const registrant = 'sat-acp-zh'
+const registrant = 'bridge-acp-zh'
 
 export function installAcpLocale(ctx: Context) {
   ctx.inject(['locale'], (scope) =>

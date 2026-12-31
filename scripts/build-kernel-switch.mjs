@@ -2,8 +2,6 @@ import assert from 'node:assert/strict'
 import { copyFile, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-// Apply only after the standalone companion has been built. A separately installed
-// provider keeps its original session contract and can still use linked branches.
 export async function buildKernelSwitch(dest) {
   const base = join(dest, 'lib/host/composition')
   await copyFile(new URL('./kernel-switch.mjs', import.meta.url), join(base, 'kernel-switch.mjs'))

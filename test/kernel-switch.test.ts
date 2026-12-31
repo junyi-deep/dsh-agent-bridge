@@ -500,9 +500,9 @@ test('a restored direct profile registers an exact ordinary fork without consumi
   } as unknown as NativeHost
   const ctx = {
     get: (key: string) =>
-      key === 'dshAcp'
+      key === 'bridgeAcp'
         ? journal
-        : key === 'satLocalAgents'
+        : key === 'bridgeProfiles'
           ? { commandScope: () => ({ kernel: 'codex' }) }
           : undefined,
     workspaceRegistry: { list: () => [{ id: workspaceId, sessionIds }], archivedSessionIds: [] },

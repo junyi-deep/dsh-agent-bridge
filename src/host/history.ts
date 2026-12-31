@@ -22,12 +22,12 @@ import { activeClaude, nativeProfile, transcriptPath, NativeFeed } from './nativ
 import { boundNativeIds } from './live.ts'
 import { z } from 'zod'
 
-const record = 'plugin:dsh-super-agent-team/history'
+const record = 'plugin:dsh-agent-bridge/history'
 const original = 'plugin:dsh-agent-bridge/native-history'
 const originalSchema = historySnapshot
   .pick({ id: true, nativeId: true, workspace: true, direct: true })
   .extend({ agent: z.enum(['claude', 'codex']) })
-const notice = 'super-agent-history'
+const notice = 'agent-bridge-history'
 
 declare module '@deepseek-ai/dsh-session' {
   interface PluginRecordMap {
@@ -55,7 +55,7 @@ type Bindings = Map<string, string>
 type Journal = {
   recoverySnapshot(sid: string): Promise<{ dshSessionId: string; provider?: string; acpSessionId?: string }>
 }
-const prefix = 'session-sat-history-'
+const prefix = 'session-bridge-history-'
 const importedId = (id: string) => SessionId(prefix + id.slice(0, 40))
 const resumePrefix = 'session-bridge-native-'
 const resumedId = (id: string) => SessionId(resumePrefix + id.slice(0, 40))
@@ -194,7 +194,6 @@ export class SessionHistory {
         if (!agent.id.startsWith(prefix) || step !== 1 || decision.kind !== 'enter' || signal.aborted)
           return decision
         const accepted = decision.messages.some((m) => {
-          if (m.source.kind === 'super-agent-team') return true
           if (
             m.source.kind !== 'user' ||
             !('rpcId' in m.source) ||
@@ -266,7 +265,7 @@ export class SessionHistory {
     }
     const attached = this.workspaces().flatMap((w) => w.sessionIds.map((sid) => ({ wid: w.id, sid })))
     const result: Bindings = new Map()
-    const journal = this.ctx.get('dshAcp' as never, false) as Journal | undefined
+    const journal = this.ctx.get('bridgeAcp' as never, false) as Journal | undefined
     const switcher = this.ctx.get('agentBridgeKernelSwitch', false)
     const engine = (value?: string) =>
       value && (historyEngines.find((a) => value === 'acp-' + a) ?? nativeProfile(this.ctx, value))

@@ -4,7 +4,7 @@ Market 和 Bridge 可独立安装、停用和升级。客户端使用 DSH Cordis
 
 ## 客户端接口
 
-已有的 `agentBridgeNavigation.open('settings' | 'history')` 保持兼容。0.3.0 起另提供客户端服务 `agentBridgeMarketV1`。迁移基线 0.2.1 仅提供导航，请按运行时能力检测。
+已有的 `agentBridgeNavigation.open('settings' | 'history')` 保持兼容。0.3.0 起另提供客户端服务 `agentBridgeMarketV1`。请按运行时能力检测。
 
 ```ts
 type Kernel = 'claude' | 'codex' | 'opencode' | 'pi' | 'agy'

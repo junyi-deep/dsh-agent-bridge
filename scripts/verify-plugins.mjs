@@ -1,3 +1,4 @@
+import { parse } from 'yaml'
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
@@ -37,17 +38,16 @@ assert(!pkg.scripts && !pkg.devDependencies)
 for (const entry of Object.keys(pkg.exports))
   assert(existsSync(req.resolve(pkg.name + (entry === '.' ? '' : entry.slice(1)))))
 assert(client.includes('__ModuleLoader__'))
-assert.equal(self.name, 'agent-bridge')
-assert.match(patch, /id: sat-acp\s+name: dsh-agent-bridge\/acp/)
-assert.doesNotMatch(patch, /name: dsh-super-agent-team\b/)
+assert.equal(self.name, 'dsh-agent-bridge')
+assert.deepEqual(parse(patch), [{ insert: [{ id: self.name, name: self.name, config: {} }] }])
+assert.deepEqual(Object.keys(pkg.exports).sort(), ['.', './client', './icon', './package.json'])
+assert.deepEqual(self.Config({}).agents.get(), {})
 for (const file of ['lib/bridges/claude-agent-acp.js', 'lib/bridges/codex-acp.js', 'lib/host/acp-run.js'])
   assert(read(root + '/' + file).length)
-assert.doesNotMatch(patch, /legacy-preset/)
-await import(pathToFileURL(req.resolve(pkg.name + '/acp')))
 const fromAdapter = (path) => import(pathToFileURL(root + '/lib/acp/lib/' + path + '.js'))
 await verifyAcpSettings(fromAdapter)
 const { ACP_SETTINGS_NS } = await fromAdapter('contract/agent-config')
-assert.equal(ACP_SETTINGS_NS, 'sat-acp')
+assert.equal(ACP_SETTINGS_NS, self.name)
 verifyAcpClient(client, ACP_SETTINGS_NS, pkg.name)
 const { RequestError } = await import('@agentclientprotocol/sdk')
 const { AcpClientError } = await fromAdapter('protocol/v1/errors')

@@ -18,7 +18,7 @@ const object = (item: unknown): item is Record<string, unknown> =>
 export function nativeProfile(ctx: Context, provider: string) {
   const route = productFor(provider)
   if (!route || route.account) return
-  const scope = ctx.get('satLocalAgents', false)?.commandScope?.(provider.slice(4))
+  const scope = ctx.get('bridgeProfiles', false)?.commandScope?.(provider.slice(4))
   if (scope && !scope.projectOnly && scope.kernel === route.kernel) return route.kernel
 }
 
