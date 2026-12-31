@@ -90,4 +90,3 @@ export async function installBridgeResources(dest) {
   )
   await writeFile(codex, src)
 }
-

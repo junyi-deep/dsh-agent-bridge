@@ -1,6 +1,6 @@
 import type * as acp from '@agentclientprotocol/sdk'
 
-/** Explicit runtime binding enables Claude's draft notification extension. */
+/** Executable override recognized by Claude Code. */
 export const claudeCompatibility = {
   executableOverrideEnv: 'CLAUDE_CODE_EXECUTABLE',
 } as const
