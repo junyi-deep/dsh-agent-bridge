@@ -1,23 +1,3 @@
-// A registry only retires managed profiles it has actually seen. Commit
-// its new snapshot after the corresponding SQLite transaction succeeds.
-function bridgeProfileId(id: string) {
-  return (
-    id === 'agy' ||
-    id === 'claude-native' ||
-    id === 'codex-native' ||
-    /^(?:claude|codex)(?:-native)?-account-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
-  )
-}
-
-export function bridgeProfileSync(sidecar: AcpSidecar | undefined) {
-  let previous = new Set<string>()
-  return (ids: readonly string[]) => {
-    const current = sidecar?.syncProfileInstances(ids, previous) ?? new Map<string, string>()
-    previous = new Set(ids)
-    return current
-  }
-}
-
 /**
  * ACP audit records, session bindings and recovery state live in `<DSH_HOME>/dsh-agent-bridge/sidecar.sqlite`.
  * Binding and permission writes commit before their callers continue. Lower-priority audit records
@@ -244,7 +224,7 @@ type StampedEntry = {
  * SQLite 要么库损坏要么不损坏；库无法打开时 open 即 fail loud。
  */
 export interface AcpSidecar {
-  syncProfileInstances(profileIds: readonly string[], previous?: ReadonlySet<string>): ReadonlyMap<string, string>
+  syncProfileInstances(profileIds: readonly string[]): ReadonlyMap<string, string>
   readonly independentSessions?: IndependentSessionRequests
   /** 存储根目录（`<dshHome>/dsh-agent-bridge`）。 */
   readonly root: string
@@ -1375,10 +1355,7 @@ class SidecarStore implements AcpSidecar {
     })
   }
 
-  syncProfileInstances(
-    profileIds: readonly string[],
-    previous: ReadonlySet<string> = new Set(),
-  ): ReadonlyMap<string, string> {
+  syncProfileInstances(profileIds: readonly string[]): ReadonlyMap<string, string> {
     const ids = new Set(profileIds)
     const db = this.ensureDb()
     return this.transaction(() => {
@@ -1392,11 +1369,9 @@ class SidecarStore implements AcpSidecar {
         if (ids.delete(row.profile_id)) {
           if (!row.present) db.prepare('UPDATE profile_instances SET present=1 WHERE profile_id=?').run(row.profile_id)
           if (row.incarnation !== null) current.set(row.profile_id, row.incarnation)
-        } else if (
-          row.present &&
-          !/^p-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.profile_id) &&
-          (!bridgeProfileId(row.profile_id) || previous.has(row.profile_id))
-        ) {
+        } else if (row.present && !/^p-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.profile_id)) {
+          // Managed IDs are never reused. An absent ID can mean an offline CLI.
+          // User-defined IDs can be reused, so retire them on removal.
           db.prepare('UPDATE profile_instances SET present=0, incarnation=? WHERE profile_id=?').run(
             randomUUID(),
             row.profile_id,

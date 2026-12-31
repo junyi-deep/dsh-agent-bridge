@@ -1,4 +1,4 @@
-// Exercise each real distribution in an isolated local Git repository. The
+// Exercise a prebuilt Bridge distribution in an isolated local Git repository. The
 // public market is left at the currently published versions for local builds.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -15,59 +15,34 @@ try {
   git('init', '-q')
   for (const name of ['index.json', 'plugins', 'package.json'])
     cpSync(name, join(cwd, name), { recursive: true })
-  let last
-  for (const id of ['agent-bridge']) {
-    const pkg = read('plugins/' + id + '/package.json')
-    const out = join(cwd, 'runtime-' + id)
-    execFileSync(process.execPath, [scripts('export-dist'), out, id])
-    git('read-tree', '--empty')
-    git('--work-tree=' + out, 'add', '--force', '--all', '--', '.')
-    const tree = git('write-tree')
-    const sha = git(
-      '-c',
-      'user.name=CI',
-      '-c',
-      'user.email=ci@example.invalid',
-      'commit-tree',
-      tree,
-      '-m',
-      'local-only',
-    )
-    const url = pkg.repository.replace(/^github:/, 'https://github.com/')
-    const prev = read(join(cwd, 'index.json')).plugins.find((p) => p.name === pkg.name)?.versions[0]
-    if (prev?.version === pkg.version) {
-      assert.equal(
-        git('show', sha + ':' + 'agent-bridge/' + 'package.json').trim(),
-        JSON.stringify(pkg, null, 2),
-      )
-      continue
-    }
-    execFileSync(process.execPath, [scripts('update-market'), sha, id], { cwd })
+  const pkg = read('plugins/agent-bridge/package.json')
+  const out = join(cwd, 'runtime')
+  execFileSync(process.execPath, [scripts('export-dist'), out])
+  git('read-tree', '--empty')
+  git('--work-tree=' + out, 'add', '--force', '--all', '--', '.')
+  const tree = git('write-tree')
+  assert.equal(git('ls-tree', '--name-only', tree), 'agent-bridge')
+  const commit = (message) =>
+    git('-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', 'commit-tree', tree, '-m', message)
+  const sha = commit('local-only')
+  assert.deepEqual(JSON.parse(git('show', sha + ':agent-bridge/package.json')), pkg)
+  const url = pkg.repository.replace(/^github:/, 'https://github.com/')
+  const original = read(join(cwd, 'index.json'))
+  assert.deepEqual(original.plugins.map((p) => p.name), ['dsh-agent-bridge'])
+  const previous = original.plugins[0].versions
+  const publish = (ref) => execFileSync(process.execPath, [scripts('update-market'), ref], { cwd, stdio: 'pipe' })
+  if (previous[0]?.version !== pkg.version) {
+    publish(sha)
     const actual = read(join(cwd, 'index.json'))
-    const index = parseMarketIndex(actual, gitMarketIndexSource(url))
-    const entry = index.plugins.find((p) => p.name === pkg.name)
+    assert.deepEqual(actual.plugins[0].versions.slice(1), previous)
+    const [entry] = parseMarketIndex(actual, gitMarketIndexSource(url)).plugins
     assert.equal(entry.versions[0].version, pkg.version)
     assert.equal(entry.versions[0].source.commit, sha)
-    if (last) assert.deepEqual(actual.plugins[0], last)
-    last = actual.plugins[0]
     const expected = gitMarketIndexSource(url) + '#' + sha + '&path:/agent-bridge'
     assert.equal(marketInstallTarget(pkg.name, entry.versions[0]).spec, expected)
-    const other = git(
-      '-c',
-      'user.name=CI',
-      '-c',
-      'user.email=ci@example.invalid',
-      'commit-tree',
-      tree,
-      '-m',
-      'different',
-    )
-    assert.throws(
-      () => execFileSync(process.execPath, [scripts('update-market'), other, id], { cwd, stdio: 'pipe' }),
-      /Already published/,
-    )
   }
-  console.log('Local Git distribution export and independent market target checks passed.')
+  assert.throws(() => publish(commit('different')), /Already published/)
+  console.log('Local Git distribution export and immutable market target checks passed.')
 } finally {
   rmSync(cwd, { recursive: true, force: true })
 }

@@ -22,7 +22,7 @@
     "test:codex": "node scripts/check-codex.mjs",
     "pack:plugins": "node scripts/pack-plugins.mjs",
     "build:bridge": "pnpm build",
-    "test:market": "node scripts/check-market-upgrade.mjs",
+    "test:market": "node scripts/check-market-install.mjs",
     "build:acp": "node scripts/gen-acp.ts && tsgo -p tsconfig.acp.json && node scripts/build-adapter.mjs",
     "test:unit": "node --import tsx --test test/*.test.ts"
   },

@@ -1,6 +1,17 @@
-# 0.3.0 验证范围
+# 验证范围
 
-## 实测与边界
+## 单插件验收
+
+| 入口 | 运行环境与覆盖内容 | 边界 |
+| --- | --- | --- |
+| [DSH Web](../scripts/check-web.mjs) | macOS 上的 DSH 0.4.0-rc.1 和 Chrome。安装预编译压缩包，首次启动不预写配置。验证两个管理入口、重启后默认账号和禁用状态、模型选择、键盘与悬停气泡、模拟触屏直接操作 | 真实宿主，模拟 CLI。未验证日常 Tauri 实例或触屏实机 |
+| [换号和会话](../test/kernel-switch.test.ts) | 临时 SQLite、模拟协议对端和宿主服务。100 条会话切换默认账号时不发送请求。分别检查固定账号、在途任务、授权方向、撤销、回执丢失、原线程恢复和回滚 | 100 条会话在自动化测试中创建，Web 另行验证一条会话的连续换号 |
+| [工具事件](dsh-events.md) | 独立 Web 监听插件检查 App Server 与 ACP 的回合、消息和原生工具活动。另用隔离的 DSH 服务验证直接工具、MCP 回执和历史导入 | 尚未在同一次 Web 验收中覆盖所有协议、MCP、历史导入和异常终态。不能由单个监听插件推断所有第三方插件的兼容性 |
+| [打包检查](../scripts/pack-plugins.mjs) | `pnpm check` 验证根入口、配置和生命周期。`pnpm pack:plugins` 核对 npm 归档清单、运行时入口和许可文件。CI 分别在 macOS、Linux、Windows 构建和测试 | 平台结果以对应提交的 CI 为准。市场检查验证公开索引中的已发布版本 |
+
+## 0.3.0 的实测与边界
+
+以下为历史版本记录。当前版本的真实 CLI 测试需按下文链接单独运行。
 
 | 入口 | 已验证 | 尚需独立验证 |
 | --- | --- | --- |
@@ -10,13 +21,13 @@
 | 账号与服务商 | 临时 Codex App Server 返回 Kimi 模型目录。合成凭据验证账号隔离、CC Switch 环境继承、过期请求拒绝 | 真实 Kimi 订阅、CC Switch 桌面应用切换 |
 | 线程与权限 | [双适配器](../test/kernel-switch.test.ts)使用内存端点与临时 SQLite，验证切换、原线程恢复、事务回滚、审批与分支。另用[原生协议夹具](../test/native-direct.test.ts)测试取消和子代理 | 多个真实付费内核在同一生产项目的长对话 |
 
-测试命令见[管理页](manager.md)、[原生直连](native-protocols.md)与[发布说明](releases.md)。常规测试不要求登录。公开索引升级验证使用独立目录，保留旧来源指针。
+测试命令见[管理页](manager.md)、[原生直连](native-protocols.md)与[发布说明](releases.md)。常规测试不要求登录。市场安装验证使用独立目录，并核对完整来源指针。
 
 ## 默认协议与能力对照
 
-以 [dsh-third-kernel 0.5.1](https://github.com/hairyf/dsh-third-kernel) 的本机内核管理体验、[T3 Code 的跨内核接续](https://github.com/pingdotgg/t3code/blob/main/docs/user/portable-handoffs.md)为参照。Bridge 把安装、账号和诊断放在同一页，在会话中选择不同的提供方。每个提供方保留自己的线程。新提供方只在用户勾选后收到可见文字摘录。返回原线程时优先恢复原 ID。具体限制见[线程说明](threads.md)与[T3 会话能力对照](t3-session-comparison.md)。
+以 [dsh-third-kernel 0.5.1](https://github.com/hairyf/dsh-third-kernel) 的本机内核管理体验、[T3 Code 的跨内核接续](https://github.com/pingdotgg/t3code/blob/main/docs/user/portable-handoffs.md)为参照。Bridge 把安装、账号和诊断放在同一页，在会话中选择不同的提供方。每个提供方保留自己的线程。跨内核切换时可勾选同步摘录。换号时按来源、目标、服务商和范围核对交接授权。返回原线程时优先恢复原 ID。具体限制见[线程说明](threads.md)与[T3 会话能力对照](t3-session-comparison.md)。
 
-Claude Code 和 Codex 的原生直连已通过真实 CLI 回环测试。子代理、部分审批与取消组合仍依赖协议夹具覆盖。现有配置默认继续走 ACP，使用者可在管理页单独添加原生提供方。Antigravity 直接使用 [Google 提供的 ACP 子命令](https://antigravity.google/docs/ide/extensions/acp/)。没有向不支持恢复或压缩的内核假定这些能力。
+Claude Code 和 Codex 的原生直连已通过真实 CLI 回环测试。子代理、部分审批与取消组合仍依赖协议夹具覆盖。首次配置优先使用通过检查的原生连接，已有会话保留原协议。Antigravity 直接使用 [Google 提供的 ACP 子命令](https://antigravity.google/docs/ide/extensions/acp/)。没有向不支持恢复或压缩的内核假定这些能力。
 
 ## 重跑浏览器检查
 
@@ -30,4 +41,11 @@ npm install --prefix "$deps" @deepseek-ai/dsh@0.4.0-rc.1 playwright-core@1.66.1
 pnpm test:web "$deps"
 ```
 
-[浏览器检查](../scripts/check-web.mjs)使用新的临时 HOME 和 DSH Web profile，从压缩包安装插件，只配置两个本地测试内核。验证两个原生线程 ID 不同，返回第一次的内核后原 ID 保持不变。首轮只产生文字，后续轮次报告工具活动和上下文用量。脚本开启 80% 阈值并检查压缩发生一次。测试结束后自动关闭 Web 进程和浏览器，删除测试 profile。测试依赖可以复用。
+[浏览器检查](../scripts/check-web.mjs)使用临时 HOME 和 DSH Web profile，按以下顺序运行。
+
+1. 安装压缩包，隐藏日常 CLI，不预写内核配置。检查五种内核都显示安装操作。
+2. 在临时目录添加模拟的 Codex App Server 与 OpenCode 命令，另装[只读监听插件](../test/fixtures/web-observer.mjs)。在管理页添加两个独立账号、选择 Alpha 并禁用 OpenCode。重启宿主，核对两项选择。
+3. 在同一条会话从 Alpha 切到 Beta，不带历史继续。固定回 Alpha 并恢复原线程，检查交接内容和时间线后撤销授权。删除已固定的 Alpha，验证草稿保留且没有请求发往 Beta。解除固定后在 Beta 原线程继续。
+4. 仅在临时配置中加入两个模拟 ACP 内核，验证跨内核切换、原线程恢复、活动卡片、80% 阈值自动压缩、编辑自定义配置和触摸操作。监听插件核对两种协议上报的工具进度和结果，确认内核自带工具没有被记成宿主执行。
+
+脚本会关闭 Web 进程和浏览器，删除临时 profile。测试依赖可以复用。以上 Web 检查不使用真实内核、日常登录或付费模型。
