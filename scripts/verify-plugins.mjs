@@ -14,10 +14,10 @@ const root = resolve('dist', id),
 const req = createRequire(root + '/package.json')
 // The test observer must never become a second shipped plugin, even in a bundle.
 for (const path of readdirSync(root, { recursive: true })) {
-  assert.doesNotMatch(path, /(^|[/\\])(?:test|fixtures)(?:[/\\]|$)|event-observer/)
+  assert.doesNotMatch(path, /(^|[/\\])(?:test|fixtures)(?:[/\\]|$)|(?:event|web)-observer/)
   const file = resolve(root, path)
   if (statSync(file).isFile() && /\.(?:[cm]?js|json|ya?ml)$/.test(path))
-    assert(!read(file).includes('bridge-test-event-observer'), path)
+    assert.doesNotMatch(read(file), /bridge-(?:test-event|web)-observer/, path)
 }
 // A fresh install must include the same getting-started guide as the project.
 const guide = read(root + '/README.md')
