@@ -21,7 +21,7 @@ const installationLabel = { missing: '未安装', managed: 'Bridge 托管', exte
 const actionLabel = {
   install: '安装中',
   update: '更新中',
-  rollback:'回退中',
+  rollback: '回退中',
   uninstall: '卸载中',
   login: '等待授权',
   status: '检查中',
@@ -33,6 +33,7 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
   const { kernel, accounts, active, route } = row
   const [adding, add] = useState(false)
   const [advanced, toggle] = useState(false)
+  const [source, setSource] = useState<string>()
   const [editing, edit] = useState<Account>()
   const [deleting, confirm] = useState<Account>()
   const [provider, choose] = useState<Exclude<Account['provider'], 'default'>>('isolated')
@@ -64,6 +65,12 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
         </Action>
       </div>
       <p>该内核的所有会话从下次发送开始跟随默认账号。正在运行的任务继续使用原账号。</p>
+      {row.checked && row.checked.id !== active && (
+        <p role="status">
+          {accounts.find((account) => account.id === row.checked?.id)?.label} ·{' '}
+          {row.busy ? actionLabel[row.busy] : authLabel[row.checked.auth]}
+        </p>
+      )}
       <div className="sab-inline">
         <Action
           type="button"
@@ -95,11 +102,70 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
             </label>
           </div>
           <p>适用于新配置。已有会话保留原协议。</p>
+          {row.elapsedMs !== undefined && (
+            <p>
+              连接检查用时 {row.elapsedMs} ms · {row.catalog ? '已读取模型' : '模型目录未确认'} ·{' '}
+              {row.permissions === 'readable' ? '权限可读' : '权限未知'}
+            </p>
+          )}
+          <p>
+            {row.identityKnown
+              ? '已核对登录身份。'
+              : '当前来源未提供可核对的身份，可能无法自动识别外部换号。'}{' '}
+            换号后需要重新核对历史交接与高权限。
+          </p>
+          <Action
+            title="标记当前账号已换人，重新核对旧会话授权"
+            disabled={!!row.busy}
+            onClick={() => void run({ action: 'changedIdentity', kernel, id: active })}
+          >
+            已在外部换号
+          </Action>
           {accounts
-            .filter((a) => a.id !== 'default')
+            .filter((a) => a.id !== 'default' || active !== 'default')
             .map((account) => (
               <div key={account.id} className="sab-inline">
-                {editing?.id === account.id ? (
+                {source === account.id ? (
+                  <form
+                    className="sab-options"
+                    onSubmit={async (e) => {
+                      e.preventDefault()
+                      const data = new FormData(e.currentTarget)
+                      if (
+                        await run({
+                          action: 'editSource',
+                          kernel,
+                          id: account.id,
+                          model: String(data.get('model')).trim(),
+                          keyEnv: String(data.get('keyEnv')).trim(),
+                        })
+                      )
+                        setSource(undefined)
+                    }}
+                  >
+                    <label>
+                      模型 ID
+                      <input name="model" required maxLength={64} defaultValue={account.model} />
+                    </label>
+                    <label>
+                      密钥变量名
+                      <input
+                        name="keyEnv"
+                        required
+                        autoComplete="off"
+                        pattern="KIMI_([A-Z0-9_]+_)?API_KEY"
+                        defaultValue={account.keyEnv}
+                      />
+                    </label>
+                    <p>使用宿主环境变量验证新配置。保留原目录和历史，旧会话需重新核对接收方。</p>
+                    <Action type="submit" title="核实目标模型并保存新账号配置" disabled={!!row.busy}>
+                      验证并保存
+                    </Action>
+                    <Action type="button" title="保留当前模型与密钥来源" onClick={() => setSource(undefined)}>
+                      取消
+                    </Action>
+                  </form>
+                ) : editing?.id === account.id ? (
                   <form
                     className="sab-options"
                     onSubmit={async (e) => {
@@ -145,16 +211,43 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
                     </span>
                     <span className="sab-spacer" />
                     <Action
-                      type="button"
-                      title={'修改' + account.label + '的显示名称'}
-                      onClick={() => {
-                        edit(account)
-                        confirm(undefined)
-                      }}
+                      title={'检查' + account.label + '的登录和连接，不切换默认账号'}
+                      disabled={!!row.busy}
+                      onClick={() => void run({ action: 'status', kernel, accountId: account.id })}
                     >
-                      改名
+                      检查连接
                     </Action>
-                    {account.id !== active && (
+                    {account.id !== active && account.provider === 'isolated' && (
+                      <Action
+                        title={'登录' + account.label + '的独立目录，不切换默认账号'}
+                        disabled={!!row.busy}
+                        onClick={() => void run({ action: 'login', kernel, accountId: account.id })}
+                      >
+                        登录
+                      </Action>
+                    )}
+                    {account.keyEnv && (
+                      <Action
+                        title={'修改' + account.label + '的模型与密钥来源'}
+                        disabled={!!row.busy}
+                        onClick={() => setSource(account.id)}
+                      >
+                        编辑来源
+                      </Action>
+                    )}
+                    {account.id !== 'default' && (
+                      <Action
+                        type="button"
+                        title={'修改' + account.label + '的显示名称'}
+                        onClick={() => {
+                          edit(account)
+                          confirm(undefined)
+                        }}
+                      >
+                        改名
+                      </Action>
+                    )}
+                    {account.id !== active && account.id !== 'default' && (
                       <Action
                         type="button"
                         className="danger"
@@ -191,7 +284,18 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
             const label = String(form.get('alias') || '').trim()
             const keyEnv = String(form.get('keyEnv') || '').trim() || undefined
             const model = String(form.get('model') || '').trim() || undefined
-            if (await run({ action: 'add', kernel, provider, label, ...(kimi ? { keyEnv, model } : {}) }))
+            const select = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'select'
+            const purpose = select ? 'loginAndSelect' : provider === 'cc-switch' ? undefined : 'login'
+            if (
+              await run({
+                action: 'add',
+                kernel,
+                provider,
+                label,
+                purpose,
+                ...(kimi ? { keyEnv, model } : {}),
+              })
+            )
               add(false)
           }}
         >
@@ -227,16 +331,27 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
                 </label>
               </>
             )}
-            <Action type="submit" title="创建配置并添加到可选模型" className="main" disabled={!!row.busy}>
-              添加并启用
+            <Action type="submit" title="添加备用账号，保留当前默认账号" disabled={!!row.busy}>
+              {provider === 'isolated' ? '仅添加并登录' : kimi ? '添加并检查' : '仅添加'}
             </Action>
+            {provider !== 'cc-switch' && (
+              <Action
+                type="submit"
+                value="select"
+                className="main"
+                title="验证此账号后将它设为默认账号"
+                disabled={!!row.busy}
+              >
+                {kimi ? '验证后设为默认' : '登录后设为默认'}
+              </Action>
+            )}
           </div>
           <p>
             {kimi
               ? '只填写环境变量名，请勿输入密钥。'
               : provider === 'cc-switch'
                 ? '沿用本机服务商设置，不复制凭据。'
-                : '使用独立配置目录，添加后请单独登录。'}
+                : '使用独立目录。请在运行 DSH 的设备上完成授权。'}
           </p>
         </form>
       )}
@@ -256,6 +371,7 @@ function ProfileActions({ row, run }: { row: ManagerRow; run: Run }) {
         {profile.disabled ? ' · 已禁用' : ''}
       </span>
       <span className="sab-spacer" />
+      {!profile.disabled && <small>禁用后所有账号与连接暂停，保留默认选择和会话绑定。</small>}
       {removing === profile.id ? (
         <>
           <span>将移除该配置的绑定身份。保留账号、程序和 DSH 会话历史。</span>
@@ -277,11 +393,11 @@ function ProfileActions({ row, run }: { row: ManagerRow; run: Run }) {
           {!profile.disabled && (
             <Action
               type="button"
-              title="从可选模型中隐藏，保留配置以便重新启用"
+              title="停用该内核的全部账号与连接，保留默认选择和会话绑定"
               disabled={!!busy}
               onClick={() => void run({ action: 'disable', kernel, profileId: profile.id })}
             >
-              禁用配置
+              禁用内核
             </Action>
           )}
           <Action
@@ -368,6 +484,7 @@ type ManagementProps = {
 }
 
 export function Management({ form, remote, agents, refresh, revision }: ManagementProps) {
+  const [disabledCustom, setDisabledCustom] = useState<string[]>([])
   const [discovering, setDiscovering] = useState(false)
   const [rows, show] = useState<ManagerRow[]>([])
   const [open, expand] = useState<KernelId>()
@@ -375,12 +492,14 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
   const [error, report] = useState('')
   const inFlight = useRef<'reading' | 'writing' | null>(null)
   const epoch = useRef(0)
+  const pendingRefresh = useRef(false)
   const last = useRef<ManagerRow[]>([])
   const refreshRef = useRef(refresh)
   refreshRef.current = refresh
   async function run(request: Manage) {
     const writing = request.action !== 'list'
     if (inFlight.current === 'writing' || (!writing && inFlight.current)) {
+      if (request.action === 'list' && request.accounts === 'refresh') pendingRefresh.current = true
       if (writing) report('上一项操作正在提交，请稍后重试。')
       return false
     }
@@ -400,6 +519,7 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
       const { rows: next, error: failure } = response.value
       report(failure ?? '')
       setDiscovering(!!response.value.discovering)
+      setDisabledCustom(response.value.disabledCustom ?? [])
       if (discovering && !response.value.discovering) refreshRef.current()
       if (next.length) {
         const finished = next.filter(
@@ -409,9 +529,22 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
               (prev) =>
                 prev.kernel === r.kernel &&
                 prev.busy &&
-                ['install', 'update', 'uninstall', 'login', 'diagnose'].includes(prev.busy),
+                ['install', 'update', 'rollback', 'uninstall', 'login', 'diagnose', 'status'].includes(
+                  prev.busy,
+                ),
             ),
         )
+        const recovered = next.some(
+          (row) =>
+            row.profileId &&
+            last.current.some(
+              (prev) =>
+                prev.kernel === row.kernel &&
+                (prev.profileId !== row.profileId ||
+                  (prev.auth === 'signed-out' && row.auth === 'signed-in')),
+            ),
+        )
+        if (recovered && !finished.length) refreshRef.current()
         last.current = next
         show(next)
         if (finished.length)
@@ -425,7 +558,9 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
       }
       if (
         'kernel' in request &&
-        ['rename', 'deleteAccount', 'disable', 'remove', 'select'].includes(request.action)
+        ['rename', 'deleteAccount', 'disable', 'remove', 'select', 'changedIdentity', 'editSource'].includes(
+          request.action,
+        )
       )
         refreshRef.current()
       if (!failure && 'kernel' in request && ['route', 'add', 'attach'].includes(request.action)) {
@@ -437,7 +572,13 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
       if (current === epoch.current) report('管理服务未连接，请检查宿主版本与所有者权限。')
       return false
     } finally {
-      if (current === epoch.current) inFlight.current = null
+      if (current === epoch.current) {
+        inFlight.current = null
+        if (pendingRefresh.current) {
+          pendingRefresh.current = false
+          void run({ action: 'list', accounts: 'refresh' })
+        }
+      }
     }
   }
   useEffect(() => {
@@ -448,9 +589,11 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
       clearTimeout(timer)
       if (!document.hidden) timer = setTimeout(check, 250)
     }
+    window.addEventListener('online', resume)
     window.addEventListener('focus', resume)
     document.addEventListener('visibilitychange', resume)
     return () => {
+      window.removeEventListener('online', resume)
       window.removeEventListener('focus', resume)
       document.removeEventListener('visibilitychange', resume)
       clearTimeout(timer)
@@ -491,45 +634,40 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
         const missing = installation === 'missing'
         const ready = snapshot?.state === 'ready'
         const checking = row.checkingAccount && auth === 'unknown'
-        const canLogin = !missing && !account?.keyEnv && account?.provider !== 'cc-switch'
-        const login =
-          auth === 'signed-out' || (auth === 'unknown' && !checking && snapshot?.state === 'auth-required')
-        const state = busy
-          ? actionLabel[busy]
-          : missing
-            ? '未安装'
-            : login
-              ? account?.keyEnv
-                ? '缺少密钥'
-                : '待登录'
-              : snapshot?.checking
-                ? '连接中'
-                : !id
-                  ? row.profiles?.some((p) => p.account === row.active && p.route === route && p.disabled)
-                    ? '已禁用'
-                    : '未启用'
-                  : ready
-                    ? '可用'
-                    : '未连接'
+        const canLogin =
+          !missing &&
+          !row.externalPending &&
+          !row.disabled &&
+          !row.repair &&
+          !account?.keyEnv &&
+          account?.provider !== 'cc-switch'
+        const login = auth === 'signed-out' || snapshot?.state === 'auth-required'
+        const disabled =
+          row.disabled ||
+          row.profiles?.some((p) => p.account === row.active && p.route === route && p.disabled)
+        const connecting = row.discovering || checking || snapshot?.checking
         const connect = () => refresh(id)
-        const action = busy
-          ? 'cancel'
-          : missing
-            ? 'install'
-            : !id
-              ? 'attach'
-              : login
-                ? canLogin
-                  ? 'login'
-                  : undefined
-                : ready || checking || snapshot?.checking
-                  ? undefined
-                  : 'diagnose'
+        const [state, action] = (() => {
+          if (busy) return [actionLabel[busy], 'cancel'] as const
+          if (row.ownershipUnknown) return ['归属未确认'] as const
+          if (missing) return ['未安装', 'install'] as const
+          if (row.repair) return ['需要修复', 'update'] as const
+          if (row.externalPending) return ['待确认来源', 'adopt'] as const
+          if (disabled) return ['已禁用', 'attach'] as const
+          if (login) return [account?.keyEnv ? '检查密钥' : '待登录', canLogin ? 'login' : 'status'] as const
+          if (connecting) return ['检查中'] as const
+          if (!id) return ['未启用', 'attach'] as const
+          if (ready) return ['可用'] as const
+          return ['暂未连接', 'diagnose'] as const
+        })()
         const label =
           action &&
           {
             cancel: busy === 'uninstall' ? '卸载中' : '取消',
             install: '安装',
+            update: '修复',
+            adopt: '查看来源',
+            status: '重新检查',
             attach: '启用',
             login: '登录',
             diagnose: '诊断',
@@ -538,7 +676,10 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
           action &&
           {
             cancel: busy === 'uninstall' ? '正在卸载托管程序' : '取消当前操作',
-            install: '仅安装到 Bridge 托管目录',
+            install: '仅安装到运行 DSH 的设备上的托管目录',
+            update: '验证可用版本并修复缺失的托管程序',
+            adopt: '查看改用外部安装的影响',
+            status: '检查此账号的密钥与连接',
             attach: '添加到 DSH 内核选择器',
             login: '启动本机 CLI 授权',
             diagnose: '测试网络、检查登录并重试连接',
@@ -559,10 +700,7 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
                 {name}
                 <Glyph name="down" />
               </Action>
-              <span
-                className="sab-health-state"
-                data-ok={(ready && !busy && !missing && !login) || undefined}
-              >
+              <span className="sab-health-state" data-ok={state === '可用' || undefined}>
                 {state}
               </span>
               <span className="sab-sub">
@@ -574,7 +712,9 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
                   title={name + ' · ' + hint}
                   disabled={busy === 'uninstall'}
                   onClick={() =>
-                    void run(action === 'attach' ? { action: 'attach', kernel } : { action, kernel })
+                    action === 'adopt'
+                      ? expand(kernel)
+                      : void run(action === 'attach' ? { action: 'attach', kernel } : { action, kernel })
                   }
                 >
                   {label}
@@ -583,8 +723,21 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
             </div>
             {visible && (
               <div className="sab-detail">
+                <p>安装和登录在运行 DSH 的设备上完成。普通 API 模型请在 DSH 服务商设置中管理。</p>
+                {row.externalPending && (
+                  <div className="sab-inline">
+                    <span>发现同名外部程序。改用后保留账号设置和历史，旧会话需要重新核对接收方与权限。</span>
+                    <Action
+                      title="验证并改用外部程序"
+                      disabled={!!busy}
+                      onClick={() => void run({ action: 'attach', kernel })}
+                    >
+                      确认改用外部安装
+                    </Action>
+                  </div>
+                )}
                 <div className="sab-inline">
-                  <span>{installationLabel[installation]}</span>
+                  <span>{row.ownershipUnknown ? '无法核实安装凭据' : installationLabel[installation]}</span>
                   {!missing && (
                     <small>
                       {row.network === 'ok'
@@ -610,14 +763,16 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
                       {auth === 'signed-in' ? '重新登录' : '登录'}
                     </Action>
                   )}
-                  <Action
-                    type="button"
-                    title="检查网络、命令与授权，不提交模型消息"
-                    disabled={!!busy}
-                    onClick={() => void run({ action: 'diagnose', kernel })}
-                  >
-                    网络诊断
-                  </Action>
+                  {!missing && !row.externalPending && !row.repair && (
+                    <Action
+                      type="button"
+                      title="检查网络、命令与授权，不提交模型消息"
+                      disabled={!!busy}
+                      onClick={() => void run({ action: 'diagnose', kernel })}
+                    >
+                      网络诊断
+                    </Action>
+                  )}
                   {snapshot && !missing && (
                     <Action
                       type="button"
@@ -637,14 +792,29 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
                       (busy === 'login' ? '请在本机完成登录。' : busy ? actionLabel[busy] + '…' : '')}
                 </div>
                 <ProfileActions row={row} run={run} />
-                {snapshot && diagnostics(snapshot).map((d, i) => <p key={i}>{d}</p>)}
-                {(kernel === 'claude' || kernel === 'codex') && <Accounts row={row} run={run} />}
+                {snapshot &&
+                  (login ? (
+                    <p>
+                      {account?.provider === 'isolated'
+                        ? '请用本页登录按钮修复独立账号。'
+                        : account?.provider === 'cc-switch'
+                          ? '请在 CC Switch 核对服务商。'
+                          : '修复后请重新检查连接。'}
+                    </p>
+                  ) : (
+                    diagnostics(snapshot).map((d, i) => <p key={i}>{d}</p>)
+                  ))}
+                {!row.externalPending &&
+                  (!missing || row.accounts.length > 1) &&
+                  (kernel === 'claude' || kernel === 'codex') && <Accounts row={row} run={run} />}
                 {installation === 'external' && <p>由外部安装管理。更新或卸载请使用原安装工具。</p>}
                 {installation === 'managed' && (
                   <div className="sab-inline">
                     {confirm === kernel ? (
                       <>
-                        <span>卸载程序后将保留账号配置与历史。</span>
+                        <span>
+                          卸载将删除托管程序与回退版本。保留默认账号、会话和历史。确认其他来源前不会改用同名程序。
+                        </span>
                         <Action
                           type="button"
                           title={'仅删除托管的 ' + name + ' 程序'}
@@ -669,8 +839,17 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
                           disabled={!!busy}
                           onClick={() => void run({ action: 'update', kernel })}
                         >
-                          更新
+                          {row.repair ? '修复托管程序' : '更新'}
                         </Action>
+                        {row.rollback && (
+                          <Action
+                            title={'验证并切回 ' + row.rollback}
+                            disabled={!!busy}
+                            onClick={() => void run({ action: 'rollback', kernel })}
+                          >
+                            回退到 {row.rollback}
+                          </Action>
+                        )}
                         <Action
                           type="button"
                           title="检查卸载范围并确认"
@@ -690,7 +869,18 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
         )
       })}
       <HistoryGrants remote={remote} rows={rows} />
-      {form && rows.length > 0 && <CustomAgents form={form} rows={rows} refresh={refresh} />}
+      {form && rows.length > 0 && (
+        <CustomAgents
+          form={form}
+          rows={rows}
+          disabledCustom={disabledCustom}
+          agents={agents}
+          refresh={(id) => {
+            refresh(id)
+            void run({ action: 'list', accounts: 'refresh' })
+          }}
+        />
+      )}
     </section>
   )
 }

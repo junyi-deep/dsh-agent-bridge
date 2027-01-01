@@ -22,6 +22,7 @@ import {
   type ManagerView,
 } from '../src/shared/manager.ts'
 import { external, externalCli } from '../src/host/manager-process.ts'
+import { resolvedProfile } from '../src/host/managed-profiles.ts'
 import { stateFor, save } from '../src/host/manager-store.ts'
 
 const win = process.platform === 'win32'
@@ -329,7 +330,8 @@ test('managed install verifies, rolls back failed updates, protects owned metada
   rmSync(original)
   const missing = row(await manager.request({ action: 'list' }), kernel)
   assert.equal(missing.installation, 'managed')
-  assert.match(missing.detail!, /更新修复/)
+  assert.equal(missing.repair, true)
+  assert.match(missing.detail!, /修复托管程序/)
   env.VER = '2.0.0'
   assert.equal((await perform('update')).version, '2.0.0')
   assert.equal(existsSync(original), false)
@@ -832,6 +834,11 @@ test('later installs publish independently while a slow sibling checks, respecti
     assert.ok(row(interim, 'codex').profileId)
     assert.equal(row(interim, 'opencode').profileId, undefined)
     assert.equal(row(interim, 'pi').profileId, undefined)
+    command(join(dir, binary('agy')), 'console.log("1.2.3")')
+    await manager.request({ action: 'list', accounts: 'refresh' })
+    for (let i = 0; i < 120 && !manager.target({ kernel: 'agy', route: 'acp' }); i++) await pause(20)
+    assert.ok(manager.target({ kernel: 'agy', route: 'acp' }))
+    assert.equal(row(await manager.request({ action: 'list' }), 'agy').version, '1.2.3')
     assert.equal(config.read().aiApproval, false)
   } finally {
     slow.resolve()
@@ -927,6 +934,7 @@ test('focus during an account check schedules exactly one fresh check, invalid l
   }`,
   )
   await manager.discover()
+  rmSync(log, { force: true })
   const check = () => manager.request({ action: 'list', accounts: 'refresh' })
   await check()
   for (let i = 0; !existsSync(log) && i < 300; i++) await pause(10)
@@ -970,8 +978,13 @@ test('same Claude identity can renew, but changed recipients retire both routes 
   const changed = restarted.target(original)!
   assert.notEqual(changed.id, original.id)
   assert.doesNotMatch(JSON.stringify(config.read()), /test.example|private-org/)
+  delete env.USERNAME_TEST
+  await assert.rejects(restarted.verifyRecipient(changed.provider), /接收方/)
+  const opaque = restarted.target(original)!
+  assert.notEqual(opaque.id, changed.id)
+  assert.equal((await restarted.verifyRecipient(opaque.provider))?.id, opaque.id)
   await issue(restarted, { action: 'changedIdentity', kernel, id: 'default' })
-  assert.notEqual(restarted.target(original)?.id, changed.id)
+  assert.notEqual(restarted.target(original)?.id, opaque.id)
 })
 
 test('kernel disable covers inactive accounts and both routes, survives selection edits and restores binding IDs', async (t) => {
@@ -1004,7 +1017,7 @@ test('kernel disable covers inactive accounts and both routes, survives selectio
 })
 
 test('managed updates exercise the staged program, reject incompatible builds, retain rollback and require explicit external adoption', async (t) => {
-  const { manager, dir, env, settled } = fixture(t)
+  const { manager, dir, env, settled, config } = fixture(t)
   const kernel = 'pi'
   command(
     join(dir, binary('npm')),
@@ -1023,6 +1036,12 @@ test('managed updates exercise the staged program, reject incompatible builds, r
   env.VERSION = '1.0.0'
   const original = await perform('install')
   const previous = manager.executable(kernel)
+  const agent = resolvedProfile(manager, config.read(), original.profileId!, {
+    command: 'pi-acp',
+    args: [],
+    env: {} as Record<string, string>,
+  })
+  assert.equal(agent?.env.PI_ACP_PI_COMMAND, previous)
   env.VERSION = '2.0.0'
   manager.verifyConnection = async (_k, _r, bin) => {
     assert.notEqual(bin, previous)
@@ -1042,6 +1061,8 @@ test('managed updates exercise the staged program, reject incompatible builds, r
   await manager.activate(removed)
   assert.equal(manager.executable(kernel), external)
   assert.ok(manager.target(original))
+  assert.notEqual(manager.target(original)!.id, original.profileId)
+  assert.equal(manager.lookup('acp-' + original.profileId), undefined)
 })
 
 test('Kimi backup edits verify the effective model and key source in a fresh directory without overwriting user edits', async (t) => {
@@ -1097,4 +1118,74 @@ test('a focus after external installation or repair retries only unpublished ker
   assert.equal((await settled(kernel)).auth, 'signed-out')
   await issue(manager, { action: 'status', kernel })
   assert.equal((await settled(kernel)).auth, 'signed-in')
+})
+
+test('compatible discovery reports only a matching advertised mode and never changes access or prompts', async (t) => {
+  const { dir } = fixture(t)
+  const { AcpClientConnection } = await import('#bridge-acp')
+  const { nativeSpec } = await import('./fixtures/native.ts')
+  const { nativeDriver } = await import('../src/host/native/index.ts')
+  const log = join(dir, 'methods')
+  const cli = join(dir, 'peer.cjs')
+  writeFileSync(
+    cli,
+    `
+ const input=require('node:readline').createInterface({input:process.stdin})
+ input.on('line',line=>{
+   const {id,method}=JSON.parse(line)
+   require('fs').appendFileSync(${JSON.stringify(log)},method+'\\n')
+   const result=method==='initialize'?{protocolVersion:1,agentCapabilities:{}}:{
+    sessionId:'probe',configOptions:[{id:'policy',name:'Access',category:'mode',type:'select',currentValue:process.argv[2],options:[{name:'Plan',value:'plan'}]}]
+   }
+   console.log(JSON.stringify({jsonrpc:'2.0',id,result}))
+ })
+ `,
+  )
+  const { nativeKernel, ...base } = nativeSpec('claude', process.execPath, dir, nativeDriver)
+  for (const value of ['plan', 'missing']) {
+    const probe = await AcpClientConnection.probe({ ...base, argv: [process.execPath, cli, value] })
+    assert.equal(probe.permissionReadback, value === 'plan')
+  }
+  assert.equal(readFileSync(log, 'utf8'), 'initialize\nsession/new\ninitialize\nsession/new\n')
+})
+
+test('first discovery waits for a signed-out Codex login before publishing, with no automatic prompt or authorization', async (t) => {
+  const { manager, dir, env } = fixture(t)
+  const kernel = 'codex'
+  command(
+    join(dir, binary(kernel)),
+    `
+   if(process.argv.includes('--version'))console.log('codex-cli 0.127.0')
+   else if(process.argv.includes('status')) process.exit(process.env.SIGNED_IN?0:1)
+   else if(process.argv.includes('login')) require('fs').writeFileSync(${JSON.stringify(join(dir, 'login-opened'))},'')
+ `,
+  )
+  await manager.discover()
+  const loggedOut = row(await manager.request({ action: 'list' }), kernel)
+  assert.equal(loggedOut.profileId, undefined)
+  assert.equal(loggedOut.auth, 'signed-out')
+  env.SIGNED_IN = '1'
+  await manager.discover()
+  assert.ok(row(await manager.request({ action: 'list' }), kernel).profileId)
+  assert.equal(existsSync(join(dir, 'login-opened')), false)
+})
+
+test('a fresh submission can verify the same repaired account even when the last status was signed out', async (t) => {
+  const { manager, dir, env } = fixture(t)
+  const kernel = 'codex'
+  command(
+    join(dir, binary(kernel)),
+    `
+   if(process.argv.includes('--version'))console.log('codex-cli 0.126.0')
+   else if(process.argv.includes('status')) process.exit(process.env.SIGNED_OUT?1:0)
+ `,
+  )
+  await manager.discover()
+  const recipient = manager.target({ kernel, route: 'acp' })!
+  env.SIGNED_OUT = '1'
+  await assert.rejects(manager.verifyRecipient(recipient.provider), /登录/)
+  assert.equal(manager.target(recipient), undefined)
+  delete env.SIGNED_OUT
+  assert.equal((await manager.verifyDefault(recipient))?.id, recipient.id)
+  assert.equal(manager.target(recipient)?.id, recipient.id)
 })

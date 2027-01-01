@@ -31,6 +31,9 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
   })
   let active = true
   let started = false
+  manager.onReady = (provider) => {
+    if (active && owns(provider)) void ctx.llm.listModels(provider).catch(() => undefined)
+  }
   ctx.effect(() => () => {
     active = false
   })

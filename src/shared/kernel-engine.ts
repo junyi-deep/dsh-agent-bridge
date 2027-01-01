@@ -23,3 +23,11 @@ export function profileEngine(_id: string, profile: { command: string; runtime?:
       return 'external'
   }
 }
+
+// Only bare bundled aliases invoke adapters. An absolute executable path
+// with the same basename is always passed through to the host unchanged.
+export const bundledCommands = {
+  'claude-agent-acp': { cli: 'claude', variable: 'CLAUDE_CODE_EXECUTABLE' },
+  'codex-acp': { cli: 'codex', variable: 'CODEX_PATH' },
+  'pi-acp': { cli: 'pi', variable: 'PI_ACP_PI_COMMAND' },
+} as const

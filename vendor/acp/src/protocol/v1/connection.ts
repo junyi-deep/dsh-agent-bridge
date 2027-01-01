@@ -1,4 +1,5 @@
 import { NativeRequestError, type NativeAccess, type NativeEvidence } from '../../runtime/session/native-driver.ts'
+import { acpSelectOption } from '../../contract/config-options.ts'
 import { NativeConnection } from '../../runtime/session/native-connection.ts'
 import { claudeSignedOut } from '../../contract/commands.mjs'
 import { hasModelSpecificConfiguration } from '../../agents/compatibility.ts'
@@ -1103,12 +1104,18 @@ export class AcpClientConnection {
         throw markProbePhase(error, 'session')
       }
       const initialConfigOptions = session.configOptions ?? pushedConfigOptions.get(session.sessionId)
-      const evidence = (conn as KernelConnection & { nativePermissions?(id: string): {actual?: {mode?: string, approval?: string, sandbox?: string}} }).nativePermissions?.(session.sessionId)?.actual
+      const evidence = conn.nativePermissions?.(session.sessionId).actual
+      const mode = acpSelectOption(initialConfigOptions, 'mode')
+      const permissionReadback = spec.nativeKernel
+        ? !!(evidence?.mode || (evidence?.approval && evidence?.sandbox))
+        : !!session.modes?.availableModes.some((mode) => mode.id === session.modes?.currentModeId) ||
+          !!mode?.options.some((item) =>
+            'options' in item
+              ? item.options.some((option) => option.value === mode.currentValue)
+              : item.value === mode.currentValue,
+          )
       const catalog = () => ({
-        permissionReadback: spec.nativeKernel
-          ? !!(evidence?.mode || (evidence?.approval && evidence?.sandbox))
-          : !!session.modes?.availableModes.some(mode => mode.id === session.modes?.currentModeId)
-            || !!initialConfigOptions?.some(option => option.category === 'mode' && option.currentValue),
+        permissionReadback,
         sessionId: session.sessionId,
         agentInfo: init.agentInfo,
         agentCapabilities: init.agentCapabilities,

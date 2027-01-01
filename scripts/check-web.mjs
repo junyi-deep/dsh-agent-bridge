@@ -102,7 +102,16 @@ const selectedProvider = (provider) =>
     .waitFor()
 const settingsDialog = () => page.getByRole('dialog', { name: '设置', exact: true })
 async function openSettings() {
-  await button('账号菜单').click()
+  await button('账号菜单')
+    .click({ timeout: 2500 })
+    .catch(async (error) => {
+      const prompt = page.getByRole('dialog').last()
+      if (!(await prompt.isVisible())) throw error
+      if (!(await prompt.getByText('开始使用', { exact: true }).isVisible())) throw error
+      await page.keyboard.press('Escape')
+      await prompt.waitFor({ state: 'hidden' })
+      await button('账号菜单').click()
+    })
   await page.getByText('设置', { exact: true }).last().click()
   await settingsDialog().waitFor()
 }
@@ -346,11 +355,11 @@ try {
     assert.equal(requests().length, 0)
     console.log('Account checks followed external sign-out and sign-in without a click or model turn.')
     await button('添加账号').click()
-    await page.getByLabel('账号名称',{exact:true}).fill('Reserve')
+    await page.getByLabel('账号名称', { exact: true }).fill('Reserve')
     await button('仅添加并登录').click()
     await activeAccount('本机默认')
-    await codexRow().getByText('Reserve · 已登录',{exact:true}).waitFor()
-    assert.equal(requests().length,0)
+    await codexRow().getByText('Reserve · 已登录', { exact: true }).waitFor()
+    assert.equal(requests().length, 0)
     for (const alias of ['Alpha', 'Beta']) {
       await button('添加账号').click()
       await page.getByLabel('账号名称', { exact: true }).fill(alias)
@@ -438,7 +447,25 @@ try {
     await button('仅覆盖当前会话').click()
     await access.waitFor()
     await page.getByRole('dialog', { name: '权限' }).waitFor({ state: 'hidden' })
+    writeFileSync(signedOut, '')
     await send('Alpha private message')
+    await page
+      .getByText(/请在内核设置中登录该独立账号/)
+      .first()
+      .waitFor()
+      .catch(async (error) => {
+        console.log(
+          'Synthetic admission',
+          requests().length,
+          await page.getByRole('alert').allInnerTexts(),
+          errors,
+        )
+        throw error
+      })
+    assert.equal(requests().length, 0)
+    assert.equal((await composer.innerText()).trim(), 'Alpha private message')
+    rmSync(signedOut)
+    await send()
     const first = await reply(1)
     assert(first.account)
     assert.equal(first.approvalPolicy, 'on-request')
@@ -844,7 +871,7 @@ try {
   await editor.getByLabel('启动命令').fill('codex-acp')
   await editor.getByText(/内置适配器.*Codex/).waitFor()
   await editor.getByLabel('启动命令').fill(process.execPath)
-  await editor.getByText('启动目标 · '+process.execPath,{exact:true}).waitFor()
+  await editor.getByText('启动目标 · ' + process.execPath, { exact: true }).waitFor()
   await editor.getByLabel('启动参数').fill(fixture + '\n--smoke-three')
   await save()
   await button('编辑 Lab three').waitFor()

@@ -157,11 +157,11 @@ export function saveChoice(
     (item) => !activate || item.account !== active || item.route !== route,
   )
 
+  delete current.excluded
   const kernels = {
     ...records(settings.kernels),
     [kernel]: {
       ...current,
-      excluded,
       active,
       route,
       accounts,

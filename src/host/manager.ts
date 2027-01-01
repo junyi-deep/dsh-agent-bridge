@@ -66,7 +66,7 @@ export function kernelRuntime(
 }
 
 type Capability = { model?: string; permissions: 'unknown' | 'readable'; catalog: boolean }
-type Candidate = Capability & { route: ManagerRow['route']; elapsedMs: number }
+type Candidate = Capability & { route: ManagerRow['route']; elapsedMs: number; version: string }
 type Action = NonNullable<ManagerRow['busy']>
 type Job = { action: Action; stop: AbortController }
 type Report = Partial<Pick<ManagerRow, 'auth' | 'network' | 'version' | 'detail' | 'checkingAccount'>> & {
@@ -211,6 +211,7 @@ export class KernelManager {
   private readonly stop = new AbortController()
   beforePublish?: (kernel: KernelId) => void
   onChanged?: () => void
+  onReady?: (provider: string) => void
   private candidates = new Map<KernelId, Candidate & { revision: string }>()
   verifyConnection?: (
     kernel: KernelId,
@@ -285,6 +286,14 @@ export class KernelManager {
     }
   }
 
+  async verifyDefault({ kernel, route }: Pick<ProfileIdentity, 'kernel' | 'route'>) {
+    const settings = this.read()
+    const state = selected(settings, kernel)
+    const id = selectedId(settings, { ...state, kernel, route })
+    if (!id || state.disabled || records(records(settings.agents)[id]).disabled) return
+    return this.verifyRecipient('acp-' + id)
+  }
+
   async verifyRecipient(provider: string) {
     const profile = this.lookup(provider)
     if (!profile) {
@@ -353,13 +362,27 @@ export class KernelManager {
       managedCli(this.root, kernel, stateFor(this.root, kernel)) ?? (await external(kernel, this.host))
     if (!bin) throw new ManagerError('未找到 CLI，请先安装。')
     directory(this.root, true)
-    const preferred = await firstRoute(
+    const { route: preferred, version } = await firstRoute(
       kernel,
       bin,
       this.root,
       this.host,
       AbortSignal.any([this.stop.signal, AbortSignal.timeout(5000)]),
     )
+    if (kernel === 'codex' || kernel === 'claude') {
+      const state = selected(this.read(), kernel)
+      const key = kernel + '/' + state.active
+      const revision = this.revision(kernel)
+      let report = this.reports.get(key)
+      if (!report || report.revision !== revision || report.bin !== bin) {
+        report = { revision }
+        this.reports.set(key, report)
+      }
+      await (report.pending ?? this.checkAccount(kernel, state, bin, report))
+      if (report.auth === 'signed-out') throw new ManagerError('请在内核设置中登录。')
+      if (this.reports.get(key) !== report || this.disposed || this.revision(kernel) !== revision)
+        throw new ManagerError('配置已变化。')
+    }
     if (!this.verifyConnection) throw new ManagerError('连接服务尚未就绪，请稍后重试。')
     let best: Candidate | undefined
     const score = (candidate: Candidate) =>
@@ -371,6 +394,7 @@ export class KernelManager {
         const capability = await this.verifyConnection(kernel, route, bin, signal)
         signal.throwIfAborted()
         const candidate = {
+          version,
           catalog: capability.catalog,
           permissions: capability.permissions,
           route,
@@ -397,16 +421,20 @@ export class KernelManager {
     if (receipt.externalPending) {
       const bin = await external(kernel, this.host)
       if (!bin || !this.verifyConnection) throw new ManagerError('未找到可用的外部安装。')
-      await this.verifyConnection(
-        kernel,
-        route,
-        bin,
-        AbortSignal.any([this.stop.signal, AbortSignal.timeout(15000)]),
-      )
+      const signal = AbortSignal.any([this.stop.signal, AbortSignal.timeout(15000)])
+      const account = row.accounts.find((a) => a.id === row.active)
+      const checked = await this.verifyConnection(kernel, route, bin, signal, account)
+      signal.throwIfAborted()
+      if (account?.model && account.model !== checked.model) throw new ManagerError('未核实目标模型。')
     }
     await this.config.edit((current) => {
       if (this.disposed || revision !== this.revision(kernel, current))
         throw new ManagerError('账号或安装状态已变化，请核对当前选择后重试。')
+      if (receipt.externalPending) {
+        this.beforePublish?.(kernel)
+        for (const account of selected(current, kernel).accounts)
+          current = changeRecipient(current, kernel, account.id)
+      }
       const state = selected(current, kernel)
       if (state.disabled) {
         state.disabled = false
@@ -431,46 +459,50 @@ export class KernelManager {
     this.onChanged?.()
   }
 
-  private discovery?: Promise<void>
-  discover() {
-    this.discovery ??= this.discoverProfiles().finally(() => {
-      this.discovery = undefined
-    })
-    return this.discovery
-  }
-
-  private readonly discovering = new Set<KernelId>()
-  private async discoverProfiles() {
+  private readonly discoveries = new Map<KernelId, Promise<void>>()
+  async discover() {
     const config = this.config
     if (!config || this.disposed) return
     await Promise.all(
-      kernelId.options.map(async (kernel) => {
-        try {
-          const settings = config.read()
-          if (
-            this.jobs.has(kernel) ||
-            stateFor(this.root, kernel).externalPending ||
-            records(settings.kernels)[kernel] !== undefined ||
-            configuredProfiles(settings, kernel).length
-          )
-            return
-          const revision = this.revision(kernel, settings)
-          this.discovering.add(kernel)
-          const candidate = await this.detect(kernel)
-          if (this.disposed) return
-          await config.edit((current) => {
-            if (this.disposed || this.revision(kernel, current) !== revision) return current
-            return saveChoice(current, { ...initialChoice(kernel), route: candidate.route })
-          })
-          this.candidates.set(kernel, { ...candidate, revision: this.revision(kernel) })
-          if (!this.disposed) this.onChanged?.()
-        } catch {
-          // A broken command or receipt must not suppress healthy siblings.
-        } finally {
-          this.discovering.delete(kernel)
-        }
+      kernelId.options.map((kernel) => {
+        const pending = this.discoveries.get(kernel)
+        if (pending) return pending
+        const task = this.discoverProfile(kernel, config).finally(() => this.discoveries.delete(kernel))
+        this.discoveries.set(kernel, task)
+        return task
       }),
     )
+  }
+
+  private async discoverProfile(kernel: KernelId, config: ProfileConfig) {
+    try {
+      const settings = config.read()
+      if (
+        this.jobs.has(kernel) ||
+        stateFor(this.root, kernel).externalPending ||
+        records(settings.kernels)[kernel] !== undefined ||
+        configuredProfiles(settings, kernel).length
+      )
+        return
+      const revision = this.revision(kernel, settings)
+      const candidate = await this.detect(kernel)
+      if (this.disposed) return
+      await config.edit((current) => {
+        if (this.disposed || this.revision(kernel, current) !== revision) return current
+        return saveChoice(current, { ...initialChoice(kernel), route: candidate.route })
+      })
+      const published = this.revision(kernel)
+      this.candidates.set(kernel, { ...candidate, revision: published })
+      const report = this.reports.get(kernel + '/default')
+      if (report?.revision === revision && !report.pending) report.revision = published
+      if (!this.disposed) {
+        this.onChanged?.()
+        const profile = this.target({ kernel, route: candidate.route })
+        if (profile) this.onReady?.(profile.provider)
+      }
+    } catch {
+      // A broken command or receipt must not suppress healthy siblings.
+    }
   }
 
   async dispose() {
@@ -479,7 +511,7 @@ export class KernelManager {
     for (const job of this.jobs.values()) job.stop.abort()
     // A cancelled CLI (or its Windows launcher) can still hold the profile
     // open until its pipes close. Finish teardown before the next mount.
-    if (this.discovery) await this.discovery
+    await Promise.allSettled(this.discoveries.values())
     await Promise.allSettled(this.probes)
   }
 
@@ -506,10 +538,15 @@ export class KernelManager {
         )
           return
         if (!report.recheck) {
-          if (identity && this.config && records(this.read().kernels)[kernel]) {
-            const digest = createHash('sha256')
-              .update(JSON.stringify([kernel, state.active, identity]))
-              .digest('hex')
+          // Losing a previously visible recipient during a successful login
+          // requires re-authorization once. A failed status query is inconclusive.
+          const identified = result === 'signed-in' || result === 'configured'
+          if (identified && this.config && records(this.read().kernels)[kernel]) {
+            const digest = identity
+              ? createHash('sha256')
+                  .update(JSON.stringify([kernel, state.active, identity]))
+                  .digest('hex')
+              : undefined
             if (state.recipients?.[state.active] !== digest) {
               report.blocked = true
               const changed = !!state.recipients?.[state.active]
@@ -528,7 +565,13 @@ export class KernelManager {
               if (changed) this.onChanged?.()
             }
           }
+          const wasOut = report.auth === 'signed-out'
           report.auth = this.rejected.has(kernel + '/' + state.active) ? 'signed-out' : result
+          if (wasOut && (report.auth === 'signed-in' || report.auth === 'configured')) {
+            this.onChanged?.()
+            const profile = this.target({ kernel, route: state.route }, state.active)
+            if (profile) this.onReady?.(profile.provider)
+          }
           report.checkedAt = Date.now()
         }
       } while (report.recheck)
@@ -592,7 +635,7 @@ export class KernelManager {
         )?.id
       }
       row.revision = this.revision(kernel)
-      row.discovering = this.discovering.has(kernel)
+      row.discovering = this.discoveries.has(kernel)
       const candidate = this.candidates.get(kernel)
       if (candidate?.revision === row.revision && candidate.route === row.route) Object.assign(row, candidate)
       const managed = inspectInstallation(this.root, kernel, state)
@@ -601,7 +644,7 @@ export class KernelManager {
           ? undefined
           : (managedCli(this.root, kernel, state) ?? (await external(kernel, this.host)))
       row.installation = managed ? 'managed' : bin ? 'external' : 'missing'
-      row.version = state.installed?.version
+      row.version = state.installed?.version ?? row.version
       row.rollback = state.rollback?.version
       row.externalPending = !!state.externalPending && !!bin
       if (row.externalPending) row.profileId = undefined
@@ -651,7 +694,7 @@ export class KernelManager {
       if (managed === 'repair') {
         row.version = undefined
         row.auth = 'unknown'
-        row.detail = '托管程序缺失或不可执行，请点击更新修复。' + (row.detail ?? '')
+        row.detail = '托管程序缺失或不可执行，请修复托管程序。' + (row.detail ?? '')
       }
     } catch (e) {
       row.ownershipUnknown = true
@@ -926,7 +969,7 @@ export class KernelManager {
     }
     // Capture before awaiting rows. Discovery can publish settings during
     // the read, so the client still needs one more refresh in that case.
-    const discovering = !!this.discovery
+    const discovering = this.discoveries.size > 0
     const query = error ? undefined : parsed.data
     const rows = await Promise.all(
       kernelId.options.map((kernel) => {
@@ -934,6 +977,11 @@ export class KernelManager {
         return this.row(kernel, query?.kernel === kernel && query.action !== 'add' ? 'ensure' : undefined)
       }),
     )
-    return managerView.parse({ rows, error, discovering })
+    // Runtime omits inactive agents. The editable settings mirror can retain
+    // their launch fields without reflecting the disabled bit.
+    const disabledCustom = Object.entries(records(this.read().agents))
+      .filter(([id, value]) => records(value).disabled === true && !managedChoice(id, value))
+      .map(([id]) => id)
+    return managerView.parse({ rows, error, discovering, disabledCustom })
   }
 }
