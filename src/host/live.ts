@@ -34,7 +34,7 @@ const filter = (text: string) => {
       p.name,
       p.id,
       basename(p.cwd),
-      '本机 活跃会话',
+      '本机 活跃会话 local live active chats sessions',
     ]
       .join(' ')
       .toLowerCase()

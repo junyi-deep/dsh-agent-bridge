@@ -1,3 +1,4 @@
+import { usesChinese } from './language.ts'
 import { beginBatch, report } from './delegation-history.ts'
 import type { Receipt } from '../shared/delegation-history.ts'
 import { cleanReport } from './delegations.ts'
@@ -36,8 +37,16 @@ export function recipient(ctx: Context, { provider, model }: Choice, workspace: 
   const label = profile
     ? [names[profile.kernel], profile.label || profile.account.slice(-8)].join(' · ')
     : custom?.name || (provider.startsWith('acp-') ? '外部内核' : 'DSH · ' + provider)
-  const display = ['dsh-acp:current-config', 'dsh-acp:agent-managed'].includes(model) ? '跟随内核默认' : model
-  return { key, label: label + ' · ' + display, target: JSON.stringify([...identity, model]) }
+  const automaticModel = ['dsh-acp:current-config', 'dsh-acp:agent-managed'].includes(model)
+  const display = automaticModel ? '跟随内核默认' : model
+  return {
+    key,
+    label: label + ' · ' + display,
+    target: JSON.stringify([...identity, model]),
+    ...(automaticModel && { automaticModel: true }),
+    ...(profile?.account === 'default' && profile.label === '本机默认' && { defaultAccount: true }),
+    ...(!profile && !custom?.name && provider.startsWith('acp-') && { external: true }),
+  }
 }
 
 export const restricted = '无法确认受委派内核能执行主会话的只读或规划限制。请在当前内核完成此任务。'
@@ -228,8 +237,13 @@ export async function redeem(
   signal.throwIfAborted()
   return {
     id: batch.id,
-    label:
-      '委派回执 · ' + outputs.filter((x) => x.status === 'completed').length + '/' + chosen.length + ' 完成',
+    label: usesChinese(ctx)
+      ? '委派回执 · ' + outputs.filter((x) => x.status === 'completed').length + '/' + chosen.length + ' 完成'
+      : 'Delegation · ' +
+        outputs.filter((x) => x.status === 'completed').length +
+        '/' +
+        chosen.length +
+        ' completed',
     message: {
       ...input,
       content: [

@@ -1,3 +1,5 @@
+import { feedback } from '../shared/feedback.ts'
+import { notice, chatFailure, usesChinese } from './language.ts'
 import { setTimeout as pause } from 'node:timers/promises'
 import { lifecycle } from './lifecycle.ts'
 import { permissionService, savedAccess } from './kernel-permissions.ts'
@@ -78,19 +80,29 @@ class BridgeService extends TypertRemoteService {
     super(ctx, serviceKey, { namespace })
     this.activity = lifecycle(ctx, manager)
   }
-  private owner() {
+  private async request<T>(failure: string, run: () => T | Promise<T>): Promise<T> {
     const peer = this.ctx.invocation?.peer
     if (peer?.principal.kind !== 'owner' || peer.signal.aborted)
-      throw new RemoteError('gateway/invocation-unavailable', 'Workspace owner required', {
+      throw new RemoteError('gateway/invocation-unavailable', notice(this.ctx, '需要工作区所有者权限。'), {
         endpoint: namespace,
       })
+    try {
+      return await run()
+    } catch {
+      // A remote dependency may include a path, credential or model output
+      // in its exception and cause chain. Expose only the operation and next step.
+      throw new RemoteError('gateway/internal', notice(this.ctx, failure), {})
+    }
   }
   async permissions(request: PermissionRequest) {
-    this.owner()
-    return this.ctx.agentBridgePermissions.request(request)
+    return this.request('权限操作未确认，请核对当前权限。', async () => {
+      return this.ctx.agentBridgePermissions.request(request)
+    })
   }
   async session(request: SessionRequest): Promise<SessionView | null> {
-    this.owner()
+    return this.request('未能确认会话状态，请刷新后核对。', () => this.performSession(request))
+  }
+  private async performSession(request: SessionRequest): Promise<SessionView | null> {
     const { sid, provider } = request
     const registry = this.ctx.workspaceRegistry
     const allowed = () => {
@@ -135,19 +147,68 @@ class BridgeService extends TypertRemoteService {
     }
   }
   async history(request: HistoryRequest) {
-    this.owner()
-    return this.histories.run(request)
+    return this.request('未能确认历史操作结果，请先刷新本机历史。', () => this.performHistory(request))
+  }
+  private async performHistory(request: HistoryRequest) {
+    const result = await this.histories.run(request)
+    const zh = usesChinese(this.ctx)
+    if (result.kind === 'error') return { ...result, note: feedback(result.note, zh) }
+    if (result.kind === 'preview' && result.defaultRecipient)
+      return { ...result, recipient: feedback(result.recipient, zh) }
+    if (result.kind !== 'list') return result
+    return {
+      ...result,
+      warning: feedback(result.warning, zh),
+      accounts: result.accounts.map((item) =>
+        item.id === 'default' ? { ...item, label: feedback(item.label, zh) } : item,
+      ),
+    }
   }
   async live(request: LiveRequest) {
-    this.owner()
-    return this.mailbox.run(request)
+    return this.request('未能核对投递状态，请先检查原会话。', () => this.performLive(request))
+  }
+  private async performLive(request: LiveRequest) {
+    const result = await this.mailbox.run(request)
+    const zh = usesChinese(this.ctx)
+    if (result.kind === 'error') return { ...result, note: feedback(result.note, zh) }
+    if (result.kind === 'choices')
+      return { ...result, warning: result.warning && feedback(result.warning, zh) }
+    return {
+      ...result,
+      rows: result.rows.map((item) =>
+        item.phase === 'unknown' || item.phase === 'rejected'
+          ? { ...item, text: feedback(item.text, zh) }
+          : item,
+      ),
+    }
   }
   async threads(request: ThreadsRequest) {
-    this.owner()
-    return this.threadsService.run(request)
+    return this.request('会话操作未确认，请先核对时间线和轨迹。', async () => {
+      const value = await this.threadsService.run(request)
+      return value.note ? { ...value, note: notice(this.ctx, value.note) } : value
+    })
   }
   async manage(request: Manage): Promise<ManagerView> {
-    this.owner()
+    return this.request('内核管理操作未确认，请先核对安装与账号状态。', () => this.performManage(request))
+  }
+  private async performManage(request: Manage): Promise<ManagerView> {
+    const state = await this.manageKernel(request)
+    const zh = usesChinese(this.ctx)
+    return {
+      ...state,
+      error: state.error && feedback(state.error, zh),
+      rows: state.rows.map((row) => ({
+        ...row,
+        detail: row.detail && feedback(row.detail, zh),
+        accounts: row.accounts.map((account) =>
+          account.id === 'default' && account.label === '本机默认'
+            ? { ...account, label: feedback(account.label, zh) }
+            : account,
+        ),
+      })),
+    }
+  }
+  private async manageKernel(request: Manage): Promise<ManagerView> {
     if (request.action === 'activity') return this.activity(request.stop)
     if (request.action === 'toggleCustom') {
       try {
@@ -211,11 +272,14 @@ class BridgeService extends TypertRemoteService {
     return state
   }
   async scanAgents() {
-    this.owner()
-    return this.ctx.get('bridgeProfiles', false)?.scan() ?? []
+    return this.request('无法扫描本机程序，请检查目录权限后重新扫描。', async () => {
+      return this.ctx.get('bridgeProfiles', false)?.scan() ?? []
+    })
   }
   async claudeUsage({ sid }: { sid: string }) {
-    this.owner()
+    return this.request('无法读取本轮用量，请稍后刷新。', () => this.performClaudeUsage({ sid }))
+  }
+  private async performClaudeUsage({ sid }: { sid: string }) {
     const ws = this.ctx.workspaceRegistry
     const workspace = ws.list().find((w) => w.sessionIds.some((id) => id === sid))
     if (!workspace || ws.archivedSessionIds.some((id) => id === sid)) return null
@@ -237,7 +301,11 @@ class BridgeService extends TypertRemoteService {
       : null
   }
   async commandPreview({ sid, provider }: { sid: string; provider: string }) {
-    this.owner()
+    return this.request('无法读取内核命令，请刷新命令列表。', () =>
+      this.performCommandPreview({ sid, provider }),
+    )
+  }
+  private async performCommandPreview({ sid, provider }: { sid: string; provider: string }) {
     if (!this.ctx.get('agentBridgeV1', false)?.describe(provider)) return null
     const ws = this.ctx.workspaceRegistry
     const workspace = ws.list().find((w) => w.sessionIds.some((id) => id === sid))
@@ -257,16 +325,19 @@ class BridgeService extends TypertRemoteService {
     )
   }
   async hostVersion() {
-    this.owner()
-    return createRequire(import.meta.url)('@deepseek-ai/dsh-typert-protocol/package.json').version as string
+    return this.request('无法读取宿主版本，请刷新后重试。', async () => {
+      return createRequire(import.meta.url)('@deepseek-ai/dsh-typert-protocol/package.json').version as string
+    })
   }
   async setDefault(request: DefaultModel): Promise<Result> {
-    this.owner()
+    return this.request('默认模型更改未确认，请先核对当前默认值。', () => this.performSetDefault(request))
+  }
+  private async performSetDefault(request: DefaultModel): Promise<Result> {
     const { provider, model } = request
     const llm = this.ctx.llm
     try {
       if (!(await this.host.models(provider)).includes(model))
-        return { ok: false, note: '模型已不可用，请刷新后重试' }
+        return { ok: false, note: notice(this.ctx, '模型已不可用，请刷新后重试') }
       const info = await llm.resolveModelInfo(provider, model)
       const reasoningEffort = info.reasoning?.defaultEffort
       const next = { provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) }
@@ -274,15 +345,16 @@ class BridgeService extends TypertRemoteService {
       await this.ctx.agentDefaultModel.saveSelection(next)
       const current = this.ctx.agentDefaultModel.currentSelection()
       if (current.provider !== provider || current.model !== model)
-        return { ok: false, note: '宿主未应用更改，请检查配置写入权限并刷新' }
-      return { ok: true, note: '已保存新会话默认内核和模型' }
+        return { ok: false, note: notice(this.ctx, '宿主未应用更改，请检查配置写入权限并刷新') }
+      return { ok: true, note: notice(this.ctx, '已保存新会话默认内核和模型') }
     } catch {
-      return { ok: false, note: '无法保存，请检查模型可用性和宿主配置权限' }
+      return { ok: false, note: notice(this.ctx, '无法保存，请检查模型可用性和宿主配置权限') }
     }
   }
   async snapshot() {
-    this.owner()
-    return { ...(await this.host.catalog()), pluginVersion }
+    return this.request('无法读取会话列表，请刷新后重试。', async () => {
+      return { ...(await this.host.catalog()), pluginVersion }
+    })
   }
 }
 declare module '@deepseek-ai/cordis' {
@@ -368,7 +440,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
     ({ agent, status }) => {
       if (status !== 'idle') return
       void budgets.idle(agent).catch(() => {
-        if (!abort.signal.aborted) ctx.logger.warn('未能检查上下文预算，请手动确认压缩状态。')
+        if (!abort.signal.aborted) ctx.logger.warn(notice(ctx, '未能检查上下文预算，请手动确认压缩状态。'))
       })
       void children.sync(agent.id)
     },
@@ -435,7 +507,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
         .then((ready) => {
           if (ready && agent.status === 'idle' && !abort.signal.aborted) agent.wake()
         })
-        .catch(() => ctx.logger.warn('队列已暂停。请核对接收方后继续。'))
+        .catch(() => ctx.logger.warn(notice(ctx, '队列已暂停。请核对接收方后继续。')))
     },
     { global: true },
   )
@@ -484,10 +556,12 @@ export async function apply(ctx: Context, config: BridgeConfig) {
   ctx.on(
     'agent/pre-step',
     async ({ agent, modelSelection, signal, step, messages }, next) => {
-      const pinned = await threads.verifyDelivery(agent, modelSelection, messages, step)
+      const pinned = await threads
+        .verifyDelivery(agent, modelSelection, messages, step)
+        .catch((error) => chatFailure(ctx, signal, error))
       if (pinned === 'defer') {
         if (step !== 1 || messages.length !== 1 || signal.aborted)
-          throw Error('请在队列中单独继续切换账号后的消息。')
+          throw Error(notice(ctx, '请在队列中单独继续切换账号后的消息。'))
         agent.inbox.prepend('next-turn', messages[0]!)
         deferred.add(agent)
         return { kind: 'reject' }
@@ -501,7 +575,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
           pinned !== 'ready' && step === 1 && messages?.some((m) => m.source.kind === 'user'),
         )
       ) {
-        throw Error('队列已暂停，请核对接收账号、所选模型和权限。')
+        throw Error(notice(ctx, '队列已暂停，请核对接收账号、所选模型和权限。'))
       }
       let decision = await next()
       if (decision.kind !== 'enter' || signal.aborted) return decision
@@ -522,7 +596,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
               ),
           ))
       )
-        throw Error('内核命令请单独发送，不能混入插话或其他请求。')
+        throw Error(notice(ctx, '内核命令请单独发送，不能混入插话或其他请求。'))
       const delegation = inputs.some((item) =>
         item.content.some((c) => c.type === 'text' && /\[\[bridge-delegate:[a-f0-9-]{36}\]\]/.test(c.text)),
       )
@@ -537,7 +611,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
           (direct.principal && direct.principal.kind !== 'owner') ||
           String(direct.rpcId).startsWith('bridge-command-'))
       )
-        throw Error('请将模型委派单独发送，不能混入命令或插话。')
+        throw Error(notice(ctx, '请将模型委派单独发送，不能混入命令或插话。'))
       if (step !== 1) return decision
       const m = inputs[0]
       if (!m || inputs.length !== 1 || m.source.kind !== 'user' || !('rpcId' in m.source)) return decision
@@ -547,7 +621,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
       const first = m.content[0]
       if (typeof m.source.rpcId === 'string' && m.source.rpcId.startsWith('bridge-command-')) {
         if (first?.type !== 'text' || m.content.slice(1).some((part) => part.type !== 'image'))
-          throw Error('内核命令内容或附件已变化，请取回后重新选择。')
+          throw Error(notice(ctx, '内核命令内容或附件已变化，请取回后重新选择。'))
         const token = first.text.split(/\s/, 1)[0]!
         const name = draftName(token)
         const issue = threads.commandIssue(
@@ -557,16 +631,18 @@ export async function apply(ctx: Context, config: BridgeConfig) {
           name ? { name, args: !!first.text.slice(token.length).trim() } : undefined,
           m.content.length - 1,
         )
-        if (issue) throw Error(issue)
+        if (issue) throw Error(notice(ctx, issue))
         const text = unwrapCommand(modelSelection.provider, first.text)
-        if (!text) throw Error('命令目标已变化，请重新选择。')
+        if (!text) throw Error(notice(ctx, '命令目标已变化，请重新选择。'))
         const content = [{ ...first, text }, ...m.content.slice(1)]
         return {
           ...decision,
           messages: decision.messages.map((item) => (item === m ? { ...m, content } : item)),
         }
       }
-      const prepared = await threads.prepare(agent, m, signal, modelSelection)
+      const prepared = await threads
+        .prepare(agent, m, signal, modelSelection)
+        .catch((error) => chatFailure(ctx, signal, error))
       if (prepared.extra.length) {
         decision = {
           ...decision,

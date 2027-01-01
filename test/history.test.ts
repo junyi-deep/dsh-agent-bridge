@@ -578,6 +578,7 @@ test('history offers every model once and binds a model-specific preview to its 
   const { id, workspace, revision } = await prepare()
   const preview = await run({ action: 'preview', id, workspace, model: 'fast' })
   assert(preview.kind === 'preview')
+  assert.equal(preview.defaultRecipient, true)
   assert.deepEqual(preview.models.sort(), ['fast', 'plus', 'shared'])
   assert(preview.direct)
   assert.notEqual(preview.revision, revision)

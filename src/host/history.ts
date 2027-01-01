@@ -1,3 +1,4 @@
+import { notice as localize, usesChinese } from './language.ts'
 import { workspaceDirectories } from './workspace-directories.ts'
 import { homedir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -98,7 +99,7 @@ function settled(session: Session) {
     )
   })
 }
-export function pendingHistory(session: Session, currentProvider: string) {
+export function pendingHistory(session: Session, currentProvider: string, zh = true) {
   if (!session.id.startsWith(prefix)) return
   const events = session.snapshotEvents()
   if (settled(session)) return
@@ -123,7 +124,17 @@ export function pendingHistory(session: Session, currentProvider: string) {
       '历史摘录结束。',
     ].join('\n')
     return createUserMessage({
-      source: { kind: notice, form: 'notice', summary: label },
+      source: {
+        kind: notice,
+        form: 'notice',
+        summary: zh
+          ? label
+          : names[data.agent] +
+            ' · Imported messages · ' +
+            data.messages.length +
+            ' · ' +
+            data.nativeId.slice(-8),
+      },
       content: [{ type: 'text', text: content }],
     })
   }
@@ -219,7 +230,7 @@ export class SessionHistory {
             !nativeProfile(ctx, modelSelection.provider) ||
             !(await this.ready(agent.session, modelSelection.provider, space.id))
           )
-            throw Error('请使用原内核和原工作区继续此会话。')
+            throw Error(localize(ctx, '请使用原内核和原工作区继续此会话。'))
         }
         if (!agent.id.startsWith(prefix) || step !== 1 || decision.kind !== 'enter' || signal.aborted)
           return decision
@@ -236,8 +247,8 @@ export class SessionHistory {
         if (!accepted) return decision
         const space = this.workspaces().find((w) => w.sessionIds.includes(agent.id))
         if (!space || !(await this.ready(agent.session, modelSelection.provider, space.id)))
-          throw Error('历史摘录的接收方或工作区已变化，请返回本机历史重新选择。')
-        const history = pendingHistory(agent.session, modelSelection.provider)
+          throw Error(localize(ctx, '历史摘录的接收方或工作区已变化，请返回本机历史重新选择。'))
+        const history = pendingHistory(agent.session, modelSelection.provider, usesChinese(ctx))
         return history ? { ...decision, messages: [history, ...decision.messages] } : decision
       },
       { global: true },
@@ -709,6 +720,9 @@ export class SessionHistory {
       return {
         kind: 'preview',
         recipient: recipient.label,
+        ...(recipient.account === 'default' && ['本机默认', '本机默认登录'].includes(recipient.label)
+          ? { defaultRecipient: true }
+          : {}),
         ...(row.sid === resumedId(row.id) && row.boundWorkspace === row.workspace && native
           ? { renew: true }
           : {}),

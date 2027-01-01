@@ -7,7 +7,7 @@ export type NativeKernel = 'claude' | 'codex'
 export type NativePipe = Pick<AcpAgentProcess, 'stdin' | 'stdout' | 'exitPromise' | 'close'>
 export interface NativeLaunch {
   allowBypass?: boolean
-  zh?: boolean
+  zh?: boolean | (() => boolean)
   cwd: string
   servers: readonly Protocol.McpServer[]
   source: string | undefined

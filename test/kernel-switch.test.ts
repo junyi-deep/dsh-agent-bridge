@@ -592,6 +592,8 @@ async function profileStreams(
     custom?: boolean
     outcomes?: boolean
     children?: boolean
+    setupError?: string
+    promptError?: string
     onPrompt?(): Promise<void>
     reportTurnEnd?: boolean
     resumable?: boolean
@@ -694,6 +696,7 @@ async function profileStreams(
             },
           ]
           if (method === 'initialize') {
+            if (first?.setupError) return send({ id: rpc, error: { code: -32603, message: first.setupError } })
             if (params.clientCapabilities.plan) calls.push('plan:' + id)
             respond({
               protocolVersion: 1,
@@ -721,6 +724,7 @@ async function profileStreams(
             assert.doesNotMatch(JSON.stringify(params.prompt), /hidden-prior-message/)
             calls.push('prompt:' + params.sessionId)
             await first?.onPrompt?.()
+            if (first?.promptError) return send({ id: rpc, error: { code: -32603, message: first.promptError } })
             if (first?.children) {
               const child = 'private-child'
               const update = (sessionId: string, update: object) =>
@@ -1419,6 +1423,10 @@ test('a live Claude writer prevents loading an existing session under an opaque 
     join(registry, process.pid + '.json'),
     JSON.stringify({ sessionId: 'native-' + id, pid: process.pid }),
   )
+  let preference = 'fr'
+  f.ctx.provide('settings' as never, { describe: () => [{ ns: 'locale', value: { preference } }] } as never)
+  await assert.rejects(send(a), /another client.*not sent/i)
+  preference = 'zh-CN'
   await assert.rejects(send(a), /其他客户端/)
   assert.equal(calls.length, 4)
 })
@@ -1988,4 +1996,53 @@ test('a queued one-shot handoff cannot silently resume without approval across a
   assert.equal(await before.verifyDelivery(f.agent, second, [message]), 'ready')
   assert.doesNotMatch(JSON.stringify([...rows.values()]), /original|send it/)
   await assert.rejects(open().verifyDelivery(f.agent, second, [message]), /队列/)
+})
+
+
+test('a kernel exception reports a safe recovery step, without replay or private process data', async (t) => {
+  const f = await fixture(t)
+  f.ctx.provide('settings' as never, { describe: () => [{ ns: 'locale', value: { preference: 'en' } }] } as never)
+  const { a, send, calls } = await profileStreams(t, f, undefined, {
+    id: 'nova',
+    kernel: 'claude',
+    custom: true,
+    promptError: 'private-project /Users/example/keys?token=EXAMPLE',
+  })
+  await assert.rejects(send(a), (e: Error) => {
+    assert.doesNotMatch(e.message + JSON.stringify(e), /private-project|example|EXAMPLE|acperr-/i)
+    assert.match(e.message, /check.*(trace|thread)/i)
+    return true
+  })
+  assert.equal(calls.filter((line) => line.startsWith('prompt:')).length, 1)
+})
+
+test('kernel startup errors cannot publish raw process diagnostics or submit a prompt', async (t) => {
+  const f = await fixture(t)
+  f.ctx.provide('settings' as never, { describe: () => [{ ns: 'locale', value: { preference: 'zh-CN' } }] } as never)
+  const { a, send, calls } = await profileStreams(t, f, undefined, {
+    id: 'nova',
+    kernel: 'claude',
+    custom: true,
+    setupError: 'Sensitive customer codename',
+  })
+  await assert.rejects(send(a), (e: Error) => {
+    assert.doesNotMatch(e.message + JSON.stringify(e), /Sensitive|acperr-/)
+    assert.match(e.message, /内核.*检查/)
+    return true
+  })
+  assert.deepEqual(calls, [])
+})
+
+test('unavailable session controls show localized guidance without echoing the option identifier', async (t) => {
+  const f = await fixture(t)
+  f.ctx.provide('settings' as never, { describe: () => [{ ns: 'locale', value: { preference: 'zh-CN' } }] } as never)
+  const { a, send } = await profileStreams(t, f)
+  await send(a)
+  const adapter = f.profiles.get(a.provider.slice(4))
+  await assert.rejects(adapter.setAgentSessionOption(sid, { kind: 'config', id: 'private-id', value: 'private' }, () => true),
+    (e: Error) => {
+      assert.doesNotMatch(e.message, /private|ACP/)
+      assert.match(e.message, /设置/)
+      return true
+    })
 })

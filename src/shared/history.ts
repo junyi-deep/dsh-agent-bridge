@@ -85,6 +85,7 @@ export const historyResult = z.discriminatedUnion('kind', [
     revision: token,
     models: z.array(z.string()),
     recipient: z.string(),
+    defaultRecipient: z.boolean().optional(),
     renew: z.boolean().optional(),
     occupied: z.boolean().optional(),
     native: z.literal(true).optional(),

@@ -6,3 +6,4 @@ export { AcpClientConnection } from './protocol/v1/connection.ts'
 export { resolveSubprocessSeam } from './host/composition/subprocess.ts'
 
 export { rememberedEffort } from './contract/model-effort.ts'
+export { hostLocale } from './host/composition/host-locale.ts'
