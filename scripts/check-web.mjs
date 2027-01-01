@@ -135,7 +135,13 @@ function checkObservation(protocol, turns) {
     const events = session.filter((e) => e.turn === turn)
     assert.deepEqual(
       events.map((e) => e.state ?? e.type),
-      ['turn/start', 'in_progress', 'completed', 'assistant/message', 'turn/end'],
+      [
+        'turn/start',
+        'in_progress',
+        protocol === 'app-server' && turn === 2 ? 'failed' : 'completed',
+        'assistant/message',
+        'turn/end',
+      ],
     )
     assert.equal(events[1].origin, 'kernel')
     assert(events[1].callId)
@@ -314,52 +320,83 @@ try {
     await start()
     await sessionReady()
     await openKernels()
-    const codexRow = page.locator('[data-kernel="codex"]')
-    await codexRow.getByText('已登录', { exact: true }).waitFor()
-    await button('Codex').click()
-    await page.getByText('本机默认 · App Server').waitFor()
+    const codexRow = () => page.locator('[data-kernel="codex"]')
+    await codexRow().getByText('已登录', { exact: true }).waitFor()
+    await codexRow().getByRole('button', { name: 'Codex', exact: true }).click()
+    const activeAccount = async (label) => {
+      await codexRow()
+        .getByText('当前账号 · ' + label, { exact: true })
+        .waitFor()
+        .catch(async (error) => {
+          console.log('Synthetic account row', await codexRow().innerText(), errors)
+          throw error
+        })
+      assert.doesNotMatch(await codexRow().innerText(), /ACP|App Server|Stream JSON/)
+    }
+    await activeAccount('本机默认')
     await page.locator('[data-kernel="claude"]').getByText('已登录', { exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: /检查账号|检查状态/ }).count(), 0)
     const signedOut = join(root, 'signed-out')
     writeFileSync(signedOut, '')
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await codexRow.locator('.sab-manager-row').getByRole('button', { name: '登录' }).waitFor()
+    await codexRow().locator('.sab-manager-row').getByRole('button', { name: '登录' }).waitFor()
     rmSync(signedOut)
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await codexRow.getByText('已登录', { exact: true }).waitFor()
+    await codexRow().getByText('已登录', { exact: true }).waitFor()
     assert.equal(requests().length, 0)
     console.log('Account checks followed external sign-out and sign-in without a click or model turn.')
     for (const alias of ['Alpha', 'Beta']) {
       await button('添加账号').click()
       await page.getByLabel('账号名称', { exact: true }).fill(alias)
       await button('添加并启用').click()
-      await page.getByText(alias + ' · App Server', { exact: true }).waitFor()
-      await codexRow.getByText('已登录', { exact: true }).waitFor()
+      await activeAccount(alias)
+      await codexRow().getByText('已登录', { exact: true }).waitFor()
     }
     const choice = page.getByRole('button', { name: /^选择默认账号，/ })
     await choice.click()
     await page.keyboard.press('ArrowDown')
     await tip('选择默认账号')
     await page.getByText('Alpha', { exact: true }).last().click()
-    await page.getByText('Alpha · App Server', { exact: true }).waitFor()
-    await button('OpenCode').click()
+    await activeAccount('Alpha')
+    await page
+      .locator('[data-kernel="opencode"]')
+      .getByRole('button', { name: 'OpenCode', exact: true })
+      .click()
     await button('禁用配置').click()
     await page.getByText('已禁用', { exact: true }).waitFor()
     await stop()
     await start()
     await sessionReady()
     await openKernels()
-    await button('Codex').click()
-    await page.getByText('Alpha · App Server', { exact: true }).waitFor()
+    await codexRow().getByRole('button', { name: 'Codex', exact: true }).click()
+    await activeAccount('Alpha')
     await page.getByText('已禁用', { exact: true }).waitFor()
     await closeSettings()
     console.log('Codex default and disabled OpenCode persisted after restart.')
     await button('新建会话').click()
     const codexMenu = await openModels()
     await codexMenu.locator('[data-menu-group-heading]').filter({ hasText: 'Alpha' }).waitFor()
-    assert.doesNotMatch(await codexMenu.innerText(), /Beta/)
+    assert.doesNotMatch(await codexMenu.innerText(), /Beta|ACP|App Server|Stream JSON/)
     const alpha = await selectGroup(codexMenu, 'Alpha')
     await selectedProvider(alpha)
+    assert.match(await modelTrigger().innerText(), /Codex · Alpha · web-probe/)
+    assert.doesNotMatch(await modelTrigger().getAttribute('aria-label'), /ACP|App Server|Stream JSON/)
+    const searchModel = async (term, key) => {
+      const menu = await openModels()
+      const field = menu.locator('input').first()
+      await field.fill('Codex')
+      await menu.getByRole('menuitemradio').filter({ hasText: 'web-fast' }).waitFor()
+      await field.fill(term)
+      await menu.getByRole('menuitemradio').filter({ hasText: term }).waitFor()
+      await field.press(key)
+      await menu.waitFor({ state: 'hidden' }).catch(async (error) => {
+        console.log('Search outcome', await menu.innerText(), await page.getByRole('alert').allTextContents())
+        throw error
+      })
+      await modelTrigger().filter({ hasText: term }).waitFor()
+    }
+    await searchModel('web-large', 'Enter')
+    await searchModel('web-fast', 'Tab')
     const composer = page.locator('[contenteditable=true]:visible').last()
     const send = async (text) => {
       await composer.click()
@@ -404,15 +441,16 @@ try {
     await hostPermission.filter({ hasText: '仅可查看' }).waitFor()
     await page.getByText(/已核实 · 按需询问 · 工作区写入/).waitFor()
     await page.keyboard.press('Escape')
+    assert.equal(first.model, 'web-fast')
 
     // Choose Beta once. No model turn, even when dismissing the transfer prompt.
     const account = button('会话账号')
     const selectDefault = async (name) => {
       await openKernels()
-      await button('Codex').click()
+      await codexRow().getByRole('button', { name: 'Codex', exact: true }).click()
       await page.getByRole('button', { name: /^选择默认账号，/ }).click()
       await page.getByText(name, { exact: true }).last().click()
-      await page.getByText(name + ' · App Server', { exact: true }).waitFor()
+      await activeAccount(name)
       await closeSettings()
       assert.equal(await account.count(), 0)
     }
@@ -422,8 +460,8 @@ try {
     const dialog = page.getByRole('dialog', { name: '交接对话摘录' })
     await dialog.getByText('交接对话摘录').waitFor()
     await dialog.getByText(/Alpha · 独立登录.*→ Beta · 独立登录/).waitFor()
-    await dialog.getByText(/Codex · App Server · 建立独立线程/).waitFor()
-    assert.doesNotMatch(await dialog.innerText(), /acp-p-|isolated|native/)
+    await dialog.getByText(/Codex · 建立独立线程/).waitFor()
+    assert.doesNotMatch(await dialog.innerText(), /acp-p-|isolated|native|ACP|App Server|Stream JSON/)
     assert.equal(requests().length, 1)
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
@@ -437,6 +475,37 @@ try {
     assert.match(JSON.stringify(second.input), /Beta no history/)
     assert.doesNotMatch(JSON.stringify(second.input), /Alpha private message/)
     assert(!JSON.stringify(second.input).includes(first.text))
+    const trajectory = async () => {
+      await page.getByText('轨迹', { exact: true }).first().click()
+      const tools = page.locator('tr[data-kind=tool]')
+      await tools.nth(1).waitFor({ timeout: 5000 })
+      const calls = await tools.evaluateAll((rows) =>
+        rows.map((row) => {
+          let header = row
+          while (header && !header.hasAttribute('data-turn-start')) header = header.previousElementSibling
+          return [
+            header?.querySelector('[aria-label^="第 "]')?.getAttribute('aria-label'),
+            row.hasAttribute('data-error'),
+          ]
+        }),
+      )
+      assert.deepEqual(calls, [
+        ['第 1 轮', false],
+        ['第 2 轮', true],
+      ])
+      await page.getByText('对话', { exact: true }).first().click()
+    }
+    await trajectory()
+    const beforeReopen = read(join(dsh, 'events.jsonl')).length
+    await page.reload()
+    await sessionReady()
+    await page.getByText(second.text, { exact: true }).waitFor()
+    await trajectory()
+    assert.equal(read(join(dsh, 'events.jsonl')).length, beforeReopen)
+    assert.equal(requests().length, 2)
+    console.log(
+      'Reused tool ID kept one success in turn 1 and one failure in turn 2 before and after reload.',
+    )
     // Only Beta's interval may be shared when resuming Alpha.
     await selectDefault('Alpha')
     assert.equal(requests().length, 2)
@@ -475,9 +544,11 @@ try {
     assert.doesNotMatch(JSON.stringify(fourth.input), /Back on Alpha|Alpha private message/)
     console.log('The same chat followed three kernel default changes and resumed Beta in place.')
     checkObservation('app-server', [1, 2, 3, 4])
+    await searchModel('web-large', 'Enter')
     await send('web-child-test')
     const fifth = await reply(5)
     assert.equal(fifth.threadId, fourth.threadId)
+    assert.equal(fifth.model, 'web-large')
     await button('原生会话 · 子代理、上下文和分支').click()
     const child = page.locator('.sab-child button[aria-expanded]').first()
     await child.hover()
@@ -488,6 +559,10 @@ try {
       .getByText(/Web child answer/)
       .first()
       .waitFor()
+    await button('返回父任务').focus()
+    await tip('收起子代理并返回父任务')
+    await button('返回父任务').click()
+    assert.equal(await child.getAttribute('aria-expanded'), 'false')
     await button('关闭原生会话面板').click()
     console.log('Native Codex child activity, disclosure and reply verified.')
 
@@ -496,6 +571,11 @@ try {
     // remains clickable while DSH creates and activates the blank session.
     await page.getByText(fifth.text, { exact: true }).waitFor({ state: 'hidden' })
     assert.equal(await account.count(), 0)
+    const readDefault = () =>
+      parse(readFileSync(join(dsh, 'profiles/web/cordis.patch.yml'), 'utf8')).filter(
+        (r) => r.name === '@deepseek-ai/dsh-agent-default-model' || r.id === 'agent-default-model',
+      )
+    const initialDefault = readDefault()
     const claudeProvider = await selectGroup(await openModels(), 'Claude Code')
     await selectedProvider(claudeProvider)
     const modelMenu = page.getByRole('button', { name: /^选择模型，当前.*推理等级/ }).first()
@@ -557,6 +637,17 @@ try {
     )
     console.log('Stream JSON reported a failed native command and a single correlated DSH tool execution.')
 
+    await modelMenu.click()
+    await nativeMenu.getByRole('menuitem', { name: /推理等级/ }).click()
+    await nativeMenu.getByRole('menuitemradio').filter({ hasText: /^中$/ }).click()
+    await page.keyboard.press('Escape')
+    await modelMenu.filter({ hasText: '中' }).waitFor()
+    await wait(600)
+    assert.deepEqual(
+      readDefault(),
+      initialDefault,
+      'A session effort change must not change the profile default',
+    )
     const dirHistory = join(home, '.claude/projects/web')
     mkdirSync(dirHistory, { recursive: true })
     const snapshot = [
@@ -706,11 +797,11 @@ try {
   await codex.hover()
   await tip('展开Codex')
   await codex.click()
-  const advanced = button('高级设置')
+  const advanced = button('高级诊断与账号管理')
   await advanced.focus()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Shift+Tab')
-  await tip('查看连接协议')
+  await tip('管理账号名称或诊断连接')
   // Dispatch a real touch after desktop hover checks. A touch-only context
   // would suppress hover tooltips for the entire Web session.
   const device = await page.context().newCDPSession(page)
@@ -801,6 +892,22 @@ try {
     await page.getByText(outcome, { exact: true }).last().waitFor()
     await button('停止生成').waitFor({ state: 'hidden' })
   }
+  await page
+    .getByText(/已完成，用时/)
+    .first()
+    .click()
+  await page.getByText('本地审批测试', { exact: true }).first().click()
+  await button('在轨迹中查看本次调用').click()
+  await page.getByText('第 1 轮 · 消息', { exact: true }).waitFor()
+  const approvals = page.locator('tr[data-kind=tool]')
+  await approvals.nth(1).waitFor()
+  for (const [index, approval] of ['拒绝一次', '允许一次'].entries()) {
+    const row = approvals.nth(index)
+    if (index) await row.click()
+    await page.getByText('第 ' + (index + 1) + ' 轮 · 消息', { exact: true }).waitFor()
+    assert.match(await row.innerText(), new RegExp('DSH 审批.*' + approval + '.*等待审批 [0-9]+ ms'))
+  }
+  await page.getByText('对话', { exact: true }).first().click()
   await button('引用会话与查看时间线').click()
   await page.getByLabel('搜索可引用的会话').waitFor()
   await button('关闭会话面板').click()

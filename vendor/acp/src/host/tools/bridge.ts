@@ -1271,7 +1271,7 @@ export async function createDshToolBridge(
           const responseMeta = {
             ...(programMeta ?? fileMeta),
             ...(directory.prompt === executedPrompt && sameAdmission() && !bodySignal.aborted &&
-              toolReceipts.issue(definition.name, hostCallId)),
+              toolReceipts.issue(definition.name, hostCallId, result.isError)),
           }
           return { content, isError: result.isError, _meta: responseMeta }
         } finally {

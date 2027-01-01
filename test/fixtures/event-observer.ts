@@ -15,6 +15,7 @@ export function eventObserver() {
     state: string
     origin: string
     hostCallId?: string
+    hostResult?: string
   }[] = []
   const plugin = {
     name: 'bridge-test-event-observer',

@@ -66,11 +66,11 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
       <div className="sab-inline">
         <Action
           type="button"
-          title="查看连接协议和管理账号名称"
+          title="管理账号名称或诊断连接"
           aria-expanded={advanced}
           onClick={() => toggle(!advanced)}
         >
-          高级设置
+          高级诊断与账号管理
           <Glyph name="down" />
         </Action>
       </div>
@@ -120,7 +120,7 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
                   </form>
                 ) : deleting?.id === account.id ? (
                   <>
-                    <span>移除「{account.label}」及其所有协议配置，保留本机登录目录与会话历史。</span>
+                    <span>移除「{account.label}」及其所有关联配置，保留本机登录目录与会话历史。</span>
                     <Action
                       type="button"
                       className="danger"
@@ -248,11 +248,10 @@ function ProfileActions({ row, run }: { row: ManagerRow; run: Run }) {
   const profile = row.profiles?.find((p) => p.account === active && p.route === route)
   const [removing, confirm] = useState<string>()
   if (!profile) return null
-  const protocol = protocolLabel(kernel, route)
   return (
     <div className="sab-inline">
       <span>
-        {row.accounts.find((a) => a.id === active)?.label} · {protocol}
+        当前账号 · {row.accounts.find((a) => a.id === active)?.label}
         {profile.disabled ? ' · 已禁用' : ''}
       </span>
       <span className="sab-spacer" />
@@ -341,7 +340,7 @@ function HistoryGrants({ remote, rows }: { remote: BridgeRemote; rows: ManagerRo
         return (
           <div className="sab-inline" key={key}>
             <span>
-              {names[source.kernel as KernelId]} · {protocolLabel(source.kernel, source.route)} · {direction}
+              {names[source.kernel as KernelId]} · {direction}
             </span>
             <Action
               type="button"
@@ -568,7 +567,7 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
               <span className="sab-sub">
                 {missing || login ? '—' : checking ? '检查中' : authLabel[auth]}
               </span>
-              <span className="sab-sub">{version ?? (route === 'native' ? '原生' : 'ACP')}</span>
+              <span className="sab-sub">{version ?? '—'}</span>
               {action && (
                 <Action
                   title={name + ' · ' + hint}

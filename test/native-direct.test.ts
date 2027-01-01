@@ -35,7 +35,7 @@ const id = codex ? '${id}' : arg('--session-id') ?? arg('--resume')
 const child = '${child}'
 const cursor = '${cursor}'
 const tool = { id:'tool', type:'commandExecution', command:'fixture', cwd:process.cwd() }
-let effort = 'medium', mode = 'default'
+let effort = 'medium', mode = 'default', listed = 0
 let approvalPolicy='on-request',sandbox={type:'readOnly',networkAccess:false}
 let input
 const questions = [{id:'q',question:'Colors?',options:[{label:'Red',description:'warm'},{label:'Blue',description:'cool'}],multiSelect:!codex}]
@@ -63,7 +63,9 @@ for await (const line of createInterface({ input: process.stdin })) {
       result({})
       event('thread/settings/updated',{threadSettings:{approvalPolicy,sandboxPolicy:sandbox}})
     } else if (m.method === 'model/list') {
-      result({data:[{model:'m',defaultReasoningEffort:'high',supportedReasoningEfforts:[{reasoningEffort:'high'}]}]})
+      if (!listed++) { emit({id:m.id,error:{code:-32603,message:'temporary inventory failure'}}); continue }
+      if (p.cursor === 'more') { result({data:[{model:'extra'},{model:'ignored', hidden:true}]}); continue }
+      result({nextCursor:'more',data:[{model:'m',defaultReasoningEffort:'high',supportedReasoningEfforts:[{reasoningEffort:'high'}]}]})
     } else if (m.method === 'turn/start') {
       input = p.input[0].text
       if(input==='workspace'){
@@ -88,6 +90,14 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       if(input.startsWith('grant-')) {
         emit({id:'grant',method:'item/permissions/requestApproval',params:{threadId:id,turnId:'turn',itemId:'files',cwd:process.cwd(),reason:'read notes',permissions:{network:null,fileSystem:{read:['/notes'],write:null},...(input==='grant-unknown'?{unsupported:true}:{})}}})
+        continue
+      }
+      if (input==='novel-tools') {
+        event('item/completed',{item:{id:'dynamic',type:'dynamicToolCall',tool:'vendor_custom',success:false}})
+        event('item/completed',{item:{id:'novel',type:'futureToolCall',tool:'mystery'}})
+        event('item/completed',{item:{id:'metadata',type:'futureMetadata',tool:'ignored'}})
+        event('item/completed',{item:{id:'shell-no-status',type:'commandExecution',command:'fixture'}})
+        end('completed')
         continue
       }
       event('item/started',{item:tool})
@@ -199,10 +209,10 @@ for await (const line of createInterface({ input: process.stdin })) {
 }
 `
 
-async function launch(t: TestContext, kernel: 'claude' | 'codex') {
+async function launch(t: TestContext, kernel: 'claude' | 'codex', peer = fixture) {
   const cwd = await mkdtemp(join(tmpdir(), 'bridge native '))
   const script = join(cwd, 'fixture.mjs')
-  await writeFile(script, '#!/usr/bin/env node\n' + fixture, { mode: 0o700 })
+  await writeFile(script, '#!/usr/bin/env node\n' + peer, { mode: 0o700 })
   const cli = process.platform === 'win32' ? join(cwd, 'fixture.cmd') : script
   if (process.platform === 'win32') await writeFile(cli, '@node "%~dp0fixture.mjs" %*\r\n')
   const notices: AcpSessionNotification[] = []
@@ -256,7 +266,7 @@ async function launch(t: TestContext, kernel: 'claude' | 'codex') {
     answer = text === 'allow' || text === 'exit-plan' ? 'yes' : text
     return agent.prompt(sessionId, [{ type: 'text', text }])
   }
-  return { agent, sessionId, prompt, options, notices, requests, asked, reasons, forms }
+  return { agent, sessionId, prompt, options, notices, requests, asked, reasons, forms, session }
 }
 
 for (const kernel of ['claude', 'codex'] as const) {
@@ -503,3 +513,37 @@ for (const kernel of ['claude', 'codex'] as const)
     ])
     assert.equal(requests.length, 0)
   })
+        continue
+      }
+test('Codex explicit tool items preserve failure and missing outcomes, unrelated items stay out', async (t) => {
+  const { prompt, notices } = await launch(t, 'codex')
+  await prompt('novel-tools')
+  const results = notices.flatMap(({ update }) =>
+    update.sessionUpdate === 'tool_call_update'
+      ? [[update.toolCallId, update._meta?.['dsh/outcome'] ?? update.status]]
+      : [],
+  )
+  assert.deepEqual(results, [
+    ['dynamic', 'failed'],
+    ['novel', 'unknown'],
+    ['shell-no-status', 'unknown'],
+  ])
+})
+
+test('Codex retries a transient catalog error and retrieves later pages without hidden models', async (t) => {
+  const { session } = await launch(t, 'codex')
+  const config = session.configOptions?.find((option) => option.category === 'model')
+  assert(config?.type === 'select')
+  assert.deepEqual(
+    config.options.map((item) => ('value' in item ? item.value : null)),
+    ['m', 'extra'],
+  )
+})
+
+test('a partial Codex inventory marks the current model unverified', async (t) => {
+  const { session } = await launch(t, 'codex', fixture.replace('if (!listed++)', 'if (true)'))
+  const config = session.configOptions?.find((option) => option.category === 'model')
+  assert(config?.type === 'select')
+  assert.equal(config.currentValue, 'm')
+  assert.equal(config.description, 'Incomplete model list')
+})

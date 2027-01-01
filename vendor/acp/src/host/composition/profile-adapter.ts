@@ -3419,7 +3419,7 @@ export class AcpProfileAdapter extends LlmAdapter {
             sessionId: sessionKey,
             provider: 'acp-' + self.profileId,
             protocol: nativeKernel === 'claude' ? 'stream-json' : nativeKernel === 'codex' ? 'app-server' : 'acp',
-            ...(admissionProof && { turn: admissionProof.turn }),
+            ...(admissionProof && { turn: admissionProof.turn, step: admissionProof.step }),
           },
           runtime,
           () => profileRef.deref()?.runtimeForSession(sessionKey) === runtimeRef.deref() &&
@@ -3718,6 +3718,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           {
             onDelegationBlocked,
             onReviewReply: activities.reviewReply,
+            ...(toolPrompt && { traceApproval: toolPrompt.approval, traceChild: toolPrompt.child }),
             ...(approvalActor(self.profileId, profile) !== undefined ? { reviewInput: () => reviewInput } : {}),
             bridgeCommand,
             projection: validatedPrompt.projection,

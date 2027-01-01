@@ -227,7 +227,7 @@ class BridgeService extends TypertRemoteService {
     const { provider, model } = request
     const llm = this.ctx.llm
     try {
-      if (!(await llm.listModels(provider)).some((m) => m.id === model))
+      if (!(await this.host.models(provider)).includes(model))
         return { ok: false, note: '模型已不可用，请刷新后重试' }
       const info = await llm.resolveModelInfo(provider, model)
       const reasoningEffort = info.reasoning?.defaultEffort

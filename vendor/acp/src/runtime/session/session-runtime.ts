@@ -41,7 +41,7 @@ import type { AcpSessionNotification, AcpTerminalHandlers } from '../../protocol
 import { waitWithin } from '../process/timeout.ts'
 import { AcpHostSettlementError } from './mcp-lease.ts'
 import type { AcpMcpLease } from './mcp-lease.ts'
-import type { AcpPatchTarget, AcpPermissionFeedback } from '../../domain/policy/permissions.ts'
+import { permissionAnswerer, type AcpPatchTarget, type AcpPermissionFeedback } from '../../domain/policy/permissions.ts'
 import type { AcpPermissionCheck } from '../../domain/policy/permission-check.ts'
 import type { LiveDiagnosticTrace } from '../../contract/live-diagnostic-trace.ts'
 import { AcpClientError } from '../../protocol/v1/errors.ts'
@@ -245,6 +245,12 @@ export interface AcpPermissionReviewContext {
 /** Options for one `prompt()` call. */
 export interface AcpPromptOptions {
   readonly bridgeCommand?: string | undefined
+  readonly traceChild?: (taskId: string, cycle: number, parentTaskId?: string) => {
+    observe(update: Record<string, unknown>, mcp?: object): void
+    approval(call: acp.ToolCallUpdate): ((decision: string, via?: string) => void) | undefined
+    settle(): void
+  }
+  readonly traceApproval?: (call: acp.ToolCallUpdate) => ((decision: string, via?: string) => void) | undefined
   readonly onReviewReply?: (receipt: ReviewReplyActivity) => void
   readonly onDelegationBlocked?: (reason: string) => void
   /** Identity changes when the Host admits new steering input in the same ACP prompt. */
@@ -423,7 +429,7 @@ export class AcpSessionRuntime {
   private bridgeCompaction?: string | undefined
   private promptActive = false
   private activeReview:
-    Pick<AcpPromptOptions, 'bridgeCommand' | 'reviewInput' | 'onReviewReply' | 'onDelegationBlocked'> | undefined
+    Pick<AcpPromptOptions, 'bridgeCommand' | 'reviewInput' | 'traceApproval' | 'onReviewReply' | 'onDelegationBlocked'> | undefined
   /** One map per active prompt. Tool call ids are only meaningful inside this
    * lifetime for permission enrichment and must never leak into another turn. */
   private readonly promptRejections = new Set<string>()
@@ -1128,7 +1134,7 @@ export class AcpSessionRuntime {
       const promptToolSnapshots = new Map<string, acp.ToolCallUpdate>()
       this.promptRejections.clear()
       this.promptToolSnapshots = promptToolSnapshots
-      this.options.bridgeChildren?.startPrompt(connection, sessionId, this.promptOrdinal)
+      this.options.bridgeChildren?.startPrompt(connection, sessionId, this.promptOrdinal, promptOptions.traceChild)
       this.activeReview = promptOptions
       this.bridgeFollowup = 'none'
       this.bridgeTurn = 'idle'
@@ -2125,6 +2131,9 @@ export class AcpSessionRuntime {
     const signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal, this.nativeApprovals?.signal].filter(Boolean))
     if (isAborted(signal)) return cancelled()
     const snapshots = child?.snapshots ?? this.promptToolSnapshots
+    const finishTrace = child
+      ? child.trace?.approval(params.toolCall)
+      : this.activeReview?.traceApproval?.(params.toolCall)
     const reply = await resolvePromptPermission(params, {
       bridgeChild: child !== undefined,
       snapshots,
@@ -2147,9 +2156,14 @@ export class AcpSessionRuntime {
       rememberFeedback: (feedback) => this.rememberFeedback(params.sessionId, feedback),
     })
     const { outcome } = reply
+    const selected = outcome.outcome === 'selected' ? params.options.filter(o => o.optionId === outcome.optionId) : []
+    const kind = selected.length === 1 ? selected[0]?.kind : undefined
+    finishTrace?.(outcome.outcome === 'cancelled' || signal.aborted ? 'cancelled' : kind ?? 'unknown', permissionAnswerer(reply))
+    if (child && !signal.aborted && child.snapshots === snapshots && outcome.outcome === 'selected') {
+      if (kind === 'reject_once' || kind === 'reject_always') child.rejections.add(params.toolCall.toolCallId)
+      else child.rejections.delete(params.toolCall.toolCallId)
+    }
     if (!child && !signal.aborted && snapshots === this.promptToolSnapshots && outcome.outcome === 'selected') {
-      const selected = params.options.filter(o => o.optionId === outcome.optionId)
-      const kind = selected.length === 1 && selected[0]?.kind
       if (kind === 'reject_once' || kind === 'reject_always') this.promptRejections.add(params.toolCall.toolCallId)
       else this.promptRejections.delete(params.toolCall.toolCallId)
     }

@@ -69,6 +69,7 @@ export type ActivityNodeProps = {
   readonly sessionId: string
   readonly t: (key: AcpLocaleKey, params?: Record<string, string | number>) => string
   readonly journalHub: AcpActivityJournalHub
+  readonly inspectCall?: ChatNodeViewProps['inspectCall']
   readonly onOpenProjectedChild?: (parentSessionId: string, childSessionId: string) => void
   readonly jsonStringWrapping?: AcpJsonStringWrapping
   readonly renderTool?: (row: AcpActivityView, useDisclosure: ChatNodeViewProps['useDisclosure']) => ReactNode
@@ -105,7 +106,7 @@ function statusLabel(status: AcpActivityView['status'], t: ActivityNodeProps['t'
 }
 
 function detailValue(row: AcpActivityView): unknown {
-  if (row.rawDetail === undefined) return row.rawDetailRef
+  if (row.rawDetail === undefined) return row.rawDetailRef?.startsWith('bridge:') ? undefined : row.rawDetailRef
   try {
     return JSON.parse(row.rawDetail) as unknown
   } catch {
@@ -552,6 +553,7 @@ function contentText(value: unknown): string {
 export function activityRowElement({
   row,
   t,
+  inspectCall,
   onOpenProjectedChild,
   jsonStringWrapping,
   open = false,
@@ -559,6 +561,7 @@ export function activityRowElement({
 }: {
   readonly row: AcpActivityView
   readonly t: ActivityNodeProps['t']
+  readonly inspectCall?: ChatNodeViewProps['inspectCall']
   readonly onOpenProjectedChild?: (parentSessionId: string, childSessionId: string) => void
   readonly jsonStringWrapping?: AcpJsonStringWrapping
   readonly open?: boolean
@@ -576,7 +579,11 @@ export function activityRowElement({
     !projectionLinkOnly(detail) &&
     diffs.length === 0 &&
     terminal === undefined
+  const inspect = row.rawDetailRef?.startsWith('bridge:') && inspectCall
+    ? () => inspectCall(row.rawDetailRef as Parameters<typeof inspectCall>[0])
+    : undefined
   const expandable =
+    inspect !== undefined ||
     external !== undefined ||
     projectedChildSessionId !== undefined ||
     showRawDetail ||
@@ -586,6 +593,7 @@ export function activityRowElement({
   const body = h(
     'div',
     { className: css.body },
+    inspect && h(Button, { variant: 'outline', size: 'sm', onClick: inspect, title: t('activity.inspect') }, t('activity.inspect')),
     row.display?.unavailable === undefined
       ? null
       : h('p', null, t(row.display?.unavailable === 'invalid' ? 'activity.detailInvalid' : 'activity.detailTooLarge')),
@@ -712,6 +720,7 @@ export function ActivityRow(props: {
   readonly journalHub?: AcpActivityJournalHub
   readonly t: ActivityNodeProps['t']
   readonly openFile: ActivityNodeProps['openFile']
+  readonly inspectCall?: ChatNodeViewProps['inspectCall']
   readonly onOpenProjectedChild?: (parentSessionId: string, childSessionId: string) => void
   readonly jsonStringWrapping?: AcpJsonStringWrapping
   readonly renderTool?: (row: AcpActivityView, useDisclosure: ChatNodeViewProps['useDisclosure']) => ReactNode
@@ -912,7 +921,7 @@ export function ActivityRow(props: {
     const approval = full.status === 'failed' ? mcpApprovalIssue(detailValue(full)) : undefined
     return h(
       'div',
-      null,
+      { className: 'sab-acp-tip-scope' },
       props.renderTool?.(full, useObservedDisclosure),
       approval &&
         h(
@@ -965,6 +974,7 @@ function AcpActivityContent({
   journalHub,
   t,
   openFile,
+  inspectCall,
   onOpenProjectedChild,
   jsonStringWrapping,
   renderTool,
@@ -1006,6 +1016,7 @@ function AcpActivityContent({
         row,
         t,
         openFile,
+        inspectCall,
         journalHub,
         useDisclosure,
         ...(renderTool === undefined ? {} : { renderTool }),
@@ -1013,6 +1024,9 @@ function AcpActivityContent({
         ...(onOpenProjectedChild === undefined ? {} : { onOpenProjectedChild }),
       }),
     ),
+    feedback === 'quiet' && data.settled && rows.some((row) => row.kind === 'tool' && !row.rawDetailRef?.startsWith('bridge:'))
+      ? h('p', { className: css.activityHint }, t('activity.noTrajectory'))
+      : null,
     feedback === 'reconnecting' || feedback === 'initial-read-retrying'
       ? h(
           'div',
@@ -1344,8 +1358,9 @@ function NativeActivityTool({
   )
   const props: NativeToolOwner = {
     ...nativeOwner(owner),
-    // Sidecar call IDs have no native trajectory event to inspect.
-    inspectCall: undefined,
+    inspectCall: row.rawDetailRef?.startsWith('bridge:') && owner.inspectCall
+      ? () => owner.inspectCall?.(row.rawDetailRef as Parameters<NonNullable<typeof owner.inspectCall>>[0])
+      : undefined,
     node: { ...owner.node, kind: 'tool-call', data: { root: block } },
   }
   const supplement = useMemo(() => {

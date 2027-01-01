@@ -30,6 +30,9 @@ const kinds = new Set([
   'other',
 ])
 const terminal = (state: string) => outcomes.includes(state)
+function correction(previous: string, status: unknown) {
+  return previous === 'unknown' && typeof status === 'string' && status !== 'unknown' && terminal(status)
+}
 const commands = new Set([
   'ls',
   'pwd',
@@ -59,17 +62,29 @@ const files = (list: unknown) => (Array.isArray(list) ? list.slice(0, 64).map((v
 export class ToolTimeline {
   private rows = new Map<string, ToolActivity>()
   private seq = 0
-  prompt(scope: ToolScope, publish: (event: ToolEvent) => void) {
+  prompt(scope: ToolScope, publish: (event: ToolEvent, row: ToolActivity, update: RecordValue) => void) {
     const calls = new Map<string, ToolEvent>()
-    const observe = (update: RecordValue, mcp?: { hostCallId?: string }) => {
+    // Keep the bounded summary of open calls until their own receipt arrives.
+    // The connection preview can evict a row while it is still running.
+    const active = new Map<string, ToolActivity>()
+    let settled = false
+    const observe = (update: RecordValue, mcp?: Pick<ToolEvent, 'hostCallId' | 'hostResult'>) => {
       const id = update.toolCallId
       if (typeof id !== 'string' || !id || id.length > 512) return
       const prior = calls.get(id)
+      if (settled && (!prior || !correction(prior.state, update.status))) return
       const hostCallId = mcp?.hostCallId ?? prior?.hostCallId
+      const hostResult = mcp?.hostResult ?? prior?.hostResult
       const origin = hostCallId ? 'dsh' : mcp ? 'mcp' : (prior?.origin ?? 'kernel')
-      if (prior && terminal(prior.state) && prior.origin === origin) return
+      if (
+        prior &&
+        terminal(prior.state) &&
+        prior.origin === origin &&
+        !correction(prior.state, update.status)
+      )
+        return
       const callId = prior?.callId ?? randomUUID()
-      const row = this.observe({ ...update, toolCallId: callId }, Date.now(), origin)
+      const row = this.observe({ ...update, toolCallId: callId }, Date.now(), origin, active.get(id))
       if (!row || (prior?.state === row.state && prior.kind === row.kind && prior.origin === origin)) return
       const event = Object.freeze({
         ...scope,
@@ -78,26 +93,34 @@ export class ToolTimeline {
         state: row.state,
         origin,
         ...(hostCallId && { hostCallId }),
+        ...(hostResult && { hostResult }),
       })
+      if (!terminal(row.state) || row.state === 'unknown') active.set(id, row)
+      else active.delete(id)
       calls.set(id, event)
-      publish(event)
+      publish(event, row, update)
     }
     return {
       observe,
+      link(id: string) {
+        const call = calls.get(id)
+        return call?.turn ? 'bridge:' + call.callId : undefined
+      },
       settle() {
         for (const [toolCallId, item] of calls) {
           if (!terminal(item.state))
             observe({ sessionUpdate: 'tool_call', toolCallId, kind: item.kind, status: 'unknown' })
         }
-        calls.clear()
+        settled = true
+        for (const [id, call] of calls) if (call.state !== 'unknown') calls.delete(id)
       },
     }
   }
-  observe(update: RecordValue, now = Date.now(), origin?: ToolEvent['origin']) {
+  observe(update: RecordValue, now = Date.now(), origin?: ToolEvent['origin'], pending?: ToolActivity) {
     const id = update.toolCallId
     if (typeof id !== 'string' || !id || id.length > 512) return
-    const previous = this.rows.get(id)
-    if (previous && terminal(previous.state)) {
+    const previous = this.rows.get(id) ?? pending
+    if (previous && terminal(previous.state) && !correction(previous.state, update.status)) {
       if (origin && previous.origin !== origin) {
         const row = { ...previous, origin }
         this.rows.set(id, row)
@@ -110,7 +133,6 @@ export class ToolTimeline {
       output = object(update.rawOutput)
     const kind =
       typeof update.kind === 'string' && kinds.has(update.kind) ? update.kind : (previous?.kind ?? 'other')
-    if (kind === 'think') return
     const state =
       typeof update.status === 'string' && states.has(update.status)
         ? update.status
@@ -141,13 +163,14 @@ export class ToolTimeline {
       }
     }
     const code = integer(output.exitCode)
+    const title = token(update.title, 60)
     const row: ToolActivity = {
       ...previous,
       ...(origin && { origin }),
       order: previous?.order ?? ++this.seq,
       kind,
       state,
-      name: token(update.name, 80) ?? previous?.name ?? token(update.title, 60) ?? '',
+      name: token(update.name, 80) ?? previous?.name ?? (title?.toLowerCase() === kind ? title : ''),
       started: previous?.started ?? now,
       ...(terminal(state) && {
         duration: integer(output.durationMs) ?? Math.max(0, now - (previous?.started ?? now)),
@@ -157,7 +180,7 @@ export class ToolTimeline {
       ...(added + removed > 0 && { added, removed }),
       ...(code !== undefined && { exit: code }),
     }
-    if (!previous && this.rows.size >= 64) this.rows.delete(this.rows.keys().next().value!)
+    if (!this.rows.has(id) && this.rows.size >= 64) this.rows.delete(this.rows.keys().next().value!)
     this.rows.set(id, row)
     return row
   }
@@ -171,6 +194,10 @@ export type ToolScope = {
   provider: string
   protocol: 'acp' | 'stream-json' | 'app-server'
   turn?: number
+  step?: number
+  taskId?: string
+  parentTaskId?: string
+  cycle?: number
 }
 export type ToolEvent = Readonly<
   ToolScope & {
@@ -179,5 +206,6 @@ export type ToolEvent = Readonly<
     kind: string
     state: string
     hostCallId?: string
+    hostResult?: 'completed' | 'failed'
   }
 >

@@ -139,6 +139,7 @@ export function ThreadPicker({
   current,
   destination,
   requestSwitch,
+  alternatives,
   providerName,
   reset,
 }: {
@@ -148,6 +149,7 @@ export function ThreadPicker({
   actions: ThreadActions
   current: Route
   destination?: Route
+  alternatives?: ThreadsResult['kernels']
   requestSwitch: (to: Route) => void
   providerName: (id: string) => string
   reset: () => void
@@ -157,7 +159,7 @@ export function ThreadPicker({
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<ThreadRow[]>([])
   const [transfers, setTransfers] = useState<ThreadsResult['transfers']>()
-  const [kernels, setKernels] = useState<Route[]>([])
+  const [kernels, setKernels] = useState<NonNullable<ThreadsResult['kernels']>>([])
   const [plan, setPlan] = useState<ThreadsResult['switch']>()
   const [share, setShare] = useState(false)
   const [preview, setPreview] = useState<ThreadRow>()
@@ -224,7 +226,11 @@ export function ThreadPicker({
     const seq = ++version.current
     setError('')
     setLoading(false)
-    if (!mode || (mode === 'branch' && !destination)) return
+    if (
+      !mode ||
+      (mode === 'branch' && (!destination || alternatives || destination.provider === current.provider))
+    )
+      return
     const ctrl = new AbortController()
     const request: ThreadsRequest =
       mode === 'branch' && destination
@@ -325,13 +331,19 @@ export function ThreadPicker({
       setSaving(false)
     }
   }
-  async function branch() {
+  async function branch(empty = false) {
     if (saving || locked) return
     setSaving(true)
     setError('')
     const seq = version.current
     try {
-      const r = await remote.threads({ action: 'branch', sid, ...to, through: cut })
+      const r = await remote.threads({
+        action: 'branch',
+        sid,
+        ...to,
+        through: cut,
+        ...(empty && { empty: true }),
+      })
       if (seq !== version.current || !anchor.current) return
       if (!r.ok || !r.value.sid) {
         setError(r.ok ? r.value.note || '创建失败' : '无法创建，请检查连接')
@@ -405,8 +417,30 @@ export function ThreadPicker({
                   <AgentIcon agent={engine(to.provider)} /> {providerName(to.provider)} ·{' '}
                   {modelLabel(to.provider, plan?.model ?? to.model)}
                 </p>
+                {destination && destination.provider === current.provider && (
+                  <p>
+                    当前线程不支持切换到所选模型。另开分支会在首次发送时附上对话摘录。也可以新建空白会话。
+                  </p>
+                )}
+                {destination && alternatives && (
+                  <div className="sab-switch-kernels">
+                    <p>有多条可恢复的线程。请选择要继续的对话。</p>
+                    {alternatives.map((row) => (
+                      <Action
+                        key={row.provider}
+                        title="选择原线程，继续核对模型和历史范围"
+                        disabled={locked || saving}
+                        onClick={() => requestSwitch({ provider: row.provider, model: destination.model })}
+                      >
+                        {modelLabel(row.provider, row.model)}
+                        {row.time && ' · ' + new Date(row.time).toLocaleString()}
+                        {row.excerpt && ' · ' + row.excerpt}
+                      </Action>
+                    ))}
+                  </div>
+                )}
                 {destination && loading && <p role="status">正在核对原线程…</p>}
-                {destination && plan && (
+                {destination && !alternatives && plan && (
                   <>
                     <p>
                       {plan.resume ? '返回此内核的原线程。' : '保留当前会话、草稿和分支。'}
@@ -414,7 +448,9 @@ export function ThreadPicker({
                         ? '发送下一条消息时连接，原生工具权限由目标内核管理。'
                         : '发送时 DSH 会将当前会话上下文交给所选服务商，可能包含工具结果。'}
                     </p>
-                    {plan.resume && plan.model !== to.model && <p>先恢复原模型，再选择其他模型。</p>}
+                    {plan.resume && plan.model !== to.model && (
+                      <p>原线程无法直接切换到所选模型。返回时保留原模型，或另开分支使用所选模型。</p>
+                    )}
                     {plan.messages > 0 && (
                       <Action
                         type="button"
@@ -440,6 +476,15 @@ export function ThreadPicker({
                   <Action title="保留当前内核并关闭" disabled={saving} onClick={() => close()}>
                     取消
                   </Action>
+                  {destination && (
+                    <Action
+                      title="新会话不带入历史，原会话和草稿保持不变"
+                      disabled={locked || saving}
+                      onClick={() => void branch(true)}
+                    >
+                      新建空白会话
+                    </Action>
+                  )}
                   <Action
                     title={'新建关联会话，首次发送附上摘录 · ' + modelLabel(to.provider, to.model)}
                     className={destination ? undefined : 'main'}
@@ -448,14 +493,18 @@ export function ThreadPicker({
                   >
                     {destination ? '另开分支' : saving ? '正在接续…' : '确认接续'}
                   </Action>
-                  {destination && plan && (
+                  {destination && !alternatives && plan && (
                     <Action
                       className="main"
                       title={plan.resume ? '在当前会话恢复原来的内核线程' : '在当前会话使用所选内核'}
                       disabled={locked || saving || loading}
                       onClick={() => void switchKernel()}
                     >
-                      {plan.resume ? '返回原线程' : '在此切换'}
+                      {plan.resume
+                        ? plan.model !== to.model
+                          ? '保留原模型并返回'
+                          : '返回原线程'
+                        : '在此切换'}
                     </Action>
                   )}
                 </footer>
@@ -481,21 +530,26 @@ export function ThreadPicker({
                     ))}
                   {!preview && mode === 'timeline' && kernels.length > 0 && (
                     <div className="sab-switch-kernels">
-                      {kernels.filter((k) => selectable(k.provider)).map((k) => (
-                        <Action
-                          key={k.provider}
-                          disabled={locked || saving}
-                          title={
-                            '返回此会话的 ' +
-                            providerName(k.provider) +
-                            ' · ' +
-                            modelLabel(k.provider, k.model)
-                          }
-                          onClick={() => requestSwitch(k)}
-                        >
-                          <AgentIcon agent={engine(k.provider)} /> 返回 {providerName(k.provider)}
-                        </Action>
-                      ))}
+                      {kernels
+                        .filter((k) => selectable(k.provider))
+                        .map((k) => (
+                          <Action
+                            key={k.provider}
+                            disabled={locked || saving}
+                            title={
+                              '返回此会话的 ' +
+                              providerName(k.provider) +
+                              ' · ' +
+                              modelLabel(k.provider, k.model)
+                            }
+                            onClick={() => requestSwitch({ provider: k.provider, model: k.model })}
+                          >
+                            <AgentIcon agent={engine(k.provider)} /> 返回 {providerName(k.provider)} ·{' '}
+                            {modelLabel(k.provider, k.model)}
+                            {k.time && ' · ' + new Date(k.time).toLocaleString()}
+                            {k.excerpt && ' · ' + k.excerpt}
+                          </Action>
+                        ))}
                     </div>
                   )}
                   {!preview &&

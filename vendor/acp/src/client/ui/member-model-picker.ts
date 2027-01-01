@@ -76,7 +76,9 @@ function createModelPicker({ routes, settings }: LabelSources) {
           createElement(
             'span',
             { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-            opts.fallback,
+            label.placement === 'option' && 'caption' in label.model && typeof label.model.caption === 'string'
+              ? label.model.caption
+              : opts.fallback,
           ),
           qualifier &&
             createElement(
@@ -174,7 +176,13 @@ export function installMemberModelPickerGuard(
         }
         return native.select(target)
       }
-      return createElement(ModelPicker, { Native, nativeProps: { ...props, select } })
+      const render = (picker: ModelSelectInjected) => createElement(ModelPicker, {
+        Native, nativeProps: { ...props, directory: picker.directory, load: picker.load, select: picker.select },
+      })
+      const guarded = { ...native, select }
+      return menu && native.available
+        ? createElement(menu.component, { picker: guarded, render })
+        : render(guarded)
     },
     // Use the immediately preceding representable rank. Regular negative ranks
     // stay available to other owners, including ones mounted after this guard.

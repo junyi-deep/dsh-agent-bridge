@@ -71,9 +71,8 @@ export interface AcpStubAgentConfig {
   nativeFileWorkspaces?: readonly string[]
 }
 
-export function profileDisplayName({ name, nativeKernel }: AcpStubAgentConfig): string {
-  const protocol = nativeKernel === 'claude' ? 'Stream JSON' : nativeKernel === 'codex' ? 'App Server' : 'ACP'
-  return name + ' · ' + protocol
+export function profileDisplayName({ name }: AcpStubAgentConfig): string {
+  return name
 }
 
 /** One ACP agent's stored configuration (the `dsh-agent-bridge` settings per-id value). */

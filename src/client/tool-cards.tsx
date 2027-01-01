@@ -10,6 +10,7 @@ const kinds: Record<string, string> = {
   move: '移动',
   search: '搜索',
   execute: '执行',
+  think: '思考工具',
   fetch: '获取',
   switch_mode: '切换模式',
   other: '工具',

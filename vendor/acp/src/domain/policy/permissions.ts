@@ -134,6 +134,9 @@ export interface AcpNativePermissionBridgeDeps {
 }
 
 // Kept on the local response only. The ACP SDK serializes just the protocol fields.
+// The answerer is local evidence. Never accept provenance from a wire option.
+const answerers = new WeakMap<object, AcpPermissionDecidedAuditData['decisionVia']>()
+export const permissionAnswerer = (reply: object) => answerers.get(reply)
 const withdrawSelection = Symbol('withdraw-selected-permission')
 const validateMachineSelection = Symbol('validate-machine-selection')
 type PendingPermissionResponse = acp.RequestPermissionResponse & {
@@ -909,6 +912,7 @@ export function createAcpNativePermissionHandler(
       if (!ok) return writeFailure === 'ask' ? cancelled() : cancelForAuditFailure()
       const response: PendingPermissionResponse =
         init.outcome === 'cancelled' ? cancelled() : { outcome: { outcome: 'selected', optionId: init.optionId! } }
+      if (init.outcome === 'selected') answerers.set(response, decisionVia)
       if (init.outcome === 'selected' && deps.audit) {
         let withdrawal: Promise<boolean> | undefined
         Object.defineProperty(response, withdrawSelection, {

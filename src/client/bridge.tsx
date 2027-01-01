@@ -1,4 +1,5 @@
 import { installPermissionMenu } from './kernel-permissions.tsx'
+import { installTrajectory } from './trajectory.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { Action } from './action.tsx'
 import { Glyph } from './glyph.tsx'
@@ -37,7 +38,7 @@ import { AgentIcon } from './icons.tsx'
 import { HistoryImport } from './history.tsx'
 import { Settings } from './settings.tsx'
 import { clientValue, optionalClient } from './client-state.ts'
-import { kernelName, type Adapter } from './kernels.ts'
+import { agentModelLabel, kernelName, type Adapter } from './kernels.ts'
 
 // DSH unmounts row.leading whenever the row has a status. The trailing slot
 // stays mounted even on hover, so use it only as a row-local anchor. Keep
@@ -79,6 +80,7 @@ export async function apply(ctx: Context) {
   })
   installPermissionMenu(ctx)
   followProfiles(ctx)
+  ctx.inject(['uiConversation', 'locale'], installTrajectory)
   installAcpLocale(ctx)
   installEffortLocale(ctx)
   ctx.inject(['configForms'], (scope) => {
@@ -267,12 +269,14 @@ export async function apply(ctx: Context) {
               )
               const allowed = useAccess('session/selectModel')
               if (subagent || !allowed || hero !== blank) return null
+              const local = (scope.sessions as unknown as ISessions).scope(sessionId)
               return (
                 <KernelPicker
                   key={sessionId}
                   settings={() => scope.get('agentBridgeNavigation', false)?.open('settings')}
                   sid={sessionId}
                   session={(scope.sessions as unknown as ISessions).binding(sessionId)?.session}
+                  input={local?.get('conversation', false)?.input.for(local)?.state}
                   blank={blank}
                   locked={locked}
                   actions={{
@@ -353,7 +357,8 @@ export async function apply(ctx: Context) {
           )
           return (
             <span>
-              {kernelName(m?.provider ?? '')} · {m?.model ?? '默认模型'}
+              {kernelName(m?.provider ?? '')} ·{' '}
+              {m ? (agentModelLabel(m.provider, m.model) ?? m.model) : '默认模型'}
             </span>
           )
         },

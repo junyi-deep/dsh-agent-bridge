@@ -73,6 +73,11 @@ function tool(item: Packet): ToolCall | undefined {
         title: 'View image',
         rawInput: { path: item.path },
       }
+    default: {
+      if (typeof item.type !== 'string' || !item.type.endsWith('ToolCall')) return
+      const name = [item.tool, item.name, item.type].find(identifier)
+      if (name) return { toolCallId: id, kind: 'other', name, title: name }
+    }
   }
 }
 
@@ -229,8 +234,26 @@ export class CodexSession extends NativeSession {
         )
         .digest('hex')
     this.model = response.model
-    const list = await this.pipe.rpc('model/list', {}).catch(() => ({}) as Packet)
-    this.models = items(list.data)
+    this.incompleteCatalog = true
+    const inventory = new Map<string, Packet>()
+    const cursors = new Set<string>()
+    let cursorId: string | undefined
+    for (;;) {
+      const page = () => this.pipe.rpc('model/list', cursorId ? { cursor: cursorId } : {})
+      const list = await page()
+        .catch(page)
+        .catch(() => undefined)
+      if (!list || !Array.isArray(list.data)) break
+      for (const item of items(list.data)) if (identifier(item.model)) inventory.set(item.model, item)
+      if (list.nextCursor == null) {
+        this.incompleteCatalog = !inventory.size
+        break
+      }
+      if (!identifier(list.nextCursor) || cursors.has(list.nextCursor) || cursors.size >= 63) break
+      cursorId = list.nextCursor
+      cursors.add(cursorId)
+    }
+    this.models = [...inventory.values()]
       .filter((m) => identifier(m.model) && !m.hidden)
       .map((m) => ({
         value: m.model,
@@ -532,15 +555,26 @@ export class CodexSession extends NativeSession {
       this.tools.set(key, call)
     }
     if (complete) {
+      const failed =
+        item.status === 'failed' ||
+        !!item.error ||
+        item.success === false ||
+        item.result?.isError === true ||
+        (Number.isInteger(item.exitCode) && item.exitCode !== 0)
+      const succeeded =
+        item.status === 'completed' ||
+        item.success === true ||
+        item.result?.isError === false ||
+        item.exitCode === 0
       const outcome =
         item.status === 'declined'
           ? 'rejected'
           : ['cancelled', 'interrupted'].includes(item.status)
             ? 'cancelled'
-            : item.status != null && !['failed', 'completed'].includes(item.status)
+            : !failed && !succeeded
               ? 'unknown'
               : undefined
-      const error = outcome || item.status === 'failed' || !!item.error
+      const error = outcome || failed
       this.update(
         {
           sessionUpdate: 'tool_call_update',

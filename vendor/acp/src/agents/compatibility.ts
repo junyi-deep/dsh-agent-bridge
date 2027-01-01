@@ -49,8 +49,9 @@ export function hasModelSpecificConfiguration(agentName: string | undefined): bo
 /** Named peers report their model on creation and restoration. Only verified launches qualify anonymously. */
 function switchablePeer(
   agentName: string | undefined,
-  profile?: Pick<AcpStubAgentConfig, 'command' | 'args' | 'runtime'>,
-): 'opencode' | 'codebuddy' | undefined {
+  profile?: Pick<AcpStubAgentConfig, 'command' | 'args' | 'runtime' | 'nativeKernel'>,
+): 'opencode' | 'codebuddy' | 'codex' | undefined {
+  if (profile?.nativeKernel === 'codex' && agentName === 'dsh-agent-bridge-codex') return 'codex'
   if (isOpenCodePeer(agentName)) return 'opencode'
   if (agentName === undefined ? isAnonymousCodeBuddyLaunch(profile) : isCodeBuddyPeer(agentName)) return 'codebuddy'
   return undefined
@@ -58,7 +59,7 @@ function switchablePeer(
 
 export function supportsAgentManagedModels(
   agentName: string | undefined,
-  profile?: Pick<AcpStubAgentConfig, 'command' | 'args' | 'runtime'>,
+  profile?: Pick<AcpStubAgentConfig, 'command' | 'args' | 'runtime' | 'nativeKernel'>,
 ): boolean {
   return switchablePeer(agentName, profile) !== undefined
 }
@@ -67,7 +68,7 @@ export function supportsAgentManagedModels(
 export function sameSwitchableAgent(
   saved: string | undefined,
   live: string | undefined,
-  profile: Pick<AcpStubAgentConfig, 'command' | 'args' | 'runtime'>,
+  profile: Pick<AcpStubAgentConfig, 'command' | 'args' | 'runtime' | 'nativeKernel'>,
 ): boolean {
   const previous = switchablePeer(saved, profile)
   return previous !== undefined && previous === switchablePeer(live, profile)

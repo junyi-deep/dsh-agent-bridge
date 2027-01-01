@@ -38,7 +38,7 @@ export class NativeConnection implements KernelConnection {
     this.agentInfo = {
       name: 'dsh-agent-bridge-' + kernel,
       version: '1.0.0',
-      title: kernel === 'claude' ? 'Claude Code · Stream JSON' : 'Codex · App Server',
+      title: kernel === 'claude' ? 'Claude Code' : 'Codex',
     }
     this.agentCapabilities = {
       loadSession: kernel === 'codex',

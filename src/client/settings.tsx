@@ -6,7 +6,7 @@ import { Action } from './action.tsx'
 import { Glyph } from './glyph.tsx'
 import { AgentIcon } from './icons.tsx'
 import { acpRouteId, acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
-import { engine } from './profile-directory.ts'
+import { engine, profiles } from './profile-directory.ts'
 import { Choice } from './choice.tsx'
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
@@ -18,6 +18,8 @@ import {
   diagnostics,
   scanHealth,
   agentRows,
+  menuGroups,
+  menuTarget,
   modelDetail,
   providerOption,
   routeFor,
@@ -161,7 +163,9 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
       setActivity(null)
     }
   }
-  const group = data?.groups.find((g) => g.id === draft?.provider)
+  const known = profiles.useValue()
+  const groups = menuGroups(data?.groups ?? [], known, draft?.provider)
+  const group = groups.find((g) => g.id === draft?.provider)
   const valid = group?.models.some((m) => m.id === draft?.model)
   return (
     <section className="sab-settings">
@@ -171,13 +175,14 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
           默认内核
           <Choice
             label="新会话默认内核"
-            disabled={busy || !data?.groups.length}
+            disabled={busy || !groups.length}
             value={draft?.provider ?? ''}
-            placeholder={draft?.provider ? draft.provider + '（不可用）' : '请选择'}
-            onChange={(id) => data && setDraft(routeFor(data.groups, id, data.default))}
-            items={
-              data?.groups.map((p) => ({ ...providerOption(p, data.groups), caption: p.name || p.id })) ?? []
-            }
+            placeholder={draft?.provider ? '原内核不可用，请改选' : '请选择'}
+            onChange={(id) => {
+              const selected = routeFor(groups, id, data?.default)
+              setDraft(selected ? menuTarget(groups, selected) : { provider: id, model: '' })
+            }}
+            items={groups.map((p) => ({ ...providerOption(p, groups), caption: p.name || p.id }))}
           />
         </label>
         <label>
@@ -190,13 +195,15 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
               draft?.model
                 ? (group?.models.length && agentModelLabel(group.id, draft.model)) ||
                   draft.model + '（不可用）'
-                : '无可选模型'
+                : group?.models.length
+                  ? '请选择模型'
+                  : '无可选模型'
             }
-            onChange={(id) => group && setDraft({ provider: group.id, model: id })}
+            onChange={(id) => group && setDraft(menuTarget(groups, { provider: group.id, model: id }))}
             items={
               group?.models.map((m) => ({
                 id: m.id,
-                label: m.name,
+                label: m.caption ?? m.name,
                 provider: group.id,
                 detail: modelDetail(m),
               })) ?? []
@@ -217,7 +224,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
       {group && ['claude', 'codex'].includes(engine(group.id)) && (
         <PermissionDefaults remote={remote} provider={group.id} zh={zh} />
       )}
-      <p>与 DSH 共用默认模型，已绑定的会话保持原内核。</p>
+      <p>与 DSH 共用新会话默认模型。选择「跟随内核默认」时，由内核决定实际模型。</p>
       <div className="sab-health-heading">
         <h3>内核管理</h3>
         <Action
