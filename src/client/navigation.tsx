@@ -1,3 +1,4 @@
+import { useText } from './i18n.tsx'
 import { Action } from './action.tsx'
 import { useRef, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -73,6 +74,7 @@ export function Navigation({
   tab: number
   select: (tab: number) => void
 }) {
+  const tr = useText()
   const tabs = useRef<HTMLDivElement>(null)
   return (
     <header className="sab sab-home sab-home-head">
@@ -94,8 +96,8 @@ export function Navigation({
       >
         {labels.map((label, i) => (
           <Action
-            title={'打开' + label}
-            key={label}
+            title={tr('打开{0}', label)}
+            key={i}
             type="button"
             role="tab"
             tabIndex={tab === i ? 0 : -1}

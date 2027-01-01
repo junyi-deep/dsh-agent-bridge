@@ -1,3 +1,4 @@
+import { useText } from './i18n.tsx'
 import { useEffect, useState } from 'react'
 import type { ClaudeUsage, BridgeRemote } from '../shared/bridge-remote.ts'
 
@@ -17,6 +18,7 @@ export function ClaudeUsagePanel({
   sid: string
   running: boolean
 }) {
+  const tr = useText()
   const [usage, set] = useState<ClaudeUsage | null>()
   useEffect(() => {
     const abort = new AbortController()
@@ -40,20 +42,20 @@ export function ClaudeUsagePanel({
     <div className="sab-claude-usage">
       {usage ? (
         <>
-          <small>本机 Claude Code 记录 · 其他插件可能采用不同的统计范围</small>
+          <small>{tr('本机 Claude Code 记录 · 其他插件可能采用不同的统计范围')}</small>
           <dl>
             {fields.map(([key, label]) => (
               <div key={key}>
-                <dt>{label}</dt>
-                <dd>{usage[key].toLocaleString()} tok</dd>
+                <dt>{tr(label)}</dt>
+                <dd>{usage[key].toLocaleString(tr.locale)} tok</dd>
               </div>
             ))}
           </dl>
         </>
       ) : usage === null ? (
-        '当前 Claude Code 会话暂无可核实的用量记录'
+        tr('当前 Claude Code 会话暂无可核实的用量记录')
       ) : (
-        '读取本机会话用量…'
+        tr('读取本机会话用量…')
       )}
     </div>
   )

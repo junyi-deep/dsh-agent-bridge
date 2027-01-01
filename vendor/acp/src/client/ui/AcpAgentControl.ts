@@ -38,8 +38,19 @@ import {
   subscribeFirstTurnIntent,
 } from '../data/first-turn-intent.ts'
 
+type ControlLabels = {
+  present(snapshot: AcpAgentSessionSnapshotView): AcpAgentSessionSnapshotView
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    agentBridgeControlLabels: ControlLabels
+  }
+}
+
 type AgentControlProps = PropsRuntime<'conversation.input.left'> &
   PropsLocale<'acpActivity'> & {
+    readonly labels: ControlLabels | undefined
     readonly defaults: ComposerDefaults
     readonly remote: AcpRemoteLike
     readonly streamFactory: RemoteStreamFactory
@@ -77,6 +88,7 @@ export function AcpAgentControl({
   useAgentSettings,
   publishReview,
   nativeStopLabel,
+  labels,
   defaults,
   feedback,
   sessionAccessSource,
@@ -203,7 +215,7 @@ export function AcpAgentControl({
   }
   // The native running projection also locks the small interval before ACP prompt begins.
   const visibleSnapshot = {
-    ...snapshot,
+    ...(labels?.present(snapshot) ?? snapshot),
     modeWritable: snapshot.modeWritable === true && !running && optionWriteAllowed,
     editable:
       snapshot.editable &&
@@ -216,8 +228,8 @@ export function AcpAgentControl({
   const primary = supportsPreselection ? primaryAgentControlGroup(groups) : undefined
   const label = primary
     ? (primary.choices.find((choice) => choice.current)?.label ?? primary.name)
-    : agentControlLabel(snapshot, t)
-  const footer = [...agentControlFooter(snapshot, t)]
+    : agentControlLabel(visibleSnapshot, t)
+  const footer = [...agentControlFooter(visibleSnapshot, t)]
   const unavailableChoice =
     snapshot.preselection &&
     snapshot.preselected?.some(

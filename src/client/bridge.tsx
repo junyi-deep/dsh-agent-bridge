@@ -1,3 +1,4 @@
+import { currentText, chinese, type Translator, Language, useLanguage } from './i18n.tsx'
 import { Lifecycle } from './lifecycle.tsx'
 import { installPermissionMenu } from './kernel-permissions.tsx'
 import { installTrajectory } from './trajectory.ts'
@@ -44,7 +45,15 @@ import { agentModelLabel, kernelName, type Adapter } from './kernels.ts'
 // DSH unmounts row.leading whenever the row has a status. The trailing slot
 // stays mounted even on hover, so use it only as a row-local anchor. Keep
 // the original status, its accessible labels and other decorations intact.
-export function SidebarAgent({ sessionId, agent }: { sessionId: string; agent: Engine }) {
+export function SidebarAgent({
+  sessionId,
+  agent,
+  tr = chinese,
+}: {
+  sessionId: string
+  agent: Engine
+  tr?: Translator
+}) {
   const [cell, setCell] = useState<HTMLSpanElement | null>(null)
   const locate = useCallback(
     (anchor: HTMLSpanElement | null) => {
@@ -56,7 +65,11 @@ export function SidebarAgent({ sessionId, agent }: { sessionId: string; agent: E
     [sessionId],
   )
   const mark = (
-    <span className="sab-session-agent" role="img" aria-label={names[agent]}>
+    <span
+      className="sab-session-agent"
+      role="img"
+      aria-label={agent === 'external' ? tr('外部内核') : names[agent]}
+    >
       <AgentIcon agent={agent} />
     </span>
   )
@@ -76,7 +89,9 @@ export async function apply(ctx: Context) {
   await ctx.remote.$mount(contribution)
   ctx.provide('agentBridgeModelMenu', {
     component: (props: Omit<Parameters<typeof MainModelMenu>[0], 'refresh'>) => (
-      <MainModelMenu {...props} refresh={() => ctx.get('modelDirectories', false)?.refreshCatalog?.()} />
+      <Language.Provider value={useLanguage(ctx)}>
+        <MainModelMenu {...props} refresh={() => ctx.get('modelDirectories', false)?.refreshCatalog?.()} />
+      </Language.Provider>
     ),
   })
   installPermissionMenu(ctx)
@@ -111,7 +126,7 @@ export async function apply(ctx: Context) {
           { name: 'settings.section.icon', id: bundleName },
           function Mark({ size }: { size: number }) {
             return (
-              <SettingsTip label="管理内核、账号和历史会话">
+              <SettingsTip label={useLanguage(child)('管理内核、账号和历史会话')}>
                 <svg
                   width={size}
                   height={size}
@@ -133,63 +148,71 @@ export async function apply(ctx: Context) {
       )
       child.slots.inject('settings.section', () =>
         child.slots.register(
-          { name: 'settings.section', id: bundleName, order: 35, label: () => 'Agent 内核' },
+          {
+            name: 'settings.section',
+            id: bundleName,
+            order: 35,
+            label: () => currentText(child)('Agent 内核'),
+          },
           function BridgeSettings({ close }: PropsRuntime<'settings.section'>) {
+            const tr = useLanguage(child)
             const tab = pages.useValue()
             const revision = refresh.useValue()
             const id = useId()
             useEffect(() => () => pages.publish(0), [])
             return (
-              <div className="sab-frame">
-                <Navigation
-                  title="Agent 内核"
-                  labels={['内核设置', '历史会话']}
-                  id={id}
-                  tab={tab}
-                  select={pages.publish}
-                />
-                <div
-                  role="tabpanel"
-                  id={id + 0}
-                  aria-labelledby={id + 'tab0'}
-                  hidden={tab !== 0}
-                  tabIndex={0}
-                >
-                  <div className="sab sab-home">
-                    {tab === 0 && (
-                      <Settings
-                        zh={child.get('locale', false)?.getLocale().active.startsWith('zh')}
-                        form={child.get('configForms', false)?.get(bundleName)}
-                        revision={revision}
-                        remote={remote}
-                        adapter={adapter.read}
-                        subscribe={adapter.subscribe}
-                        catalog={() => child.remote.models.catalog()}
-                      />
-                    )}
+              <Language.Provider value={tr}>
+                <div className="sab-frame">
+                  <Navigation
+                    title={tr('Agent 内核')}
+                    labels={[tr('内核设置'), tr('历史会话')]}
+                    id={id}
+                    tab={tab}
+                    select={pages.publish}
+                  />
+                  <div
+                    role="tabpanel"
+                    id={id + 0}
+                    aria-labelledby={id + 'tab0'}
+                    hidden={tab !== 0}
+                    tabIndex={0}
+                  >
+                    <div className="sab sab-home">
+                      {tab === 0 && (
+                        <Settings
+                          zh={tr.zh}
+                          form={child.get('configForms', false)?.get(bundleName)}
+                          revision={revision}
+                          remote={remote}
+                          adapter={adapter.read}
+                          subscribe={adapter.subscribe}
+                          catalog={() => child.remote.models.catalog()}
+                        />
+                      )}
+                    </div>
+                  </div>
+                  <div
+                    role="tabpanel"
+                    id={id + 1}
+                    aria-labelledby={id + 'tab1'}
+                    hidden={tab !== 1}
+                    tabIndex={0}
+                  >
+                    <div className="sab sab-home sab-dashboard">
+                      {tab === 1 && (
+                        <HistoryImport
+                          preferred={currentSession}
+                          remote={remote}
+                          open={(sid) => {
+                            close()
+                            open(sid)
+                          }}
+                        />
+                      )}
+                    </div>
                   </div>
                 </div>
-                <div
-                  role="tabpanel"
-                  id={id + 1}
-                  aria-labelledby={id + 'tab1'}
-                  hidden={tab !== 1}
-                  tabIndex={0}
-                >
-                  <div className="sab sab-home sab-dashboard">
-                    {tab === 1 && (
-                      <HistoryImport
-                        preferred={currentSession}
-                        remote={remote}
-                        open={(sid) => {
-                          close()
-                          open(sid)
-                        }}
-                      />
-                    )}
-                  </div>
-                </div>
-              </div>
+              </Language.Provider>
             )
           },
         ),
@@ -205,9 +228,7 @@ export async function apply(ctx: Context) {
         child.slots.register(
           { name: 'sidebar.workspaces.header.action', id: 'agent-bridge-history', order: 30 },
           function HistoryAction() {
-            const label = child.get('locale', false)?.getLocale().active.startsWith('zh')
-              ? '从本机历史继续'
-              : 'Continue from local history'
+            const label = useLanguage(child).zh ? '从本机历史继续' : 'Continue from local history'
             return (
               <IconAction
                 name="history"
@@ -221,19 +242,22 @@ export async function apply(ctx: Context) {
       )
       child.slots.inject('plugins.bundle.config', () =>
         child.slots.register({ name: 'plugins.bundle.config', key: bundleName }, function PluginSettings() {
+          const tr = useLanguage(child)
           return (
-            <div className="sab sab-plugin-settings">
-              <Action
-                title="管理本机内核、账号和默认模型，或导入历史会话"
-                className="main"
-                type="button"
-                onClick={() => navigation.open('settings')}
-              >
-                <Glyph name="设置" />
-                打开 Agent 内核
-              </Action>
-              <Lifecycle remote={remote} locale={child.get('locale', false)} />
-            </div>
+            <Language.Provider value={tr}>
+              <div className="sab sab-plugin-settings">
+                <Action
+                  title={tr('管理本机内核、账号和默认模型，或导入历史会话')}
+                  className="main"
+                  type="button"
+                  onClick={() => navigation.open('settings')}
+                >
+                  <Glyph name="设置" />
+                  {tr('打开 Agent 内核')}
+                </Action>
+                <Lifecycle remote={remote} locale={child.get('locale', false)} />
+              </div>
+            </Language.Provider>
           )
         }),
       )
@@ -261,17 +285,20 @@ export async function apply(ctx: Context) {
           const selection = useSessions(
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection,
           )
+          const tr = useLanguage(scope)
           const running = useSession((s: SessionSnapshot) => s.running)
           profiles.useValue()
           const provider = selection?.lastUsed?.provider ?? selection?.next?.provider
           if (!provider || engine(provider) !== 'claude') return null
           return (
-            <ClaudeUsagePanel
-              key={sessionId + ':' + provider}
-              remote={remote}
-              sid={sessionId}
-              running={running}
-            />
+            <Language.Provider value={tr}>
+              <ClaudeUsagePanel
+                key={sessionId + ':' + provider}
+                remote={remote}
+                sid={sessionId}
+                running={running}
+              />
+            </Language.Provider>
           )
         },
       ),
@@ -283,6 +310,7 @@ export async function apply(ctx: Context) {
           child.slots.register(
             { name, id: 'agent-bridge-kernel', order: hero ? -100 : 1 },
             function Picker({ sessionId, useSession, useAccess }: PropsRuntime<typeof name>) {
+              const tr = useLanguage(child)
               const subagent = useSession((s: SessionSnapshot) => s.subagent)
               const blank = useSession((s: SessionSnapshot) => s.blank)
               const locked = useSession(
@@ -302,86 +330,93 @@ export async function apply(ctx: Context) {
               if (subagent || !allowed || hero !== blank) return null
               const local = (scope.sessions as unknown as ISessions).scope(sessionId)
               return (
-                <KernelPicker
-                  key={sessionId}
-                  hasModelEntry={!!model}
-                  fallbackPermissions={permission?.registrant !== 'acp-native-permission'}
-                  settings={() => scope.get('agentBridgeNavigation', false)?.open('settings')}
-                  sid={sessionId}
-                  session={(scope.sessions as unknown as ISessions).binding(sessionId)?.session}
-                  input={local?.get('conversation', false)?.input.for(local)?.state}
-                  blank={blank}
-                  locked={locked}
-                  actions={{
-                    remote,
-                    open,
-                    zh: /^zh/i.test(scope.get('locale', false)?.getLocale().active ?? 'en'),
-                    async summarize(token) {
-                      const binding = (scope.sessions as unknown as ISessions).binding(sessionId)
-                      if (!binding) return false
-                      const text = /^zh/i.test(scope.get('locale', false)?.getLocale().active ?? 'en')
-                        ? '仅汇总委派结果，勿重复执行。'
-                        : 'Summarize the delegated results only. Do not repeat any tasks.'
-                      return (
-                        await binding.session.prompt(
-                          [{ type: 'text', text }],
-                          'queue',
-                          undefined,
-                          token as SessionRequestId,
+                <Language.Provider value={tr}>
+                  <KernelPicker
+                    key={sessionId}
+                    hasModelEntry={!!model}
+                    fallbackPermissions={permission?.registrant !== 'acp-native-permission'}
+                    settings={() => scope.get('agentBridgeNavigation', false)?.open('settings')}
+                    sid={sessionId}
+                    session={(scope.sessions as unknown as ISessions).binding(sessionId)?.session}
+                    input={local?.get('conversation', false)?.input.for(local)?.state}
+                    blank={blank}
+                    locked={locked}
+                    actions={{
+                      remote,
+                      open,
+                      zh: tr.zh,
+                      async summarize(token) {
+                        const binding = (scope.sessions as unknown as ISessions).binding(sessionId)
+                        if (!binding) return false
+                        const text = /^zh/i.test(scope.get('locale', false)?.getLocale().active ?? 'en')
+                          ? '仅汇总委派结果，勿重复执行。'
+                          : 'Summarize the delegated results only. Do not repeat any tasks.'
+                        return (
+                          await binding.session.prompt(
+                            [{ type: 'text', text }],
+                            'queue',
+                            undefined,
+                            token as SessionRequestId,
+                          )
+                        ).ok
+                      },
+                      openChild(parent, childId, continuable) {
+                        scope.uiWorkspace.openSession({
+                          parentSessionId: parent as typeof sessionId,
+                          childSessionId: childId as typeof sessionId,
+                          mode: continuable ? 'continuable' : 'one-shot',
+                        })
+                      },
+                      async compact(provider) {
+                        const binding = (scope.sessions as unknown as ISessions).binding(sessionId)
+                        const current = child.modelDirectories.directoryFor(sessionId).store.getSnapshot()
+                        if (!binding || current.pending || current.current?.provider !== provider)
+                          return false
+                        const confirmation = await remote.session({
+                          action: 'read',
+                          sid: sessionId,
+                          provider,
+                        })
+                        if (
+                          !confirmation.ok ||
+                          !confirmation.value?.runtime?.compact ||
+                          !confirmation.value.runtime.directory ||
+                          (scope.sessions as unknown as ISessions).binding(sessionId) !== binding ||
+                          child.modelDirectories.directoryFor(sessionId).store.getSnapshot().current
+                            ?.provider !== provider
                         )
-                      ).ok
-                    },
-                    openChild(parent, childId, continuable) {
-                      scope.uiWorkspace.openSession({
-                        parentSessionId: parent as typeof sessionId,
-                        childSessionId: childId as typeof sessionId,
-                        mode: continuable ? 'continuable' : 'one-shot',
-                      })
-                    },
-                    async compact(provider) {
-                      const binding = (scope.sessions as unknown as ISessions).binding(sessionId)
-                      const current = child.modelDirectories.directoryFor(sessionId).store.getSnapshot()
-                      if (!binding || current.pending || current.current?.provider !== provider) return false
-                      const confirmation = await remote.session({ action: 'read', sid: sessionId, provider })
-                      if (
-                        !confirmation.ok ||
-                        !confirmation.value?.runtime?.compact ||
-                        !confirmation.value.runtime.directory ||
-                        (scope.sessions as unknown as ISessions).binding(sessionId) !== binding ||
-                        child.modelDirectories.directoryFor(sessionId).store.getSnapshot().current
-                          ?.provider !== provider
-                      )
-                        return false
-                      return (
-                        await binding.session.prompt(
-                          [{ type: 'text', text: draftToken('compact') }],
-                          'queue',
-                          undefined,
-                          ('bridge-command-' +
-                            crypto.randomUUID() +
-                            '.' +
-                            confirmation.value.runtime.directory) as SessionRequestId,
-                        )
-                      ).ok
-                    },
-                    quote(text) {
-                      const local = (scope.sessions as unknown as ISessions).scope(sessionId)
-                      const input = local?.get('conversation')?.input.for(local)
-                      if (!input?.insertQuote(text)) return false
-                      input.focus()
-                      return true
-                    },
-                    insert(ref) {
-                      const local = (scope.sessions as unknown as ISessions).scope(sessionId)
-                      const input = local?.get('conversation')?.input.for(local)
-                      if (!input?.addReferences([ref])) return false
-                      input.focus()
-                      return true
-                    },
-                  }}
-                  adapter={adapter.read}
-                  directory={child.modelDirectories.directoryFor(sessionId)}
-                />
+                          return false
+                        return (
+                          await binding.session.prompt(
+                            [{ type: 'text', text: draftToken('compact') }],
+                            'queue',
+                            undefined,
+                            ('bridge-command-' +
+                              crypto.randomUUID() +
+                              '.' +
+                              confirmation.value.runtime.directory) as SessionRequestId,
+                          )
+                        ).ok
+                      },
+                      quote(text) {
+                        const local = (scope.sessions as unknown as ISessions).scope(sessionId)
+                        const input = local?.get('conversation')?.input.for(local)
+                        if (!input?.insertQuote(text)) return false
+                        input.focus()
+                        return true
+                      },
+                      insert(ref) {
+                        const local = (scope.sessions as unknown as ISessions).scope(sessionId)
+                        const input = local?.get('conversation')?.input.for(local)
+                        if (!input?.addReferences([ref])) return false
+                        input.focus()
+                        return true
+                      },
+                    }}
+                    adapter={adapter.read}
+                    directory={child.modelDirectories.directoryFor(sessionId)}
+                  />
+                </Language.Provider>
               )
             },
           ),
@@ -396,7 +431,7 @@ export async function apply(ctx: Context) {
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection?.next?.provider,
           )
           profiles.useValue()
-          return <SidebarAgent sessionId={sessionId} agent={engine(provider ?? '')} />
+          return <SidebarAgent tr={useLanguage(scope)} sessionId={sessionId} agent={engine(provider ?? '')} />
         },
       ),
     )
@@ -405,13 +440,14 @@ export async function apply(ctx: Context) {
         { name: 'sidebar.session.row.hover', id: 'agent-bridge-label', order: 10 },
         function Label({ sessionId, useSessions }: PropsRuntime<'sidebar.session.row.hover'>) {
           profiles.useValue()
+          const tr = useLanguage(scope)
           const m = useSessions(
             (s: SessionListState) => s.byId[sessionId]?.projectionValues?.modelSelection?.next,
           )
           return (
             <span>
-              {kernelName(m?.provider ?? '')} ·{' '}
-              {m ? (agentModelLabel(m.provider, m.model) ?? m.model) : '默认模型'}
+              {kernelName(m?.provider ?? '', undefined, tr)} ·{' '}
+              {m ? (agentModelLabel(m.provider, m.model, tr) ?? m.model) : tr('默认模型')}
             </span>
           )
         },

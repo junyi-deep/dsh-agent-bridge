@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n.tsx'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -7,7 +8,6 @@ import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useComposerEntry } from './client-state.ts'
-import { effortLabels, managedCaption } from './effort-labels.ts'
 import { acpWarningRows } from './model-warnings.ts'
 
 // Shadowing conversation.input.model would unregister the ACP member picker
@@ -59,65 +59,20 @@ function observePicker(
       }
     }
     const buttons: HTMLElement[] = []
-    const managed = managedCaption(state)
-    if (managed && trigger && !route && /^zh(?:-|$)/i.test(locale.getLocale().active)) {
-      const t = locale.bind('model')
-      const label = Array.from(trigger.children).find(
-        (el) =>
-          el.tagName === 'SPAN' &&
-          el.childNodes.length === 1 &&
-          el.firstChild?.nodeValue === t('trigger.fallback'),
-      )
-      const aria = trigger.getAttributeNode('aria-label')
-      if (label && aria?.value === t('trigger.selectAria')) {
-        show(label.firstChild, t('trigger.fallback'), managed)
-        show(aria, aria.value, '选择模型，当前' + managed)
-        show(trigger.getAttributeNode('title'), trigger.title, '')
-        if (!id) buttons.push(trigger)
-      }
-    }
+    // DSH renders the translated model directory. Only attach hints to its
+    // verified effort controls, without editing any visible text or label.
     if (
-      /^zh(?:-|$)/i.test(locale.getLocale().active) &&
       trigger &&
       route &&
       state.current &&
       route.dataset.providerId === state.current.provider &&
-      route.dataset.modelId === state.current.model
+      route.dataset.modelId === state.current.model &&
+      menu?.getAttribute('role') === 'menu'
     ) {
-      if (!id) buttons.push(trigger)
-      show(trigger.getAttributeNode('title'), trigger.title, '')
-      const labels = effortLabels(state)
-      if (labels) {
-        const caption = route.parentElement?.nextElementSibling?.firstChild
-        if (caption?.nodeValue === labels.name) {
-          show(caption, labels.name, labels.zh)
-          const aria = trigger.getAttributeNode('aria-label')
-          if (aria?.value.endsWith(' ' + labels.name)) {
-            show(aria, aria.value, aria.value.slice(0, -labels.name.length) + labels.zh)
-          }
-        }
-        if (menu?.getAttribute('role') === 'menu') {
-          const root = menu.querySelectorAll<HTMLButtonElement>(':scope > button[role=menuitem]')
-          const row = root[1]
-          if (row?.firstElementChild?.textContent === locale.bind('model')('menu.effort')) {
-            show(row.children[1]?.firstChild, labels.name, labels.zh)
-            buttons.push(root[0]!, row)
-          }
-          // Exclude the model list and plugin detail panes (role=group).
-          // Reject stale or unrecognized lists before updating any caption.
-          const rows = [
-            ...menu.querySelectorAll<HTMLButtonElement>(':scope > div > button[role=menuitemradio]'),
-          ]
-          const text = rows.map((button) => button.firstElementChild?.firstElementChild?.firstChild)
-          if (
-            rows.length === labels.choices.length &&
-            text.every((node, i) => node?.nodeValue === labels.choices[i]?.name)
-          ) {
-            text.forEach((node, i) => show(node, labels.choices[i]!.name, labels.choices[i]!.zh))
-            buttons.push(...rows)
-          }
-        }
-      }
+      const root = menu.querySelectorAll<HTMLButtonElement>(':scope > button[role=menuitem]')
+      if (root[1]?.firstElementChild?.textContent === locale.bind('model')('menu.effort'))
+        buttons.push(root[0]!, root[1])
+      buttons.push(...menu.querySelectorAll<HTMLButtonElement>(':scope > div > button[role=menuitemradio]'))
     }
     if (trigger && !id && !buttons.includes(trigger)) buttons.push(trigger)
     if (menu) {
@@ -168,16 +123,24 @@ const NativeAnchor = forwardRef<HTMLElement, { target: HTMLElement }>(function N
 
 const slot = 'conversation.input.right'
 
-function tip(target: HTMLElement) {
+function tip(target: HTMLElement, zh: boolean) {
   if (target.getAttribute('role') === 'menuitemradio') {
     const group = target.closest('[data-menu-group]')?.querySelector('[data-menu-group-heading]')
-    if (group) return '选择模型 · ' + group.textContent + ' · ' + target.textContent
-    return '选择推理等级 · ' + target.textContent
+    if (group)
+      return (zh ? '选择模型 · ' : 'Choose model · ') + group.textContent + ' · ' + target.textContent
+    return (zh ? '选择推理等级 · ' : 'Choose reasoning effort · ') + target.textContent
   }
   if (target.getAttribute('role') === 'menuitem') {
-    return '选择' + target.firstElementChild?.textContent + ' · ' + target.children[1]?.textContent
+    return (
+      (zh ? '选择' : 'Choose ') +
+      target.firstElementChild?.textContent +
+      ' · ' +
+      target.children[1]?.textContent
+    )
   }
-  return target.getAttribute('aria-label') || '选择模型和推理等级'
+  return (
+    target.getAttribute('aria-label') || (zh ? '选择模型和推理等级' : 'Choose model and reasoning effort')
+  )
 }
 
 export function installEffortLocale(ctx: Context) {
@@ -186,6 +149,7 @@ export function installEffortLocale(ctx: Context) {
       scope.slots.register(
         { name: slot, id: 'bridge-effort-labels' },
         function EffortLocale({ sessionId }: PropsRuntime<typeof slot>) {
+          const { zh } = useLanguage(scope)
           const entry = useComposerEntry(scope, 'conversation.input.model')
           const marker = useRef<HTMLSpanElement>(null)
           const [{ buttons, revision }, setButtons] = useState({ buttons: [] as HTMLElement[], revision: 0 })
@@ -220,7 +184,7 @@ export function installEffortLocale(ctx: Context) {
                   side="top"
                   delayMs={100}
                   focusDelayMs={0}
-                  label={() => tip(target)}
+                  label={() => tip(target, zh)}
                 >
                   <NativeAnchor target={target} />
                 </Tooltip>

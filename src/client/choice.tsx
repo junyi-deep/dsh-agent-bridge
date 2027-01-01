@@ -1,3 +1,4 @@
+import { useText } from './i18n.tsx'
 import { groupedModels } from './kernels.ts'
 import { Action } from './action.tsx'
 import { AgentIcon } from './icons.tsx'
@@ -49,6 +50,7 @@ export function Choice({
   placeholder,
   onChange,
 }: Props) {
+  const tr = useText()
   profiles.useValue()
   const menuId = 'sab-choice-' + useId().replace(/[^a-z0-9_-]/gi, '')
   const [local, setLocal] = useState(defaultValue ?? (placeholder ? undefined : items[0]?.id))
@@ -62,7 +64,7 @@ export function Choice({
   const id = value ?? local ?? (placeholder ? '' : items[0]?.id)
   const selected = items.find((x) => x.id === id)
   const caption =
-    selected?.label ?? (items.length ? (placeholder ?? '请重新选择') : (placeholder ?? '暂无可选项'))
+    selected?.label ?? (items.length ? (placeholder ?? tr('请重新选择')) : (placeholder ?? tr('暂无可选项')))
   const close = () => {
     setOpen(false)
     search('')
@@ -98,8 +100,8 @@ export function Choice({
     ? groups.flatMap((group) => {
         const { id, provider, expanded, current, count } = group
         if (term) return [{ type: 'label' as const, id, text: group.label }, ...group.children.map(option)]
-        const summary = [group.label, current, count + ' 个模型'].filter(Boolean).join(' · ')
-        const hint = (expanded ? '收起' : '展开') + ' · ' + summary
+        const summary = [group.label, current, tr('{0} 个模型', count)].filter(Boolean).join(' · ')
+        const hint = (expanded ? tr('收起') : tr('展开')) + ' · ' + summary
         return [
           {
             id,
@@ -131,11 +133,11 @@ export function Choice({
         search={
           searchable
             ? {
-                label: '搜索' + label.replace(/^选择/, ''),
+                label: tr('搜索') + (tr.zh ? '' : ' ') + label.replace(/^(选择|Choose |Select )/, ''),
                 value: query,
                 onChange: search,
-                clearLabel: '清除搜索',
-                emptyMessage: '没有匹配项',
+                clearLabel: tr('清除搜索'),
+                emptyMessage: tr('没有匹配项'),
                 skipAutoFocusOnTouch: true,
               }
             : undefined
@@ -162,7 +164,7 @@ export function Choice({
           <Action
             type="button"
             className="sab-trigger"
-            aria-label={label + '，' + caption}
+            aria-label={label + (tr.zh ? '，' : ', ') + caption}
             aria-haspopup="menu"
             aria-expanded={open && !disabled && !!items.length}
             title={title || label + ' · ' + caption}
@@ -183,7 +185,7 @@ export function Choice({
         }
       />
       {open && searchable && !disabled && !!items.length && (
-        <MenuCaption label="清除搜索" hint="清除搜索" clear={menuId}>
+        <MenuCaption label={tr('清除搜索')} hint={tr('清除搜索')} clear={menuId}>
           {null}
         </MenuCaption>
       )}

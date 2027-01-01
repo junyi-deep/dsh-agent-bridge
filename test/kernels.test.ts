@@ -254,7 +254,7 @@ test('retry decisions respect login, compatibility, in-flight checks and failure
     'a',
   )
   assert.equal(result.agents[0]?.state, 'saved-unverified')
-  assert.match(result.note!, /无法完成/)
+  assert.match(result.note!.zh, /无法完成/)
 })
 
 test('explicit batch scan retries detected agents with two workers, retains failures and skips unusable rows', async () => {
@@ -301,7 +301,8 @@ test('explicit batch scan retries detected agents with two workers, retains fail
   assert.equal(result.agents.length, providers.length)
   assert.equal(result.agents[1]?.state, 'unavailable')
   assert.equal(result.agents[2]?.state, 'ready')
-  assert.match(result.note!, /3 个可用/)
+  assert.match(result.note!.zh, /3 个可用/)
+  assert.equal(result.note!.en, 'Kernels checked · 4. Available · 3. Missing results · 1.')
 })
 
 test('a detached adapter cannot launch queued checks', async () => {
@@ -557,4 +558,33 @@ test('recovery, team and model selection guidance stays transport-free in both l
       assert.doesNotMatch(message, /\bACP\b|App Server|Stream JSON/, name)
     }
   }
+})
+
+test('DSH switches effort labels without translating profile or model names or changing the route', () => {
+  const catalog = [
+    {
+      id: 'acp-work',
+      name: '编辑 {1}',
+      models: [
+        {
+          id: 'opaque',
+          name: '保存',
+          reasoning: {
+            efforts: [
+              { id: 'high', name: 'High' },
+              { id: 'custom', name: 'High' },
+            ],
+          },
+        },
+      ],
+    },
+  ]
+  const known = new Map([['acp-work', { engine: 'external' as const, label: '编辑 {1}' }]])
+  const menu = menuGroups(catalog, known)
+  assert.equal(menu[0]?.models[0]?.name, '编辑 {1} · 保存')
+  assert.deepEqual(menu[0]?.models[0]?.reasoning?.efforts, [
+    { id: 'high', name: '高' },
+    { id: 'custom', name: 'High' },
+  ])
+  assert.equal(catalog[0]?.models[0]?.reasoning.efforts[0]?.name, 'High')
 })

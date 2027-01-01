@@ -236,3 +236,33 @@ test('a stale cleanup cannot detach a new registration of the same admission han
   assert.equal(sent, 0)
   fresh()
 })
+
+test('a pending draft reports admission failure in the current DSH language without another submission', async () => {
+  let language = 'en'
+  let requests = 0
+  const session = {
+    prompt: async () => {
+      throw Error('must not send')
+    },
+  } as unknown as ISession
+  const release = guardSubmissions(
+    session,
+    async () => {
+      requests++
+      return '已取消发送。'
+    },
+    undefined,
+    undefined,
+    undefined,
+    (reason: string) => (language === 'zh' ? reason : 'Send cancelled.'),
+  )
+  const first = session.prompt([{ type: 'text', text: '保留' }], 'queue')
+  language = 'zh'
+  const result = await first
+  assert.equal(!result.ok && result.error.message, '已取消发送。')
+  language = 'en'
+  const second = await session.prompt([{ type: 'text', text: '保留' }], 'queue')
+  assert.equal(!second.ok && second.error.message, 'Send cancelled.')
+  assert.equal(requests, 2)
+  release()
+})

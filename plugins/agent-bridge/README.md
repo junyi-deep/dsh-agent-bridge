@@ -2,6 +2,8 @@
 
 在 DSH 的原生会话中使用 Claude Code、Codex、OpenCode、Pi 和 Antigravity。只需安装 Agent Bridge。
 
+Bridge 界面跟随 DSH 的语言、主题与缩放设置，提供中文和英文。其他语言使用英文。模型名、命令、用户自定义名称和原始输出保留原文。
+
 ## 开始使用
 
 1. 在 DSH「插件 → 发现」添加 `https://github.com/junyi-deep/dsh-agent-bridge`，安装并启用 Agent Bridge。支持 DSH 0.4.0-rc.1 至 0.4.x。

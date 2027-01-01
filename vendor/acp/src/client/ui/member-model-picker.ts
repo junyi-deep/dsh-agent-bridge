@@ -115,13 +115,18 @@ export function installMemberModelPickerGuard(
       const sessionId = props.sessionId as SessionId
       const native = props as unknown as ModelSelectInjected
       const address = sessions.subagentAddress(sessionId)
+      const captions = (caption?: (key: string) => string | undefined) => {
+        const t = props.t
+        if (!caption || typeof t !== 'function') return props
+        return { ...props, t: (key: string, ...args: unknown[]) => caption(key) ?? t(key, ...args) }
+      }
       if (address === undefined && offerAlternative) {
         // Only compose the stock main-session picker. Removed routes retain
         // their recovery flow, and member sessions keep the guard below.
-        const render = (picker: ModelSelectInjected) => {
+        const render = (picker: ModelSelectInjected, caption?: (key: string) => string | undefined) => {
           const select: ModelSelectInjected['select'] = async (target) =>
             offerAlternative(sessionId, target) ? { ok: true, value: undefined } : picker.select(target)
-          return createElement(ModelPicker, { Native, nativeProps: { ...props, directory: picker.directory, load: picker.load, select } })
+          return createElement(ModelPicker, { Native, nativeProps: { ...captions(caption), directory: picker.directory, load: picker.load, select } })
         }
         return menu && native.available
           ? createElement(menu.component, { picker: native, render })
@@ -166,8 +171,8 @@ export function installMemberModelPickerGuard(
         }
         return native.select(target)
       }
-      const render = (picker: ModelSelectInjected) => createElement(ModelPicker, {
-        Native, nativeProps: { ...props, directory: picker.directory, load: picker.load, select: picker.select },
+      const render = (picker: ModelSelectInjected, caption?: (key: string) => string | undefined) => createElement(ModelPicker, {
+        Native, nativeProps: { ...captions(caption), directory: picker.directory, load: picker.load, select: picker.select },
       })
       const guarded = { ...native, select }
       return menu && native.available

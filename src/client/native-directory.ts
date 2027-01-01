@@ -69,9 +69,11 @@ export function searchCommands(items: NativeEntry[], provider: string, query: st
             ? 1
             : name.includes(q)
               ? 2
-              : [item.description, item.inputHint, item.kind === 'skill' ? '技能' : '命令'].some((s) =>
-                    s?.toLowerCase().includes(q),
-                  )
+              : [
+                    item.description,
+                    item.inputHint,
+                    item.kind === 'skill' ? '技能 Skill' : '命令 Command',
+                  ].some((s) => s?.toLowerCase().includes(q))
                 ? 3
                 : 4
       return { item, rank }

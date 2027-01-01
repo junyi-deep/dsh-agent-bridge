@@ -1,3 +1,4 @@
+import { useText } from './i18n.tsx'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useEffect, useState, type ButtonHTMLAttributes, type HTMLAttributes } from 'react'
 
@@ -41,7 +42,8 @@ function useTip<T extends HTMLElement>(props: HTMLAttributes<T>) {
 
 // DSH portals the bubble above the zoom transform and scrolling flyouts.
 export function Action({ title, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { title: string }) {
-  const hint = title || props['aria-label'] || '查看详情'
+  const tr = useText()
+  const hint = title || props['aria-label'] || tr('查看详情')
   const { dismissed, handlers } = useTip<HTMLButtonElement>(props)
   return (
     <Tooltip
@@ -59,10 +61,11 @@ export function Action({ title, ...props }: ButtonHTMLAttributes<HTMLButtonEleme
 }
 
 export function Disclosure({ children, title }: { children: React.ReactNode; title: string }) {
+  const tr = useText()
   const { dismissed, handlers } = useTip<HTMLElement>({})
   return (
     <Tooltip
-      label={'展开或收起 · ' + title}
+      label={tr('展开或收起 · {0}', title)}
       disabled={dismissed}
       portal
       side="top"

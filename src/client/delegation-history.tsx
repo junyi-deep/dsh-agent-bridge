@@ -1,3 +1,4 @@
+import { useText } from './i18n.tsx'
 import { useEffect, useState } from 'react'
 import type { ThreadsResult } from '../shared/threads.ts'
 import type { ThreadActions } from './threads.tsx'
@@ -38,7 +39,9 @@ export function DelegationHistory({
   const [view, setView] = useState<ThreadsResult>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const { remote, zh } = actions
+  const { remote } = actions
+  const tr = useText()
+  const { zh } = tr
   const label = (state: string) => statuses[state]?.[zh ? 0 : 1] ?? (zh ? '未确认' : 'Unknown')
   useEffect(() => {
     const ctrl = new AbortController()
@@ -47,7 +50,7 @@ export function DelegationHistory({
       const reply = await remote.threads({ action: 'delegations', sid }, ctrl.signal).catch(() => undefined)
       if (ctrl.signal.aborted) return
       if (reply?.ok && reply.value.ok) setView(reply.value)
-      else setError(zh ? '暂时无法读取委派回执。' : 'Cannot load delegation receipts.')
+      else setError('暂时无法读取委派回执。')
       if (
         locked ||
         (reply?.ok &&
@@ -60,7 +63,7 @@ export function DelegationHistory({
       ctrl.abort()
       clearTimeout(timer)
     }
-  }, [sid, remote, locked, zh])
+  }, [sid, remote, locked])
   async function retry(batch: string) {
     if (busy || locked) return
     setBusy(true)
@@ -69,14 +72,14 @@ export function DelegationHistory({
       if (!r.ok || !r.value.token || !(await actions.summarize(r.value.token))) throw Error()
       close()
     } catch {
-      setError(zh ? '未确认汇总，先核对主会话。' : 'Summary unconfirmed. Check the main session.')
+      setError('未确认汇总，先核对主会话。')
     } finally {
       setBusy(false)
     }
   }
   return (
     <>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr.message(error)}</p>}
       {view?.orphans?.map((name, i) => (
         <p role="status" key={i}>
           {zh ? '无法确认共享任务的负责人，请在任务板核对' : 'Task owner unconfirmed, check the board'} ·{' '}
@@ -93,7 +96,7 @@ export function DelegationHistory({
       {view?.delegations?.map((batch) => (
         <article key={batch.id}>
           <b>
-            {zh ? '手动委派' : 'Manual delegation'} · {new Date(batch.time).toLocaleString()}
+            {zh ? '手动委派' : 'Manual delegation'} · {new Date(batch.time).toLocaleString(tr.locale)}
           </b>
           <p>
             {batch.summary === 'completed'
