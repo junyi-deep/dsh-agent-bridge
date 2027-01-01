@@ -39,7 +39,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   else if (method === 'skills/list')
     result({ data: [{ skills: ['user', 'repo'].map(scope => ({ scope, name: 'webqa', description: 'QA' })) }] })
   else if (method === 'model/list')
-    result({ data: [{ model }, { model: 'web-large' }, { model: 'web-fast' }, { model: 'web-small' }] })
+    result({ data: [{ model }, { model: 'web-large' }, { model: 'web-fast' }, { model: 'web-small' }, ...Array.from({length: 16}, (_, i) => ({model: 'scroll-' + (i + 1)}))] })
   else if (method === 'thread/settings/update') {
     approvalPolicy = params.approvalPolicy ?? approvalPolicy
     sandbox = params.sandboxPolicy ?? sandbox

@@ -332,6 +332,24 @@ validation: try {
   const review = settingsDialog().getByRole('region', { name: 'AI 辅助审批' })
   await review.getByText('已关闭', { exact: true }).waitFor()
   assert.equal(await review.getByRole('button', { name: '启用审查' }).isDisabled(), true)
+  if (process.argv.includes('--interaction')) {
+    for (const width of [390, 1200]) {
+      await page.setViewportSize({ width, height: 816 })
+      const checkboxes = await review.getByRole('checkbox').evaluateAll((inputs) =>
+        inputs.map((input) => {
+          const box = input.getBoundingClientRect()
+          const label = input.closest('label')
+          const text = document.createRange()
+          text.selectNodeContents(label.lastChild)
+          const start = text.getClientRects()[0]
+          return { left: box.left, width: box.width, gap: start.left - box.right }
+        }))
+      assert(checkboxes.length >= 2)
+      for (const box of checkboxes)
+        assert(box.left === checkboxes[0].left && box.width <= 22 && box.gap >= 4 && box.gap <= 12,
+          JSON.stringify({ width, checkboxes }))
+    }
+  }
   const management = page.getByRole('region', { name: '内核管理' })
   await management.getByRole('button', { name: '安装', exact: true }).first().waitFor()
   assert.equal(await management.getByText('未安装', { exact: true }).count(), 5)
@@ -838,6 +856,25 @@ validation: try {
       if (await menu.isVisible()) await page.keyboard.press('Escape')
       await menu.waitFor({ state: 'hidden' })
       const device = await page.context().newCDPSession(page)
+      await page.setViewportSize({ width: 480, height: 356 })
+      const input = page.locator('[contenteditable=true]:visible').last()
+      await input.click()
+      await page.keyboard.insertText('@scroll-')
+      await page.getByText(/委派模型 · 发送后启动 DSH 子代理/).first().waitFor({ timeout: 5000 })
+      await page.mouse.move(1, 1)
+      for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowDown')
+      await wait(280)
+      const selected = page.getByRole('option', { selected: true }).filter({ hasText: /scroll-/ })
+      const activeModel = (await selected.innerText({ timeout: 2000 })).match(/scroll-\d+/)?.[0]
+      assert(activeModel)
+      const hint = page.getByRole('tooltip').filter({ hasText: activeModel })
+      await hint.waitFor({ timeout: 1500 })
+      const box = await hint.boundingBox()
+      assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 480 && box.y + box.height <= 356)
+      await page.keyboard.press('Escape')
+      await input.fill('')
+      await page.setViewportSize({ width: 1200, height: 816 })
+      console.log('Long keyboard hints followed the active delegation through scrolling in a short window.')
       // Exercise the CSS viewport and device scale of 150% zoom without
       // changing the user's Chrome profile.
       await device.send('Emulation.setDeviceMetricsOverride', {
