@@ -8,6 +8,17 @@ window.__ModuleLoader__.load({
       name: 'bridge-web-observer',
       inject: ['slots'],
       apply(ctx) {
+        ctx.inject(['locale'], (scope) =>
+          scope.effect(() => {
+            const change = (event) => {
+              if (!event.altKey) return
+              const next = { KeyE: 'en', KeyZ: 'zh', KeyF: 'fr' }[event.code]
+              if (next) scope.locale.setLocale(next)
+            }
+            window.addEventListener('keydown', change)
+            return () => window.removeEventListener('keydown', change)
+          }),
+        )
         for (const seat of ['model', 'permission']) {
           const name = 'conversation.input.' + seat
           ctx.slots.inject(name, () => {

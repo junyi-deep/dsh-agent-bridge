@@ -1,3 +1,6 @@
+import { menuFailures } from './model-warnings.ts'
+import { managedCaption } from './effort-labels.ts'
+import { useText } from './i18n.tsx'
 import { useCompositionGuard } from './composition.ts'
 import type { ModelSelectInjected } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { useEffect, useLayoutEffect, useMemo } from 'react'
@@ -46,6 +49,7 @@ export function MainModelMenu({
 }: MainModelMenuProps & {
   refresh(): Promise<void> | undefined
 }) {
+  const tr = useText()
   const composition = useCompositionGuard()
   const menu = menuFor(picker.directory)
   useLayoutEffect(() => {
@@ -103,8 +107,11 @@ export function MainModelMenu({
             known,
             state.current?.provider,
             established ? state.current?.model : undefined,
+            tr,
           )
-          display = groups === state.groups ? state : { ...state, groups }
+          const failures = menuFailures(state.failures, known, tr.locale)
+          display =
+            groups === state.groups && failures === state.failures ? state : { ...state, groups, failures }
           previous = state
         }
         return display
@@ -112,28 +119,43 @@ export function MainModelMenu({
       set: source.set.bind(source),
       update: source.update.bind(source),
     }
-  }, [known, picker.directory, established])
-  const control = render({
-    ...picker,
-    directory,
-    load() {
-      // DSH caches even partially successful catalogs. Retry an incomplete
-      // result on opening the menu, without polling or launching a turn.
-      const snapshot = picker.directory.getSnapshot()
-      if (snapshot.status === 'ready' && missingKernel(snapshot.groups, profiles.read())) {
-        const retry = refresh()
-        if (retry) {
-          void retry.catch(() => {})
-          return
+  }, [known, picker.directory, established, tr])
+  const control = render(
+    {
+      ...picker,
+      directory,
+      load() {
+        // DSH caches even partially successful catalogs. Retry an incomplete
+        // result on opening the menu, without polling or launching a turn.
+        const snapshot = picker.directory.getSnapshot()
+        if (snapshot.status === 'ready' && missingKernel(snapshot.groups, profiles.read())) {
+          const retry = refresh()
+          if (retry) {
+            void retry.catch(() => {})
+            return
+          }
         }
-      }
-      picker.load()
+        picker.load()
+      },
+      select: (selection) => {
+        const target = menuTarget(directory.getSnapshot().groups, selection)
+        return menu.handler ? menu.handler(target, picker.select) : picker.select(target)
+      },
     },
-    select: (selection) => {
-      const target = menuTarget(directory.getSnapshot().groups, selection)
-      return menu.handler ? menu.handler(target, picker.select) : picker.select(target)
+    (key) => {
+      if (key !== 'effort.providerDefault' && key !== 'trigger.fallback' && key !== 'trigger.selectAria')
+        return
+      const state = directory.getSnapshot()
+      if (!state.current || !known?.has(state.current.provider)) return
+      if (key === 'effort.providerDefault' && tr.zh) return tr('默认')
+      const label = managedCaption(state)
+      if (!label) return
+      const caption = tr.zh ? label : label === '跟随内核' ? 'Kernel default' : 'Kernel managed'
+      if (key === 'trigger.fallback') return caption
+      if (key === 'trigger.selectAria')
+        return (tr.zh ? '选择模型，当前' : 'Choose model, current selection · ') + caption
     },
-  })
+  )
   function pin(target: EventTarget, key?: string, shift?: boolean) {
     if (established || !menu.handler || !(target instanceof Element) || !confirmsCurrent(target, key, shift))
       return

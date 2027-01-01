@@ -1,3 +1,4 @@
+import { useText } from './i18n.tsx'
 import { fallbackUsage, type Pressure } from './context-meter.ts'
 import { ToolCards } from './tool-cards.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -63,33 +64,40 @@ const compactState = {
   cancelled: '压缩已取消',
   unknown: '结果待确认，正在核对内核回执',
 }
-const stamp = (time: number) =>
-  new Date(time).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+const stamp = (time: number, locale: string) =>
+  new Date(time).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 
 function ResourceList({ data }: { data: SessionResources }) {
-  const states = { loading: '加载中', partial: '部分加载失败', unavailable: '暂不可用', ready: '已加载' }
+  const tr = useText()
+  const states = {
+    loading: tr('加载中'),
+    partial: tr('部分加载失败'),
+    unavailable: tr('暂不可用'),
+    ready: tr('已加载'),
+  }
   const rows = [
-    ['技能', 'skills', data.skills],
+    [tr('技能'), 'skills', data.skills],
     [
       'MCP',
       'mcp',
       data.mcp?.map((m) =>
         [
           m.name,
-          mcpState[m.status] ?? '状态未知',
-          m.tools ? '已提供工具 ' + (m.tools.join('、') || '无') : '工具未上报',
+          tr.message(mcpState[m.status]) || tr('状态未知'),
+          m.tools ? tr('已提供工具 ') + (m.tools.join(tr.zh ? '、' : ', ') || tr('无')) : tr('工具未上报'),
         ].join(' · '),
       ),
     ],
-    ['代理角色', 'agents', data.agents],
+    [tr('代理角色'), 'agents', data.agents],
     ['Hooks', 'hooks', data.hooks],
-    ['已触发的 Hooks', 'observed', data.observed],
+    [tr('已触发的 Hooks'), 'observed', data.observed],
   ] as const
   return (
     <>
       {rows.map(([label, key, list]) => {
         const state = key === 'observed' ? undefined : data.status?.[key]
-        const status = state && state !== 'ready' ? states[state] : !list ? '未上报' : list.length ? '' : '无'
+        const status =
+          state && state !== 'ready' ? states[state] : !list ? tr('未上报') : list.length ? '' : tr('无')
         return list?.length ? (
           <details key={label} open={key === 'mcp'}>
             <Disclosure title={label}>
@@ -111,8 +119,9 @@ function ResourceList({ data }: { data: SessionResources }) {
         )
       })}
       <small>
-        工具执行还需通过当前权限检查。输入 /
-        搜索命令。若内核未推送目录变化，空闲时重连可刷新，可能需要恢复线程。
+        {tr(
+          '工具执行还需通过当前权限检查。输入 / 搜索命令。若内核未推送目录变化，空闲时重连可刷新，可能需要恢复线程。',
+        )}
       </small>
     </>
   )
@@ -291,7 +300,7 @@ function ChildRows({
                   </small>
                 )}
                 <small>
-                  {zh ? '更新于' : 'Updated'} {stamp(row.updatedAt)}
+                  {zh ? '更新于' : 'Updated'} {stamp(row.updatedAt, zh ? 'zh-CN' : 'en')}
                 </small>
                 <Action
                   type="button"
@@ -324,6 +333,7 @@ function ChildRows({
 
 type Props = { sid: string; provider: string; locked: boolean; actions: ThreadActions; pressure: Pressure }
 export function NativeSession({ sid, provider, locked, actions, pressure }: Props) {
+  const tr = useText()
   const host = useSyncExternalStore(pressure.subscribe, pressure.getSnapshot)
   const anchor = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLElement>(null)
@@ -331,7 +341,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
   const [data, setData] = useState<SessionView>()
   const [log, setLog] = useState<ThreadsResult>()
   const [error, setError] = useState('')
-  const [notice, notify] = useState('')
+  const [notice, notify] = useState<string | number>('')
   const [saving, setSaving] = useState(false)
   const [point, setPoint] = useState<{ seq: number; revision: string; operation: string }>()
   const [revision, reload] = useState(0)
@@ -439,9 +449,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
       if (id !== epoch.current) return
       if (!result.ok || !result.value) throw Error()
       setData(result.value)
-      notify(
-        threshold ? '达到 ' + threshold + '% 后，在普通回合结束时自动执行 /compact。' : '已关闭自动压缩。',
-      )
+      notify(threshold ? threshold : '已关闭自动压缩。')
     } catch {
       if (id === epoch.current) notify('未能确认预算设置，请刷新状态。')
     } finally {
@@ -483,14 +491,14 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
       setSaving(false)
     }
   }
-  const label = kernelName(provider)
+  const label = kernelName(provider, undefined, tr)
   const children = data?.children ?? []
   const pendingStop = children.some((c) => c.state === 'cancelling')
   return (
     <span className="sab-link-trigger" ref={anchor}>
       <IconAction
         name="stack"
-        label="原生会话 · 子代理、上下文和分支"
+        label={tr('原生会话 · 子代理、上下文和分支')}
         aria-expanded={visible}
         onClick={() => (visible ? close() : select('活动'))}
       />
@@ -500,7 +508,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
             tabIndex={-1}
             ref={panel}
             role="dialog"
-            aria-label="原生会话"
+            aria-label={tr('原生会话')}
             className="sab sab-threads sab-session"
             onKeyDown={(e) => {
               if (
@@ -520,21 +528,21 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
               <strong>{label}</strong>
               <IconAction
                 name="refresh"
-                label="刷新原生会话状态"
+                label={tr('刷新原生会话状态')}
                 disabled={saving}
                 onClick={() => {
                   notify('')
                   reload((n) => n + 1)
                 }}
               />
-              <IconAction name="close" label="关闭原生会话面板" onClick={() => close()} />
+              <IconAction name="close" label={tr('关闭原生会话面板')} onClick={() => close()} />
             </header>
-            <nav aria-label="会话详情">
+            <nav aria-label={tr('会话详情')}>
               {(['活动', '资源', '原生记录'] as const)
                 .filter((t) => t !== '原生记录' || !['pi', 'opencode', 'agy'].includes(engine(provider)))
                 .map((name) => (
                   <Action
-                    title={'查看' + name}
+                    title={tr('查看{0}', tr(name))}
                     key={name}
                     type="button"
                     aria-pressed={name === tab}
@@ -545,14 +553,22 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                       notify('')
                     }}
                   >
-                    {name}
+                    {tr(name)}
                     {name === '活动' && children.length > 0 ? ' · ' + children.length : ''}
                   </Action>
                 ))}
             </nav>
-            {error && <p role="alert">{error}</p>}
-            {notice && <p role="status">{notice}</p>}
-            {!notice && pendingStop && tab === '活动' && <p role="status">已请求停止，等待内核确认</p>}
+            {error && <p role="alert">{tr.message(error)}</p>}
+            {notice && (
+              <p role="status">
+                {typeof notice === 'number'
+                  ? tr('达到 {0}% 后，在普通回合结束时自动执行 /compact。', notice)
+                  : tr.message(notice)}
+              </p>
+            )}
+            {!notice && pendingStop && tab === '活动' && (
+              <p role="status">{tr('已请求停止，等待内核确认')}</p>
+            )}
             <div
               className="sab-scroll"
               key={tab}
@@ -562,60 +578,64 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                 atTail.current = el.scrollHeight - el.clientHeight - el.scrollTop < 40
               }}
             >
-              {!error && !(tab === '原生记录' ? log : data) && <p>正在同步…</p>}
+              {!error && !(tab === '原生记录' ? log : data) && <p>{tr('正在同步…')}</p>}
               {tab === '活动' && data && (
                 <>
                   {data.resources.effort && (
                     <p>
-                      {data.resources.effort.model} · 已请求推理强度 {data.resources.effort.requested} ·{' '}
+                      {data.resources.effort.model} {tr('· 已请求推理强度')} {data.resources.effort.requested}{' '}
+                      ·{' '}
                       {data.resources.effort.confirmed
-                        ? '内核已确认 ' + data.resources.effort.confirmed
-                        : '待确认'}
+                        ? tr('内核已确认 {0}', data.resources.effort.confirmed)
+                        : tr('待确认')}
                     </p>
                   )}
                   {fallback && (
                     <div className="sab-runtime">
                       <div>
-                        {runtime?.sample ? '内核上下文' : '上次内核上下文'}{' '}
+                        {runtime?.sample ? tr('内核上下文') : tr('上次内核上下文')}{' '}
                         {Math.round((fallback.used * 1000) / fallback.size) / 10}%
                         <small>
                           {runtime?.sample && (
                             <>
-                              {runtime.sample.source === 'reported' ? '内核上报' : '内核估算'} ·{' '}
-                              {agentModelLabel(provider, runtime.sample.model) || runtime.sample.model} · 第{' '}
-                              {runtime.sample.turn} 轮 ·{' '}
+                              {runtime.sample.source === 'reported' ? tr('内核上报') : tr('内核估算')} ·{' '}
+                              {agentModelLabel(provider, runtime.sample.model, tr) || runtime.sample.model} ·{' '}
+                              {tr('第 {0} 轮', runtime.sample.turn)} ·{' '}
                             </>
                           )}
-                          {fallback.used.toLocaleString()} / {fallback.size.toLocaleString()} tokens
+                          {fallback.used.toLocaleString(tr.locale)} /{' '}
+                          {fallback.size.toLocaleString(tr.locale)} tokens
                         </small>
                       </div>
-                      <progress value={fallback.used} max={fallback.size} aria-label="内核上下文用量" />
+                      <progress value={fallback.used} max={fallback.size} aria-label={tr('内核上下文用量')} />
                     </div>
                   )}
                   {runtime?.compaction === 'completed' && !usage && (
-                    <small>压缩已完成，等待内核上报新读数。</small>
+                    <small>{tr('压缩已完成，等待内核上报新读数。')}</small>
                   )}
                   {!runtime && !!data.threshold && (
                     <Action
-                      title="离线关闭本会话附加压缩规则"
+                      title={tr('离线关闭本会话附加压缩规则')}
                       disabled={saving}
                       onClick={() => void setBudget(0)}
                     >
-                      关闭自动压缩 · {data.threshold}%
+                      {tr('关闭自动压缩 ·')} {data.threshold}%
                     </Action>
                   )}
                   {runtime && (
                     <div className="sab-runtime">
                       <div>
-                        <b>{locked && runtime.turn === 'idle' ? '准备中' : turns[runtime.turn]}</b>
+                        <b>
+                          {locked && runtime.turn === 'idle' ? tr('准备中') : tr.message(turns[runtime.turn])}
+                        </b>
                         <small>
-                          {followups[runtime.followup] ||
-                            (runtime.steering ? '支持运行中追加' : '可在下一轮发送')}
+                          {tr.message(followups[runtime.followup]) ||
+                            (runtime.steering ? tr('支持运行中追加') : tr('可在下一轮发送'))}
                         </small>
                       </div>
                       {((runtime.compact && usage) || !!data.threshold) && (
-                        <div className="sab-budget" role="group" aria-label="自动压缩阈值">
-                          <small>附加自动压缩 · 仅按内核上报读数触发</small>
+                        <div className="sab-budget" role="group" aria-label={tr('自动压缩阈值')}>
+                          <small>{tr('附加自动压缩 · 仅按内核上报读数触发')}</small>
                           {([0, 70, 80, 90] as const).map((n) => (
                             <Action
                               key={n}
@@ -623,18 +643,19 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                               aria-pressed={(data.threshold ?? 0) === n}
                               title={
                                 n
-                                  ? '本会话当前内核用量达到 ' +
-                                    n +
-                                    '% 后，空闲时执行 /compact。可能消耗额度。'
-                                  : '停止自动执行 /compact'
+                                  ? tr(
+                                      '本会话当前内核用量达到 {0}% 后，空闲时执行 /compact。可能消耗额度。',
+                                      n,
+                                    )
+                                  : tr('停止自动执行 /compact')
                               }
                               disabled={
                                 saving || (!!n && (!runtime.compact || runtime.sample?.source !== 'reported'))
                               }
-                              disabledReason={!saving ? '需要内核支持压缩并报告上下文占用' : undefined}
+                              disabledReason={!saving ? tr('需要内核支持压缩并报告上下文占用') : undefined}
                               onClick={() => void setBudget(n)}
                             >
-                              {n ? n + '%' : '关闭'}
+                              {n ? n + '%' : tr('关闭')}
                             </Action>
                           ))}
                         </div>
@@ -643,13 +664,13 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                         <div>
                           <small>
                             {runtime.compaction
-                              ? compactState[runtime.compaction]
-                              : '压缩当前内核上下文，保留 DSH 历史'}
+                              ? tr.message(compactState[runtime.compaction])
+                              : tr('压缩当前内核上下文，保留 DSH 历史')}
                           </small>
                           {runtime.compact && (
                             <Action
                               type="button"
-                              title="在本会话执行原生 /compact 命令"
+                              title={tr('在本会话执行原生 /compact 命令')}
                               disabled={
                                 saving ||
                                 active ||
@@ -658,12 +679,14 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                                 runtime.compaction === 'unknown'
                               }
                               disabledReason={
-                                error || runtime.compaction === 'unknown' ? '请先核实上次压缩结果' : undefined
+                                error || runtime.compaction === 'unknown'
+                                  ? tr('请先核实上次压缩结果')
+                                  : undefined
                               }
                               onClick={() => void perform('compact')}
                             >
                               <Glyph name="fold" />
-                              压缩
+                              {tr('压缩')}
                             </Action>
                           )}
                         </div>
@@ -671,30 +694,33 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                     </div>
                   )}
                   <details>
-                    <Disclosure title="已核实的用量">已核实的用量</Disclosure>
+                    <Disclosure title={tr('已核实的用量')}>{tr('已核实的用量')}</Disclosure>
                     {(
                       [
-                        ['本轮', data.resources.consumption?.turn],
-                        ['原生线程', data.resources.consumption?.thread],
-                        ['DSH 会话', data.resources.consumption?.session],
+                        [tr('本轮'), data.resources.consumption?.turn],
+                        [tr('原生线程'), data.resources.consumption?.thread],
+                        [tr('DSH 会话'), data.resources.consumption?.session],
                       ] as const
                     ).map(([scope, count]) => (
                       <p key={scope}>
-                        {scope} · {count === undefined ? '未上报' : count.toLocaleString() + ' tokens'}
+                        {scope} ·{' '}
+                        {count === undefined ? tr('未上报') : count.toLocaleString(tr.locale) + ' tokens'}
                       </p>
                     ))}
-                    <small>会话仅累计可核实的主任务读数，可能不完整。</small>
+                    <small>{tr('会话仅累计可核实的主任务读数，可能不完整。')}</small>
                     <p>
                       {data.resources.consumption?.reportedUsd === undefined
-                        ? '费用未上报'
-                        : '内核报告费用 · USD ' +
-                          data.resources.consumption.reportedUsd +
-                          ' · 实际扣费以账单为准'}
+                        ? tr('费用未上报')
+                        : tr(
+                            '内核报告费用 · USD {0} · 实际扣费以账单为准',
+                            data.resources.consumption.reportedUsd,
+                          )}
                     </p>
                   </details>
                   <ToolCards items={data.resources.tools ?? []} />
                   <h3>
-                    子代理 <small>{children.length}</small>
+                    {tr('子代理')}
+                    <small>{children.length}</small>
                   </h3>
                   <ChildRows
                     zh={actions.zh}
@@ -709,7 +735,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
               {tab === '资源' && data && (
                 <>
                   <b>
-                    {kernelName(provider)} · {data.workspace || '当前工作区'}
+                    {kernelName(provider, undefined, tr)} · {data.workspace || tr('当前工作区')}
                   </b>
                   <ResourceList data={data.resources} />
                 </>
@@ -717,30 +743,30 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
               {tab === '原生记录' && log?.ok && (
                 <>
                   <small>
-                    {log.note ?? '来自本机原生记录，外部更新不代表当前内核已经读取'}
-                    {log.earlier ? ' · 仅显示最近记录' : ''}
+                    {tr.message(log.note) || tr('来自本机原生记录，外部更新不代表当前内核已经读取')}
+                    {log.earlier ? tr(' · 仅显示最近记录') : ''}
                   </small>
                   {log.lines?.map((line, i) => (
                     <div className="sab-entry" key={i}>
                       <small>
-                        {line.role === 'user' ? '你' : label} · {stamp(line.time)}
+                        {line.role === 'user' ? tr('你') : label} · {stamp(line.time, tr.locale)}
                       </small>
                       <p dir="auto">{line.text}</p>
                     </div>
                   ))}
-                  {!log.lines?.length && <p>暂无可读取的原生消息。</p>}
+                  {!log.lines?.length && <p>{tr('暂无可读取的原生消息。')}</p>}
                   {!!log.turns?.length && (
                     <>
-                      <h3>从这里创建分支</h3>
+                      <h3>{tr('从这里创建分支')}</h3>
                       {log.turns.map((t) => (
                         <Action
                           key={t.seq}
                           type="button"
                           className="sab-turn"
-                          title={t.latest ? '从最新回复派生原生分支' : '回到这轮回复并保留原对话'}
+                          title={t.latest ? tr('从最新回复派生原生分支') : tr('回到这轮回复并保留原对话')}
                           aria-pressed={t.seq === point?.seq}
                           disabled={saving || active || !!error}
-                          disabledReason={error ? '请先刷新记录' : undefined}
+                          disabledReason={error ? tr('请先刷新记录') : undefined}
                           onClick={() =>
                             setPoint(
                               t.seq === point?.seq ? undefined : { ...t, operation: crypto.randomUUID() },
@@ -749,7 +775,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                         >
                           <Glyph name={t.latest ? 'graph' : 'history'} />
                           <b>{t.text}</b>
-                          <small>{t.latest ? '最新' : stamp(t.time)}</small>
+                          <small>{t.latest ? tr('最新') : stamp(t.time, tr.locale)}</small>
                         </Action>
                       ))}
                     </>
@@ -759,16 +785,18 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
             </div>
             {selected && tab === '原生记录' && (
               <footer>
-                <small>首次发送时连接原生分支，保留原对话和文件。需要文字摘录时可从时间线创建分支。</small>
+                <small>
+                  {tr('首次发送时连接原生分支，保留原对话和文件。需要文字摘录时可从时间线创建分支。')}
+                </small>
                 <Action
-                  title="在所选回复处创建分支，保留原会话"
+                  title={tr('在所选回复处创建分支，保留原会话')}
                   className="main"
                   type="button"
                   disabled={active || saving || !!error}
-                  disabledReason={error ? '请先刷新记录' : undefined}
+                  disabledReason={error ? tr('请先刷新记录') : undefined}
                   onClick={() => void perform('fork')}
                 >
-                  {saving ? '创建中…' : '创建原生分支'}
+                  {saving ? tr('创建中…') : tr('创建原生分支')}
                 </Action>
               </footer>
             )}

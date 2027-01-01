@@ -1,3 +1,4 @@
+import { useText } from './i18n.tsx'
 import { copySessionPrefix } from '../shared/history.ts'
 import { followBlankModel } from './session-submission.ts'
 import { pressureOf } from './context-meter.ts'
@@ -51,6 +52,7 @@ export function KernelPicker({
   actions,
   settings,
 }: Props) {
+  const tr = useText()
   const state = useSyncExternalStore<ModelDirectoryState>(
     (fn) => directory.store.subscribe(fn),
     () => directory.store.getSnapshot(),
@@ -115,12 +117,12 @@ export function KernelPicker({
     return { ok: true, value: undefined }
   })
   const choices = useMemo(
-    () => (native ? [] : kernelChoices(state.groups, state.failures)),
-    [native, state.groups, state.failures, known],
+    () => (native ? [] : kernelChoices(state.groups, state.failures, tr)),
+    [native, state.groups, state.failures, known, tr],
   )
   const currentKey = JSON.stringify([current, state.current?.model])
   const selected = choices.find((x) => x.id === currentKey)
-  const delegated = agentModelLabel(current, state.current?.model ?? '')
+  const delegated = agentModelLabel(current, state.current?.model ?? '', tr)
   const online = state.groups.some((g) => g.id === current && g.models.length)
   const scanning = state.status === 'loading' || state.status === 'idle'
   const offline =
@@ -185,31 +187,32 @@ export function KernelPicker({
   const selector = !native && (
     <Choice
       grouped
-      label="选择内核"
+      label={tr('选择内核')}
       title={
         scanning
-          ? '正在读取本机内核与模型'
+          ? tr('正在读取本机内核与模型')
           : switching
-            ? '正在切换模型'
+            ? tr('正在切换模型')
             : state.error
-              ? '无法读取模型目录，请检查连接并重新扫描。'
-              : '选择内核与模型 · ' + (selected?.label ?? kernelName(current))
+              ? tr('无法读取模型目录，请检查连接并重新扫描。')
+              : tr('选择内核与模型 · {0}', selected?.label ?? kernelName(current, undefined, tr))
       }
       value={currentKey}
       disabled={locked || switching || scanning || !choices.length}
-      disabledReason={locked ? '请等待当前轮结束' : undefined}
+      disabledReason={locked ? tr('请等待当前轮结束') : undefined}
       placeholder={
         scanning
-          ? '读取内核中…'
+          ? tr('读取内核中…')
           : switching
-            ? '正在切换…'
+            ? tr('正在切换…')
             : offline && !current
-              ? '暂无可用模型'
+              ? tr('暂无可用模型')
               : !current || (blank && !isBridgeProvider(current) && !online && !offline)
-                ? '选择内核'
+                ? tr('选择内核')
                 : !selectable(current)
-                  ? kernelName(current) + ' · 下次跟随默认账号'
-                  : kernelName(current) + (delegated && online ? ' · ' + delegated : '（不可用）')
+                  ? tr('{0} · 下次跟随默认账号', kernelName(current, undefined, tr))
+                  : kernelName(current, undefined, tr) +
+                    (delegated && online ? ' · ' + delegated : tr('（不可用）'))
       }
       onChange={(id) => void change(id)}
       items={choices}
@@ -221,17 +224,17 @@ export function KernelPicker({
       {staleEffort && state.current && (
         <Action
           type="button"
-          title="推理强度待确认，恢复当前模型默认档位并保留草稿"
+          title={tr('推理强度待确认，恢复当前模型默认档位并保留草稿')}
           disabled={switching || locked}
           onClick={() => void changeRoute({ provider: current, model: state.current!.model })}
         >
-          推理强度待确认 · 恢复默认
+          {tr('推理强度待确认 · 恢复默认')}
         </Action>
       )}
       {error && blank && sid.startsWith(copySessionPrefix) && (
         <Action
           type="button"
-          title="保留草稿，不再给本会话的模型附加导入摘录"
+          title={tr('保留草稿，不再给本会话的模型附加导入摘录')}
           disabled={switching || locked}
           onClick={async () => {
             const response = await actions.remote.history({ action: 'skip', sid }).catch(() => undefined)
@@ -240,11 +243,11 @@ export function KernelPicker({
             )
           }}
         >
-          不再附加摘录
+          {tr('不再附加摘录')}
         </Action>
       )}
       {(offline || error) && !switching && (
-        <IconAction name="设置" label="检查内核连接或重新扫描" onClick={settings} />
+        <IconAction name="设置" label={tr('检查内核连接或重新扫描')} onClick={settings} />
       )}
       {session &&
         (sid.startsWith(copySessionPrefix) ||
@@ -277,7 +280,7 @@ export function KernelPicker({
         blank={blank}
         locked={locked}
         actions={actions}
-        providerName={(id) => kernelName(id, state.groups.find((g) => g.id === id)?.name)}
+        providerName={(id) => kernelName(id, state.groups.find((g) => g.id === id)?.name, tr)}
         current={{ provider: current, model: state.current?.model ?? '' }}
         destination={destination}
         alternatives={alternatives}
@@ -300,7 +303,7 @@ export function KernelPicker({
           actions={actions}
         />
       )}
-      {error && <span role="alert">{error}</span>}
+      {error && <span role="alert">{tr.message(error)}</span>}
     </div>
   )
 }

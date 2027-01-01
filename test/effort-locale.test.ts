@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { chineseEffortName, effortLabels, managedCaption } from '../src/client/effort-labels.ts'
-import { acpWarningRows } from '../src/client/model-warnings.ts'
+import { acpWarningRows, menuFailures } from '../src/client/model-warnings.ts'
 
 test('the native model menu redacts only matching ACP captions, retaining DSH retry controls, even with identical provider captions', () => {
   const failure = { id: 'acp-custom', name: 'Local', message: 'offline' }
@@ -110,4 +110,19 @@ test('only a connected managed model can replace the native choose-model prompt'
   )
   assert.equal(managedCaption({ ...ready, current: { ...ready.current, provider: 'native' } }), undefined)
   assert.equal(managedCaption(state), undefined)
+})
+
+test('model load warnings follow DSH without modifying external failures, provider labels or directory data', () => {
+  const entry = { id: 'acp-local', name: '保存', message: 'private diagnostics' }
+  const other = { ...entry, id: 'acp-other' }
+  const known = new Map([[entry.id, { engine: 'external' as const }]])
+  const failures = [entry, other]
+  assert.equal(menuFailures(failures, undefined, 'en'), failures)
+  for (const locale of ['zh-CN', 'en', 'fr']) {
+    const display = menuFailures(failures, known, locale)
+    assert.equal(display[1], other)
+    assert.equal(display[0]!.name, entry.name)
+    assert.match(display[0]!.message, locale === 'zh-CN' ? /^无法读取模型/ : /^Could not load models/)
+    assert.equal(entry.message, 'private diagnostics')
+  }
 })

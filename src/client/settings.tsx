@@ -1,3 +1,4 @@
+import { useText, localized, type Localized } from './i18n.tsx'
 import { saveDefaultModel, readModelCatalog } from './settings-actions.ts'
 import { ReviewSettings } from './review-settings.tsx'
 import { PermissionDefaults } from './kernel-permissions.tsx'
@@ -38,6 +39,7 @@ export type SettingsProps = {
 }
 
 export function Settings({ zh = false, form, remote, adapter, subscribe, catalog, revision }: SettingsProps) {
+  const tr = useText()
   const acp = useSyncExternalStore(subscribe, adapter)
   const [data, setData] = useState<ModelCatalog>()
   const [agents, setAgents] = useState<Health[]>()
@@ -55,7 +57,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
       next.provider === data?.default.provider && next.model === data.default.model ? undefined : next,
     )
   }
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState<string | Localized>('')
   const [changes, reload] = useState(0)
   const generation = useRef(0)
   const dirty = draft?.provider !== data?.default.provider || draft?.model !== data?.default.model
@@ -83,7 +85,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
       }
       const scan = async () => {
         const local = await remote.scanAgents({})
-        if (!local.ok || !active()) throw new Error('无法扫描本机命令')
+        if (!local.ok || !active()) throw new Error(tr('无法扫描本机命令'))
         return local.value
       }
       void remote
@@ -143,7 +145,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
             if (active()) setNote('无法刷新内核状态，请重新扫描。')
           })
         } else if (id && health.agents.some((a) => a.checking)) {
-          health.note = '连接检查完成。'
+          health.note = localized((tr) => tr('连接检查完成。'))
         }
       }
       if (!active()) return
@@ -185,40 +187,40 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
     }
   }
   const known = profiles.useValue()
-  const groups = menuGroups(data?.groups ?? [], known, draft?.provider)
+  const groups = menuGroups(data?.groups ?? [], known, draft?.provider, undefined, tr)
   const group = groups.find((g) => g.id === draft?.provider)
   const valid = group?.models.some((m) => m.id === draft?.model)
   return (
     <section className="sab-settings">
-      <h3>新会话</h3>
+      <h3>{tr('新会话')}</h3>
       <div className="sab-defaults">
         <label>
-          默认内核
+          {tr('默认内核')}
           <Choice
-            label="新会话默认内核"
+            label={tr('新会话默认内核')}
             disabled={busy || !groups.length}
             value={draft?.provider ?? ''}
-            placeholder={draft?.provider ? '原内核不可用，请改选' : '请选择'}
+            placeholder={draft?.provider ? tr('原内核不可用，请改选') : tr('请选择')}
             onChange={(id) => {
               const selected = routeFor(groups, id, data?.default)
               setDraft(selected ? menuTarget(groups, selected) : { provider: id, model: '' })
             }}
-            items={groups.map((p) => ({ ...providerOption(p, groups), caption: p.name || p.id }))}
+            items={groups.map((p) => ({ ...providerOption(p, groups, tr), caption: p.name || p.id }))}
           />
         </label>
         <label>
-          默认模型
+          {tr('默认模型')}
           <Choice
-            label="默认模型"
+            label={tr('默认模型')}
             disabled={busy || !group}
             value={draft?.model ?? ''}
             placeholder={
               draft?.model
-                ? (group?.models.length && agentModelLabel(group.id, draft.model)) ||
-                  draft.model + '（不可用）'
+                ? (group?.models.length && agentModelLabel(group.id, draft.model, tr)) ||
+                  tr('{0}（不可用）', draft.model)
                 : group?.models.length
-                  ? '请选择模型'
-                  : '无可选模型'
+                  ? tr('请选择模型')
+                  : tr('无可选模型')
             }
             onChange={(id) => group && setDraft(menuTarget(groups, { provider: group.id, model: id }))}
             items={
@@ -226,56 +228,56 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
                 id: m.id,
                 label: m.caption ?? m.name,
                 provider: group.id,
-                detail: modelDetail(m),
+                detail: modelDetail(m, tr),
               })) ?? []
             }
           />
         </label>
         <Action
-          title="将选中的内核和模型设为 DSH 新会话默认值"
+          title={tr('将选中的内核和模型设为 DSH 新会话默认值')}
           className="main"
           aria-busy={saving}
           disabled={busy || !dirty || !valid || status === 'unknown'}
           disabledReason={
             status === 'unknown'
-              ? '请先重新读取新会话默认值'
+              ? tr('请先重新读取新会话默认值')
               : busy
-                ? '正在读取或保存，请稍候'
+                ? tr('正在读取或保存，请稍候')
                 : !valid
-                  ? '请选择可用的内核和模型'
-                  : '没有未保存的更改'
+                  ? tr('请选择可用的内核和模型')
+                  : tr('没有未保存的更改')
           }
           onClick={() => void save()}
         >
           <Glyph name={saving ? 'running' : 'check'} />
-          {saving ? '保存中…' : '保存'}
+          {saving ? tr('保存中…') : tr('保存')}
         </Action>
       </div>
       {status === 'unknown' ? (
         <div role="alert" className="sab-inline">
-          新会话默认值保存结果未知。请先核对，暂勿重复保存。
-          <Action title="只读取当前设置，不会重复保存" disabled={loading} onClick={() => void load()}>
-            重新读取
+          {tr('新会话默认值保存结果未知。请先核对，暂勿重复保存。')}
+          <Action title={tr('只读取当前设置，不会重复保存')} disabled={loading} onClick={() => void load()}>
+            {tr('重新读取')}
           </Action>
         </div>
       ) : status === 'different' && dirty ? (
-        <p role="alert">新会话默认值与所选不同。请核对模型可用性和设置权限后重试。</p>
+        <p role="alert">{tr('新会话默认值与所选不同。请核对模型可用性和设置权限后重试。')}</p>
       ) : dirty ? (
         <span role="status" className="sab-unsaved">
-          未保存
+          {tr('未保存')}
         </span>
       ) : status === 'saved' ? (
-        <p role="status">已保存新会话默认内核和模型</p>
+        <p role="status">{tr('已保存新会话默认内核和模型')}</p>
       ) : null}
       {group && ['claude', 'codex'].includes(engine(group.id)) && (
         <PermissionDefaults remote={remote} provider={group.id} zh={zh} />
       )}
-      <p>与 DSH 共用新会话默认模型。选择「跟随内核默认」时，由内核决定实际模型。</p>
+      <p>{tr('与 DSH 共用新会话默认模型。选择「跟随内核默认」时，由内核决定实际模型。')}</p>
       <div className="sab-health-heading">
-        <h3>内核管理</h3>
+        <h3>{tr('内核管理')}</h3>
         <Action
           aria-busy={loading && !target}
-          title="重新检测本机命令和内核连接"
+          title={tr('重新检测本机命令和内核连接')}
           disabled={busy}
           onClick={() => {
             reload((n) => n + 1)
@@ -283,16 +285,16 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
           }}
         >
           <Glyph name={busy && !target ? 'running' : 'refresh'} />
-          {loading && !target ? '扫描中…' : '重新扫描'}
+          {loading && !target ? tr('扫描中…') : tr('重新扫描')}
         </Action>
       </div>
       <div role="status" className="sab-settings-note">
-        {note}
+        {tr.message(note)}
       </div>
       <Management form={form} remote={remote} agents={agents} refresh={load} revision={revision + changes} />
       {form && <ReviewSettings form={form} adapter={acp} agents={agents} zh={zh} />}
-      <h3>宿主与已注册配置</h3>
-      {agentRows(data?.groups ?? [], agents, !!acp, version)
+      <h3>{tr('宿主与已注册配置')}</h3>
+      {agentRows(data?.groups ?? [], agents, !!acp, version, tr)
         .filter(
           (row) =>
             row.id === 'dsh' ||
@@ -300,7 +302,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
         )
         .map((row) => {
           const info = agents?.find((a) => acpRouteId(a.id) === row.id)
-          const details = info && diagnostics(info)
+          const details = info && diagnostics(info, tr)
           const open = expanded === row.id && !!details?.length
           const label = (
             <>
@@ -313,7 +315,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
               {details?.length ? (
                 <Action
                   className="sab-health-name"
-                  title={(open ? '收起' : '查看') + row.name + ' 的连接诊断'}
+                  title={tr('{0}{1} 的连接诊断', open ? tr('收起') : tr('查看'), row.name)}
                   aria-expanded={open}
                   onClick={() => expand(open ? undefined : row.id)}
                 >
@@ -326,10 +328,12 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
               <span
                 className="sab-health-state"
                 data-ok={
-                  info?.state === 'ready' || (row.id === 'dsh' && row.status === '有可选模型') || undefined
+                  info?.state === 'ready' ||
+                  (row.id === 'dsh' && row.status === tr('有可选模型')) ||
+                  undefined
                 }
               >
-                {busy && !agents ? '检查中' : row.status}
+                {busy && !agents ? tr('检查中') : row.status}
               </span>
               <span className="sab-version">{row.version}</span>
               {row.action && (
@@ -338,7 +342,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
                   title={row.name + ' · ' + row.action}
                   onClick={() => void load(acpAgentIdFromRoute(row.id))}
                 >
-                  {target && row.id === acpRouteId(target) ? '检查中…' : row.action}
+                  {target && row.id === acpRouteId(target) ? tr('检查中…') : row.action}
                 </Action>
               )}
               {open && (
@@ -351,7 +355,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
             </div>
           )
         })}
-      <p>此处版本来自宿主和协议握手。扫描不会发送模型消息。</p>
+      <p>{tr('此处版本来自宿主和协议握手。扫描不会发送模型消息。')}</p>
     </section>
   )
 }

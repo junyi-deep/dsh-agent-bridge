@@ -1,15 +1,10 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { SlotComponent, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { TypertRemoteNamespace } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AcpAgentSessionSnapshotView,
   AcpConfigOption,
   AcpConfigSelectValue,
 } from 'dsh-agent-bridge.protocol/client'
-import type {} from '../../lib/acp/lib/typert.remote-client.js'
 
 // Match the advertised value AND its English label. A custom agent, model or
 // permission profile can have the same name as a built-in mode.
@@ -67,10 +62,7 @@ const descriptions = new Map([
   ['Accepts all permissions', '跳过内核工具的权限确认，DSH 工具仍按宿主策略审批'],
   ['Main-thread agent persona', '主会话使用的智能体角色'],
   ['Standard Claude Code agent', 'Claude Code 默认智能体'],
-  [
-    'Dynamic workflows on every task, at any effort level',
-    '适用于所有推理强度，由 Claude 按需调用子代理。',
-  ],
+  ['Dynamic workflows on every task, at any effort level', '适用于所有推理强度，由 Claude 按需调用子代理。'],
   [
     'The default agent. Executes tools based on configured permissions.',
     '默认智能体，按已配置的权限执行工具',
@@ -170,76 +162,12 @@ export function chineseAcpControls(snapshot: AcpAgentSessionSnapshotView): AcpAg
   }
 }
 
-type Remote = TypertRemoteNamespace<'bridgeAcp'>
-
-// The native component owns writes, first-turn guards and reconnection. Only
-// its private view of the snapshot stream receives translated display data.
-function localizedRemote(remote: Remote) {
-  const follow: Remote['agentSessionFollow'] = (...args) => {
-    const stream = remote.agentSessionFollow(...args)
-    return {
-      send: (item) => stream.send(item),
-      end: () => stream.end(),
-      dispose: () => stream.dispose(),
-      async *[Symbol.asyncIterator]() {
-        for await (const frame of stream) {
-          yield frame.snapshot ? { ...frame, snapshot: chineseAcpControls(frame.snapshot) } : frame
-        }
-      },
-    }
-  }
-  return new Proxy(remote, {
-    get: (source, key) => (key === 'agentSessionFollow' ? follow : Reflect.get(source, key)),
-  })
-}
-
-const slot = 'conversation.input.left'
-const id = 'dsh-acp-agent-control'
-const registrant = 'bridge-acp-zh'
-
+// The bundled control asks for presentation data each render, after DSH
+// validates route ownership. Keep the original stream and pending writes alive.
 export function installAcpLocale(ctx: Context) {
-  ctx.inject(['locale'], (scope) =>
-    scope.slots.inject(slot, () => {
-      let current: StoredEntry | undefined
-      let release: (() => void) | undefined
-      const sync = () => {
-        const entries = scope.slots
-          .entries(slot)
-          .filter((e) => e.options.id === id && e.registrant !== registrant)
-        const next =
-          /^zh(?:-|$)/i.test(scope.locale.getLocale().active) && entries.length === 1 ? entries[0] : undefined
-        if (next === current) return
-        current = next
-        release?.()
-        release = undefined
-        if (!next?.inject || next.store || next.children || next.locale !== 'acpActivity') return
-        const inject = next.inject as (sessionId: string) => Record<string, unknown>
-        release = scope.slots.register(
-          {
-            name: slot,
-            id,
-            registrant,
-            order: next.options.order,
-            priority: (next.options.priority ?? 0) - 1,
-            locale: next.locale,
-            inject(sessionId) {
-              const props = inject(sessionId)
-              const remote = props.remote as Remote | undefined
-              if (typeof remote?.agentSessionFollow !== 'function') return props
-              return { ...props, remote: localizedRemote(remote) }
-            },
-          },
-          next.component as SlotComponent<object>,
-        )
-      }
-      const unsubscribe = scope.slots.subscribe(slot, sync)
-      const unwatch = scope.locale.subscribe(sync)
-      sync()
-      return () => {
-        unsubscribe()
-        unwatch()
-        release?.()
-      }
-    }),
-  )
+  ctx.provide('agentBridgeControlLabels', {
+    present(snapshot: AcpAgentSessionSnapshotView) {
+      return /^zh(?:-|$)/i.test(ctx.locale.getLocale().active) ? chineseAcpControls(snapshot) : snapshot
+    },
+  })
 }

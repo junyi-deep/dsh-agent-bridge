@@ -10,6 +10,7 @@ type Admit = (
   draft?: Draft,
 ) => Promise<string | undefined | { mode: Draft['mode']; note: string }>
 type View = {
+  display: (reason: string) => string
   status?: (note: string) => void
   abandon: (id: string) => void
   notify?: (reason: string) => void
@@ -80,6 +81,7 @@ export function guardSubmissions(
   abandon: (id: string) => void = () => {},
   notify?: View['notify'],
   status?: View['status'],
+  display: View['display'] = (reason) => reason,
 ) {
   const guard = session[pair] ?? forwardingPair(session)
   if (!guard.views.size) {
@@ -122,7 +124,7 @@ export function guardSubmissions(
         if (note || signal?.aborted || views.get(check) !== current?.[1]) {
           invalidate()
           if (handle) handle.abandon()
-          const reason = note || '已取消发送。'
+          const reason = current![1].display(note || '已取消发送。')
           return { ok: false, error: new RemoteError('session/agent-busy', reason, { reason }) }
         }
       }
@@ -143,12 +145,19 @@ export function guardSubmissions(
         if (views.get(current[0]) !== current[1])
           return {
             ok: false,
-            error: new RemoteError('session/steer-unavailable', '会话已变化，保留原队列。', { itemId }),
+            error: new RemoteError(
+              'session/steer-unavailable',
+              current[1].display('会话已变化，保留原队列。'),
+              { itemId },
+            ),
           }
         if (result && (typeof result === 'string' || result.mode === 'queue')) {
           const reason = typeof result === 'string' ? result : result.note
           current[1].status?.(reason)
-          return { ok: false, error: new RemoteError('session/steer-unavailable', reason, { itemId }) }
+          return {
+            ok: false,
+            error: new RemoteError('session/steer-unavailable', current[1].display(reason), { itemId }),
+          }
         }
       }
       return updateQueue.call(session, itemId, action)
@@ -158,7 +167,7 @@ export function guardSubmissions(
     guard.send = send
     guard.mount()
   }
-  const view = { abandon, notify, status }
+  const view = { abandon, notify, status, display }
   guard.views.set(admit, view)
   return () => {
     if (guard.views.get(admit) !== view) return

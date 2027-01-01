@@ -1,3 +1,4 @@
+import { useText } from './i18n.tsx'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useEffect, useState, type ButtonHTMLAttributes, type HTMLAttributes } from 'react'
 
@@ -46,8 +47,9 @@ export function Action({
   disabledReason,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { title: string; disabledReason?: string }) {
-  const reason = disabled ? disabledReason || '操作正在进行，请稍候' : undefined
-  const hint = [title || props['aria-label'] || '查看详情', reason].filter(Boolean).join(' · ')
+  const tr = useText()
+  const reason = disabled ? disabledReason || tr('操作正在进行，请稍候') : undefined
+  const hint = [title || props['aria-label'] || tr('查看详情'), reason].filter(Boolean).join(' · ')
   const { dismissed, handlers } = useTip<HTMLButtonElement>(props)
   return (
     <Tooltip
@@ -81,10 +83,11 @@ export function Action({
 }
 
 export function Disclosure({ children, title }: { children: React.ReactNode; title: string }) {
+  const tr = useText()
   const { dismissed, handlers } = useTip<HTMLElement>({})
   return (
     <Tooltip
-      label={'展开或收起 · ' + title}
+      label={tr('展开或收起 · {0}', title)}
       disabled={dismissed}
       portal
       side="top"

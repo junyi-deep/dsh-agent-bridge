@@ -1,3 +1,4 @@
+import { currentText } from './i18n.tsx'
 import { isBridgeProvider } from './profile-directory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { CommandClaim, InputTriggerSource } from '@deepseek-ai/dsh-client-input-trigger/client'
@@ -37,6 +38,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
     const invalidate = () => {
       cache = new WeakMap()
     }
+    scope.on('locale/change', invalidate)
     scope.effect(() => {
       listeners.add(invalidate)
       return () => {
@@ -79,10 +81,10 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
         name: token.slice(1),
         token: token + ' ',
         attachments: true,
-        hint: kernelName(provider) + ' · ' + nativeSpelling(provider, name),
+        hint: kernelName(provider, undefined, currentText(scope)) + ' · ' + nativeSpelling(provider, name),
         async submit(args, actx, attachments) {
           if (!proof || proof.name !== name || !binding || picked.get(binding) !== proof)
-            return refused(changed)
+            return refused(currentText(scope)(changed))
           const selected = current(id)
           if (
             !selected ||
@@ -90,7 +92,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
             selected.model !== proof.model ||
             sessions.sessionOf(actx) !== selected.binding.session
           )
-            return refused(changed)
+            return refused(currentText(scope)(changed))
           try {
             const items = await read(selected.binding, provider, true)
             const now = current(id)
@@ -101,13 +103,13 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
               now.binding !== selected.binding ||
               sessions.sessionOf(actx) !== now.binding.session
             )
-              return refused(changed)
+              return refused(currentText(scope)(changed))
             const item = items.find((x) => x.name === name)
-            if (!connection) return refused('本地预览尚未加载。连接内核后请重新选择。')
+            if (!connection) return refused(currentText(scope)('本地预览尚未加载。连接内核后请重新选择。'))
             if (!item || connection !== item.connection)
-              return refused('当前连接的命令目录已变化，请重新选择。')
+              return refused(currentText(scope)('当前连接的命令目录已变化，请重新选择。'))
             if (engine(provider) === 'codex' && name === 'compact' && (args.trim() || attachments.length))
-              return refused('当前内核压缩不接受参数或附件，请移除后重试。')
+              return refused(currentText(scope)('当前内核压缩不接受参数或附件，请移除后重试。'))
             const text = token + (args ? ' ' + args : '')
             const requestId = ('bridge-command-' + crypto.randomUUID() + '.' + connection) as SessionRequestId
             const result = await now.binding.session.prompt(
@@ -116,9 +118,9 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
               undefined,
               requestId,
             )
-            return result.ok ? { kind: 'success' } : refused('命令未发送，草稿已保留。')
+            return result.ok ? { kind: 'success' } : refused(currentText(scope)('命令未发送，草稿已保留。'))
           } catch {
-            return refused('命令未发送，请检查内核连接。')
+            return refused(currentText(scope)('命令未发送，请检查内核连接。'))
           }
         },
       }
@@ -137,13 +139,14 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
         const now = current(sessionId)
         if (signal.aborted || now?.binding !== binding || now.provider !== provider) return []
         const icon = () => <AgentIcon agent={engine(provider)} />
-        const brand = kernelName(provider)
+        const tr = currentText(scope)
+        const brand = kernelName(provider, undefined, tr)
         return searchCommands(items, provider, query).map((item) => ({
           name: nativeSpelling(provider, item.name),
           icon,
           value: JSON.stringify([commandToken(provider, item.name), item.connection]),
-          section: brand + (item.connection ? ' · 命令与技能' : ' · 本地预览'),
-          description: [item.kind === 'skill' ? '技能' : '', item.inputHint, item.description]
+          section: brand + (item.connection ? tr(' · 命令与技能') : tr(' · 本地预览')),
+          description: [item.kind === 'skill' ? tr('技能') : '', item.inputHint, item.description]
             .filter(Boolean)
             .join(' · '),
         }))

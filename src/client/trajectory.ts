@@ -207,7 +207,7 @@ export function installTrajectory(ctx: Context) {
   let remove: (() => void)[] = []
   const register = () => {
     remove.forEach((dispose) => dispose())
-    const zh = ctx.locale.getLocale().active === 'zh'
+    const zh = /^zh(?:-|$)/i.test(ctx.locale.getLocale().active)
     remove = [ctx.uiConversation.events.register(group(zh)), ctx.uiConversation.events.register(tool(zh))]
   }
   register()

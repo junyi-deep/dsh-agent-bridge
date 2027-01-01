@@ -1,3 +1,4 @@
+import { accountName, useText } from './i18n.tsx'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -7,7 +8,7 @@ import type { ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import { Action, Disclosure } from './action.tsx'
 import { IconAction } from './glyph.tsx'
 import { names } from '../shared/schema.ts'
-import { accountAlias, providerLabel } from '../shared/profiles.ts'
+import { providerLabel } from '../shared/profiles.ts'
 import { draftName } from '../shared/native-command.ts'
 import { DeliveryStatus } from './delivery.tsx'
 import { guardSubmissions } from './session-submission.ts'
@@ -29,6 +30,12 @@ function useSubmissionApproval(
   setView: (view: ThreadsResult) => void,
   onError: Props['onError'],
 ) {
+  // A language switch must not dispose the live admission guard or a pending decision.
+  const tr = useText()
+  const language = useRef(tr)
+  useLayoutEffect(() => {
+    language.current = tr
+  }, [tr])
   const sid = session.sessionId
   const choose = useRef<(decision?: Decision) => void>(undefined)
   const [status, setStatus] = useState('')
@@ -102,6 +109,7 @@ function useSubmissionApproval(
       },
       onError,
       setStatus,
+      (reason) => language.current.message(reason),
     )
     return () => {
       lifetime.abort()
@@ -113,9 +121,10 @@ function useSubmissionApproval(
 }
 
 export function ExcerptPreview({ excerpt }: { excerpt: string }) {
+  const tr = useText()
   return (
     <details>
-      <Disclosure title="预览发送内容">预览摘录 · {excerpt.length} 字符</Disclosure>
+      <Disclosure title={tr('预览发送内容')}>{tr('预览摘录 · {0} 字符', excerpt.length)}</Disclosure>
       <pre style={{ maxHeight: '25vh', overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
         {excerpt}
       </pre>
@@ -136,38 +145,43 @@ function TransferDecision({
   plan: NonNullable<ThreadsResult['switch']>
   decide: (answer: Decision) => void
 }) {
+  const tr = useText()
   return (
     <>
       <p>
         {label(account.source)} → {label(target)}
       </p>
       <p>
-        {names[target.kernel as keyof typeof names]} · {plan.resume ? '恢复已绑定线程' : '建立独立线程'}
+        {names[target.kernel as keyof typeof names]} ·{' '}
+        {plan.resume ? tr('恢复已绑定线程') : tr('建立独立线程')}
       </p>
       <small>
-        将发送 {plan.messages}{' '}
-        条消息的文字摘录，省略号表示截断。排除工具、附件、审批和检测到的凭据。授权不会改变工具权限。
+        {tr(
+          '将发送 {0} 条消息的文字摘录，省略号表示截断。排除工具、附件、审批和检测到的凭据。授权不会改变工具权限。',
+          plan.messages,
+        )}
       </small>
       <ExcerptPreview excerpt={plan.excerpt} />
-      <Action title="仅随这条消息传递摘录" onClick={() => decide('once')}>
-        仅本次允许
+      <Action title={tr('仅随这条消息传递摘录')} onClick={() => decide('once')}>
+        {tr('仅本次允许')}
       </Action>
       {account.source.persistent && target.persistent && (
         <Action
-          title="在所有会话中允许相同账号、方向、服务商和文字范围的交接"
+          title={tr('在所有会话中允许相同账号、方向、服务商和文字范围的交接')}
           onClick={() => decide('remember')}
         >
-          记住此方向 · 所有会话
+          {tr('记住此方向 · 所有会话')}
         </Action>
       )}
-      <Action title="不传递历史，直接发送当前消息" onClick={() => decide('none')}>
-        不带历史继续
+      <Action title={tr('不传递历史，直接发送当前消息')} onClick={() => decide('none')}>
+        {tr('不带历史继续')}
       </Action>
     </>
   )
 }
 
 export function TransferApproval({ session, remote, onError, locked, zh }: Props) {
+  const tr = useText()
   const [view, setView] = useState<ThreadsResult>()
   const [rows, setRows] = useState<ManagerRow[]>([])
   const panel = useRef<HTMLDivElement>(null)
@@ -198,7 +212,12 @@ export function TransferApproval({ session, remote, onError, locked, zh }: Props
     }
   }, [challenge, remote])
   const label = (a: Account['source']) =>
-    accountAlias(rows, a) + ' · ' + providerLabel(a.accountProvider) + ' · 配置 ' + a.provider.slice(-6)
+    tr(
+      '{0} · {1} · 配置 {2}',
+      accountName(tr, rows, a),
+      tr(providerLabel(a.accountProvider)),
+      a.provider.slice(-6),
+    )
   return (
     <>
       <DeliveryStatus session={session} remote={remote} locked={locked} note={status} zh={zh} />
@@ -210,7 +229,7 @@ export function TransferApproval({ session, remote, onError, locked, zh }: Props
             className="sab sab-threads sab-transfer"
             ref={panel}
             role="dialog"
-            aria-label="交接对话摘录"
+            aria-label={tr('交接对话摘录')}
             onKeyDown={(e) => {
               if (
                 e.key === 'Escape' &&
@@ -224,8 +243,8 @@ export function TransferApproval({ session, remote, onError, locked, zh }: Props
             }}
           >
             <header>
-              <strong>交接对话摘录</strong>
-              <IconAction name="close" label="关闭并保留草稿" onClick={close} />
+              <strong>{tr('交接对话摘录')}</strong>
+              <IconAction name="close" label={tr('关闭并保留草稿')} onClick={close} />
             </header>
             <TransferDecision
               account={account}

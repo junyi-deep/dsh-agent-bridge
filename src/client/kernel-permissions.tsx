@@ -1,6 +1,7 @@
+import { Language, useLanguage } from './i18n.tsx'
 import { profiles } from './profile-directory.ts'
 import { optionalClient } from './client-state.ts'
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import {
@@ -329,14 +330,12 @@ export function installPermissionMenu(ctx: Context) {
   const service = optionalClient(ctx, 'remote.agentBridge', (child) => child.remote.agentBridge)
   ctx.provide('agentBridgePermissionMenu', {
     component: (props: Pick<Props, 'sid' | 'provider' | 'running' | 'host'>) => {
-      const locale = ctx.get('locale', false)
-      const language = useSyncExternalStore(
-        (fn) => locale?.subscribe(fn) ?? (() => {}),
-        () => locale?.getLocale().active,
-      )
+      const tr = useLanguage(ctx)
       const remote = service.useValue()
       return remote ? (
-        <PermissionMenu {...props} remote={remote} zh={language?.startsWith('zh') ?? false} />
+        <Language.Provider value={tr}>
+          <PermissionMenu {...props} remote={remote} zh={tr.zh} />
+        </Language.Provider>
       ) : (
         props.host
       )

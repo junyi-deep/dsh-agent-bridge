@@ -1,3 +1,4 @@
+import { chinese, useText } from './i18n.tsx'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import type { ThreadsResult } from '../shared/threads.ts'
@@ -8,10 +9,11 @@ import { IconAction } from './glyph.tsx'
 
 type Props = { session: ISession; remote: BridgeRemote; locked: boolean; note: string; zh: boolean }
 export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
+  const tr = useText()
   const sid = session.sessionId
   const [state, show] = useState<ThreadsResult>()
   const [open, expand] = useState(false)
-  const [error, notify] = useState('')
+  const [error, notify] = useState(false)
   const [busy, save] = useState(false)
   const [confirm, ask] = useState(false)
   const [revision, refresh] = useState(0)
@@ -55,12 +57,20 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
     }
   }, [open])
   const pending = !locked && state?.waiting?.length
-  const detail = [recent && note, state?.note].filter(Boolean).join(' ')
-  if (!open && !state?.review && !pending && !locked && !recent && !state?.note?.includes('停止')) return null
+  const detail = [recent && tr.message(note), tr.message(state?.note)].filter(Boolean).join(' ')
+  if (
+    !open &&
+    !state?.review &&
+    !pending &&
+    !locked &&
+    !recent &&
+    !chinese.message(state?.note).includes('停止')
+  )
+    return null
   const act = async (action: 'review' | 'clear' | 'resume') => {
     if (busy) return
     save(true)
-    notify('')
+    notify(false)
     try {
       if (action === 'review' && state?.review) {
         const r = await remote.threads({ action, sid, revision: state.review })
@@ -73,7 +83,7 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
         }
       expand(false)
     } catch {
-      notify(t('状态已变化，请核对剩余队列。', 'Check the remaining queue before continuing.'))
+      notify(true)
     } finally {
       save(false)
       refresh((n) => n + 1)
@@ -94,7 +104,7 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
         aria-expanded={open}
         onClick={() => {
           ask(false)
-          notify('')
+          notify(false)
           expand(!open)
         }}
       >
@@ -160,7 +170,11 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
                 </Action>
               </>
             )}
-            {error && <p role="alert">{error}</p>}
+            {error && (
+              <p role="alert">
+                {t('状态已变化，请核对剩余队列。', 'Check the remaining queue before continuing.')}
+              </p>
+            )}
           </div>,
           document.body,
         )}
