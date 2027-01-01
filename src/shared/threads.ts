@@ -2,6 +2,11 @@ import { delegation } from './delegation-history.ts'
 import { z } from 'zod'
 import { session } from './schema.ts'
 
+export function hasReference({ content }: { content: readonly { type: string; text?: string }[] }) {
+  return content.some((part) => part.type === 'text' && part.text?.includes('[[bridge-reference:'))
+}
+export const separateReference = '请取回会话引用单独排队发送，或改用固定引文。'
+
 const id = z.string().min(1).max(512)
 const sid = { sid: id }
 const mode = z.enum(['queue', 'steer']).optional()

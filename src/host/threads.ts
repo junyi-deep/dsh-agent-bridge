@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-session-query'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage, fileHandleText, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { createHash, randomUUID } from 'node:crypto'
+import { hasReference, separateReference } from '../shared/threads.ts'
 import type { Line, Link, ThreadRow, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import type {} from '@deepseek-ai/dsh-session-reference'
 import { deliveryText, route, type NativeHost } from './runtime.ts'
@@ -695,6 +696,7 @@ export class Threads {
       const runtime = this.ctx.get('agentBridgeRuntime', false)?.read(sid, current.provider)
       if (input.queuedId) {
         const queued = agent.inbox.nextTurn.find((m) => m.id === input.queuedId)
+        if (queued && hasReference(queued)) return invalid(separateReference)
         const queuedRequest = queued && requestOf(queued)
         if (
           !queued ||
@@ -1732,6 +1734,7 @@ export class Threads {
     const text = input.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n')
     const marker = /\[\[bridge-reference:([a-f0-9-]{36})\]\]/g
     const references = [...text.matchAll(marker)].map((m) => m[1]!)
+    if (hasReference(input) && !references.length) throw Error(separateReference)
     if (references.length) {
       const resolver = this.ctx.get('sessionReferenceResolver', false)
       if (!resolver?.prepare || references.length > 3 || /bridge-delegate:|dsh-session:/i.test(text))

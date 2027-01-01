@@ -376,6 +376,8 @@ const messages = {
   '交接来源已变化或不可访问，请返回原会话确认。':
     'The handoff source changed or is inaccessible. Check the original chat.',
   '交接范围已变化，请重新预览。': 'Handoff scope changed. Preview it again.',
+  '请取回会话引用单独排队发送，或改用固定引文。':
+    'Retrieve the chat reference and queue it separately, or use a fixed quote.',
   '请单独引用最多三条会话，或改用固定引文。':
     'Reference up to three chats in a separate message or use a fixed quote.',
   '引用已失效或接收方已改变，请重新选择。': 'The reference expired or the recipient changed. Choose again.',

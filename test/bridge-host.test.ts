@@ -121,7 +121,7 @@ async function fixture(t: TestContext, order: Plugin[]) {
   async function enter(
     text: string,
     rpcId = 'test-id',
-    options: { provider?: string; previous?: string; resolved?: boolean } = {},
+    options: { provider?: string; previous?: string; resolved?: boolean; step?: number; merged?: boolean } = {},
   ) {
     const messages: UserMessage[] = [
       createUserMessage({
@@ -129,6 +129,11 @@ async function fixture(t: TestContext, order: Plugin[]) {
         source: { kind: 'user', rpcId } as UserMessage['source'],
       }),
     ]
+    if (options.merged)
+      messages.unshift(createUserMessage({
+        content: [{ type: 'text', text: 'prior input' }],
+        source: { kind: 'user', rpcId: 'other' } as UserMessage['source'],
+      }))
     if (options.resolved)
       messages.push({ source: { kind: 'session-reference' }, content: [] } as unknown as UserMessage)
     const payload = {
@@ -142,7 +147,7 @@ async function fixture(t: TestContext, order: Plugin[]) {
       },
       signal,
       messages,
-      step: 1,
+      step: options.step ?? 1,
       turn: 1,
       modelSelection: { ...model, provider: options.provider ?? model.provider },
     } as unknown as Input
@@ -165,6 +170,15 @@ async function fixture(t: TestContext, order: Plugin[]) {
     childCount: () => childCount,
   }
 }
+
+test('merged input and later steps cannot leak unresolved references to a kernel', async (t) => {
+  const { enter } = await fixture(t, ['bridge'])
+  const marker = '[[bridge-reference:00112233-4455-4677-8899-aabbccddeeff]]'
+  for (const options of [{ step: 2 }, { merged: true }]) {
+    await assert.rejects(enter(marker, 'reference', options), /fixed quote/)
+    assert.ok((await enter('ordinary message', 'plain', options)).length)
+  }
+})
 
 test('Bridge owns the command, history, delegation and session binding paths', async (t) => {
   const { ctx, tools, domains, registrations, enter, disableOwner } = await fixture(t, ['bridge'])

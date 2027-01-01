@@ -1727,6 +1727,14 @@ test('a direct steer follows the running account and falls back to its queue whi
   assert.deepEqual(f.model.current(), claude)
   runtime.steering = true
   assert.equal((await a.request('admit', { mode: 'steer', rpcId: 'extra' })).mode, 'steer')
+  const queued = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: '[[bridge-reference:00112233-4455-4677-8899-aabbccddeeff]]' }],
+  })
+  f.inbox.nextTurn.push(queued)
+  const denied = await a.request('admit', { mode: 'steer', queuedId: queued.id })
+  assert.equal(denied.ok, false)
+  assert.match(denied.note!, /固定引文/)
   assert.deepEqual(f.model.current(), claude)
 })
 
