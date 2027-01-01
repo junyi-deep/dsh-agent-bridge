@@ -428,6 +428,7 @@ export class AcpSessionRuntime {
   }
   bridgeFollowup = 'none'
   bridgeTurn = 'idle'
+  bridgeReceived = false
   bridgeManualCompaction?: string | undefined
   private compactionId?: string | undefined
   private completedCompactions = new Set<string>()
@@ -1146,6 +1147,7 @@ export class AcpSessionRuntime {
       this.activeReview = promptOptions
       this.bridgeFollowup = 'none'
       this.bridgeTurn = 'idle'
+      this.bridgeReceived = false
       this.bridgeSample = undefined
       this.usageSnapshot = undefined
       this.bridgeManualCompaction = undefined
@@ -1181,6 +1183,8 @@ export class AcpSessionRuntime {
       // protocol notification followed by a bounded wait for this same prompt.
       const deliver = (notification: AcpSessionNotification): void => {
         const update = notification.update
+        if (notification.sessionId === sessionId && ['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'compaction_update'].includes(update.sessionUpdate))
+          this.bridgeReceived = true
         // Permission snapshots retain the original wire identity; only the presentation callback is normalized.
         const presented =
           notification.sessionId === sessionId &&
@@ -1278,6 +1282,8 @@ export class AcpSessionRuntime {
         } catch (error) {
           this.modelProjection = undefined
           if (!remoteTurnMayHaveStarted && setupSignal.aborted) throw new AcpPromptNotDispatchedError(true)
+          if (!remoteTurnMayHaveStarted && error instanceof AcpClientError)
+            throw new AcpPromptNotDispatchedError(false, { message: error.message })
           throw error
         }
       })()

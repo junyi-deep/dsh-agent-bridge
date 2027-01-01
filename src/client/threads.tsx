@@ -1,3 +1,4 @@
+import { ExcerptPreview } from './transfer-approval.tsx'
 import { DelegationHistory } from './delegation-history.tsx'
 import { isBridgeProvider, selectable } from './profile-directory.ts'
 import type { Context } from '@deepseek-ai/cordis'
@@ -11,7 +12,7 @@ import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import type { ThreadRow, Line, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import { AgentIcon } from './icons.tsx'
 import { MenuCaption } from './choice.tsx'
-import { Action } from './action.tsx'
+import { Action, Disclosure } from './action.tsx'
 import { IconAction } from './glyph.tsx'
 import { agentModelLabel, kernelName, modelChoices } from './kernels.ts'
 
@@ -228,6 +229,7 @@ export function ThreadPicker({
   const [combined, setCombined] = useState(false)
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<ThreadRow[]>([])
+  const [incomplete, setIncomplete] = useState<ThreadsResult['incomplete']>()
   const [transfers, setTransfers] = useState<ThreadsResult['transfers']>()
   const [kernels, setKernels] = useState<NonNullable<ThreadsResult['kernels']>>([])
   const [plan, setPlan] = useState<ThreadsResult['switch']>()
@@ -344,6 +346,7 @@ export function ThreadPicker({
               setEarlier(!!r.value.earlier)
             } else {
               setRows(r.value.rows ?? [])
+              setIncomplete(r.value.incomplete)
               setTransfers(r.value.transfers)
               setKernels(r.value.kernels ?? [])
             }
@@ -558,7 +561,7 @@ export function ThreadPicker({
                 {destination && !alternatives && plan && (
                   <>
                     <p>
-                      {plan.resume ? '返回此内核的原线程。' : '保留当前会话、草稿和分支。'}
+                      {plan.resume ? '返回此内核的原线程。' : '建立独立线程，保留当前会话、草稿和分支。'}
                       {isBridgeProvider(to.provider)
                         ? '发送下一条消息时连接，原生工具权限由目标内核管理。'
                         : '发送时 DSH 会将当前会话上下文交给所选服务商，可能包含工具结果。'}
@@ -566,6 +569,7 @@ export function ThreadPicker({
                     {plan.resume && plan.model !== to.model && (
                       <p>原线程无法直接切换到所选模型。返回时保留原模型，或另开分支使用所选模型。</p>
                     )}
+                    {plan.messages > 0 && <ExcerptPreview excerpt={plan.excerpt} />}
                     {plan.messages > 0 && (
                       <Action
                         type="button"
@@ -688,6 +692,17 @@ export function ThreadPicker({
                       <p key={t.seq} className="sab-thread-segment">
                         <time>{new Date(t.time).toLocaleString()}</time> {t.summary}
                       </p>
+                    ))}
+                  {!preview &&
+                    mode === 'timeline' &&
+                    incomplete?.map((row) => (
+                      <details key={row.seq}>
+                        <Disclosure title="查看中断前已收到的文字">
+                          第 {row.turn} 轮 · 未完成 · {new Date(row.time).toLocaleString()}
+                        </Disclosure>
+                        <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{row.text}</p>
+                        <small>工具执行记录请查看轨迹。停止不会撤销已写入的文件。</small>
+                      </details>
                     ))}
                   {!preview && mode === 'timeline' && kernels.length > 0 && (
                     <div className="sab-switch-kernels">

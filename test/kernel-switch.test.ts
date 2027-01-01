@@ -134,7 +134,21 @@ async function fixture(t: TestContext, sid = 'chat-original') {
   installAcpBackendGuard(ctx, { sidecar: store, ownsProvider })
   const host = {
     agent: async () => agent,
-    catalog: async () => ({ sessions: [{ id: sid, wid: workspaceId }], workspaces: [] }),
+    catalog: async () => ({
+      sessions: [
+        {
+          id: sid,
+          wid: workspaceId,
+          title: 'chat',
+          ...claude,
+          running: false,
+          archived: false,
+          pending: 0,
+          child: false,
+        },
+      ],
+      workspaces: [],
+    }),
     models: async () => ['sonnet', 'gpt', 'chat', 'dsh-acp:current-config'],
     resolveSelection: (_provider: string, models: string[], name?: string) =>
       !name ? models[0] : models.includes(name) ? name : undefined,
@@ -1616,6 +1630,255 @@ test('main sessions restore each model effort, reject withdrawn choices before a
   assert.equal(f.model.current()?.reasoningEffort, 'auto')
 })
 
+test('an owner can inspect exactly the bounded text sent to the new account', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  for (let i = 0; i < 25; i++) f.accept(claude, i + '<' + 'z'.repeat(2400))
+  a.select(second)
+  const plan = (await a.request('admit')).switch!
+  assert.ok(plan.messages < 52)
+  assert.equal(JSON.parse(plan.excerpt).length, plan.messages)
+  assert.match(plan.excerpt, / … /)
+  assert.equal((await a.request('admit', { decision: 'once', revision: plan.revision })).ok, true)
+  const message = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: 'go' }],
+  })
+  const extra = (await f.threads.prepare(f.agent, message, signal, second)).extra
+  const part = extra[0]!.content[0]!
+  assert.ok(part.type === 'text' && part.text.endsWith('\n' + plan.excerpt))
+})
+
+test('queued input retains its admitted model and account even when the default changes', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  assert.ok((await a.request('admit', { rpcId: 'waiting' })).ok)
+  a.select(second)
+  const input = createUserMessage({
+    source: { kind: 'user', rpcId: 'waiting' as never },
+    content: [{ type: 'text', text: 'first' }],
+  })
+  assert.equal(await f.threads.verifyDelivery(f.agent, claude, [input]), 'ready')
+  await assert.rejects(f.threads.verifyDelivery(f.agent, { ...claude, model: 'other' }, [input]), /队列/)
+  await assert.rejects(f.threads.verifyDelivery(f.agent, second, [input]), /队列/)
+  a.records.get(claude.provider)!.available = false
+  await assert.rejects(f.threads.verifyDelivery(f.agent, claude, [input]), /队列/)
+})
+
+test('a later account waits in the same DSH queue and receives only the excerpt confirmed at submission', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.inbox.nextTurn.push({ id: 'already-queued' })
+  a.select(second)
+  const preview = await a.request('admit', { rpcId: 'later' })
+  assert.ok(preview.switch, preview.note)
+  assert.equal(
+    (await a.request('admit', { rpcId: 'later', decision: 'once', revision: preview.switch.revision })).ok,
+    true,
+  )
+  assert.deepEqual(f.model.current(), claude)
+  f.accept(claude, 'private-later')
+  const input = createUserMessage({
+    source: { kind: 'user', rpcId: 'later' as never },
+    content: [{ type: 'text', text: 'first' }],
+  })
+  f.inbox.nextTurn.splice(0, 1, input)
+  assert.equal(await f.threads.verifyDelivery(f.agent, claude, [input]), 'defer')
+  assert.equal(await f.threads.advanceQueue(f.agent), true)
+  assert.deepEqual(f.model.current(), second)
+  assert.equal(await f.threads.verifyDelivery(f.agent, second, [input]), 'ready')
+  const msg = await f.threads.prepare(f.agent, input, signal, second)
+  assert.match(JSON.stringify(msg.extra), /original/)
+  assert.doesNotMatch(JSON.stringify(msg.extra), /private-later/)
+})
+
+test('a direct steer follows the running account and falls back to its queue while questions are open', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const runtime = { turn: 'running', steering: false }
+  f.ctx.provide('agentBridgeRuntime', { read: () => runtime } as never)
+  a.select(second)
+  const queue = await a.request('admit', { mode: 'steer' })
+  assert.equal(queue.mode, 'queue')
+  assert.match(queue.note!, /插话/)
+  assert.deepEqual(f.model.current(), claude)
+  runtime.steering = true
+  assert.equal((await a.request('admit', { mode: 'steer', rpcId: 'extra' })).mode, 'steer')
+  assert.deepEqual(f.model.current(), claude)
+})
+
+test('model-specific image refusals and inaccessible upload receipts leave the draft before queue admission', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.ctx.provide('agentBridgeRuntime', { read: () => ({ images: false }) } as never)
+  f.ctx.provide('fileUploads', { resolve: () => undefined } as never)
+  const image = await a.request('admit', { attachments: [{ image: 'image/png' }] })
+  assert.equal(image.ok, false)
+  assert.match(image.note!, /图片/)
+  const file = await a.request('admit', { attachments: [{ receipt: 'old' }] })
+  assert.equal(file.ok, false)
+  assert.match(file.note!, /上传/)
+  assert.equal((await a.request('admit')).ok, true)
+})
+
+test('command admission rejects arguments, uploads, stale names and changed accounts before a Codex compact', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const directory = crypto.randomUUID()
+  f.ctx.provide('agentBridgeRuntime', { read: () => ({ directory, commands: ['compact'] }) } as never)
+  f.ctx.provide('agentBridgeV1', { describe: () => ({ engine: 'codex' }) } as never)
+  const command = { name: 'compact', args: false }
+  const send = (override: object) =>
+    a.request('admit', {
+      rpcId: 'bridge-command-' + crypto.randomUUID() + '.' + directory,
+      command,
+      ...override,
+    })
+  for (const input of [
+    { command: { ...command, args: true } },
+    { command: { name: 'missing', args: false } },
+    { attachments: [{ image: 'image/png' }] },
+    { rpcId: 'bridge-command-' + crypto.randomUUID() },
+  ]) {
+    const reply = await send(input)
+    assert.equal(reply.ok, false)
+    assert.match(reply.note!, /命令|压缩/)
+  }
+  assert.equal((await send({})).ok, true)
+  a.select(second)
+  assert.equal((await send({})).ok, false)
+  assert.deepEqual(f.model.current(), claude)
+})
+
+test('reopened timeline exposes interrupted visible text only until the same DSH step has a complete reply', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.session.append('assistant/attempt', {
+    turn: 2,
+    step: 1,
+    stream: [
+      { type: 'text-chunks', texts: ['partial', ' output'] },
+      { type: 'reasoning-chunks', texts: ['internal'] },
+      { type: 'tool-call-chunks', args: ['private tool input'] },
+    ],
+  })
+  f.reopen()
+  const pending = await a.request('timeline')
+  assert.equal(pending.incomplete?.[0]?.text, 'partial output')
+  assert.doesNotMatch(JSON.stringify(pending), /internal|private tool/)
+  f.session.append('assistant/message', {
+    turn: 2,
+    step: 1,
+    message: { content: [{ type: 'text', text: 'partial output completed' }] },
+  })
+  assert.deepEqual((await a.request('timeline')).incomplete, [])
+})
+
+test('an unknown receipt blocks unattended work and queued requests until the owner reviews that exact attempt', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  let key: string | undefined
+  f.ctx.provide('agentBridgeRuntime', { read: () => null, uncertain: async () => key } as never)
+  const queued = createUserMessage({
+    source: { kind: 'user', rpcId: 'queued' as never },
+    content: [{ type: 'text', text: 'same' }],
+  })
+  await a.request('admit', { rpcId: 'queued' })
+  key = 'lost'
+  const review = await a.request('delivery')
+  assert.ok(review.review)
+  assert.doesNotMatch(JSON.stringify(review), /lost/)
+  assert.equal((await a.request('admit', { rpcId: 'new' })).ok, false)
+  await assert.rejects(f.threads.verifyDelivery(f.agent, claude, [queued]), /未确认/)
+  assert.equal((await a.request('review', { revision: review.review })).ok, true)
+  assert.equal(await f.threads.verifyDelivery(f.agent, claude, [queued]), 'ready')
+  await assert.rejects(
+    f.threads.verifyDelivery(f.agent, claude, [
+      { ...queued, source: { kind: 'session-auto-resume' } } as never,
+    ]),
+    /未确认/,
+  )
+  key = 'different'
+  assert.equal((await a.request('review', { revision: review.review })).ok, false)
+  await assert.rejects(f.threads.verifyDelivery(f.agent, claude, [queued]), /未确认/)
+})
+
+test('DSH queue and kernel receipt are separate, and Stop leaves pending user messages for explicit resume', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const runtime = { turn: 'running', received: false }
+  f.ctx.provide('agentBridgeRuntime', { read: () => runtime } as never)
+  const queued = createUserMessage({
+    source: { kind: 'user', rpcId: 'queued' as never },
+    content: [{ type: 'text', text: 'later' }],
+  })
+  f.inbox.nextTurn.push(queued)
+  Object.assign(f.agent, { status: 'running' })
+  assert.match((await a.request('delivery')).note!, /已排队/)
+  runtime.received = true
+  assert.match((await a.request('delivery')).note!, /内核已接收/)
+  runtime.turn = 'stopping'
+  assert.match((await a.request('delivery')).note!, /请求停止/)
+  runtime.turn = 'cancelled'
+  Object.assign(f.agent, { status: 'idle' })
+  f.session.append('turn/end', { turn: 2, reason: { kind: 'aborted', reason: { kind: 'user' } } })
+  const result = await a.request('delivery')
+  assert.match(result.note!, /已停止.*不会撤销/)
+  assert.deepEqual(result.waiting, [queued.id])
+  assert.equal((await a.request('admit', { rpcId: 'new' })).ok, false)
+  assert.deepEqual(f.inbox.nextTurn, [queued])
+})
+
+test('merged inputs cannot consume a one-time transfer or bypass the owner grant', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  const { revision } = (await a.request('admit')).switch!
+  assert.ok((await a.request('admit', { decision: 'once', revision, rpcId: 'a' })).ok)
+  const [first, other] = ['a', 'b'].map((rpcId) =>
+    createUserMessage({
+      source: { kind: 'user', rpcId: rpcId as never },
+      content: [{ type: 'text', text: rpcId }],
+    }),
+  )
+  await assert.rejects(f.threads.verifyDelivery(f.agent, second, [first!, other!]), /单独/)
+  assert.match(JSON.stringify((await f.threads.prepare(f.agent, first!, signal, second)).extra), /original/)
+})
+
+test('revoking a delayed remembered transfer after activation never discloses the preview', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.inbox.nextTurn.push({ id: 'queued' })
+  a.select(second)
+  const { revision } = (await a.request('admit')).switch!
+  assert.ok((await a.request('admit', { decision: 'remember', revision })).ok)
+  const message = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: 'begin' }],
+  })
+  f.inbox.nextTurn.splice(0, 1, message)
+  assert.ok(await f.threads.advanceQueue(f.agent))
+  const key = (await a.request('grants')).grants![0]!.key
+  await a.request('revoke', { key })
+  const result = await f.threads.prepare(f.agent, message, signal, second)
+  assert.deepEqual(result.extra, [])
+})
+
+test('the stopped reply remains in the timeline but cannot become a complete excerpt on transfer', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.session.append('assistant/message', {
+    turn: 2,
+    step: 1,
+    interrupted: true,
+    message: { content: [{ type: 'text', text: 'partial private' }] },
+  })
+  a.select(second)
+  const result = await a.request('admit')
+  assert.doesNotMatch(result.switch!.excerpt, /partial private/)
+  assert.equal((await a.request('timeline')).incomplete?.[0]?.text, 'partial private')
+})
+
 for (const resumable of [true, false]) {
   test(
     resumable
@@ -1698,4 +1961,31 @@ test('retiring a configuration drains the in-flight reply before the owned proce
     calls.filter((call) => call.startsWith('prompt:')),
     ['prompt:native-nova'],
   )
+})
+
+test('a queued one-shot handoff cannot silently resume without approval across a host restart', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  const rows = new Map()
+  const receipts = {
+    put: async (k: string, v: unknown) => {
+      rows.set(k, v)
+    },
+    get: (k: string) => rows.get(k),
+    delete: async (k: string) => rows.delete(k),
+  }
+  const open = () =>
+    new Threads(f.ctx, f.host, signal, { get: () => undefined, put: async () => {} }, receipts)
+  const before = open()
+  const request = { action: 'admit', sid: f.agent.id, rpcId: 'once' } as const
+  const plan = (await before.run(request)).switch!
+  assert.ok((await before.run({ ...request, decision: 'once', revision: plan.revision })).ok)
+  const message = createUserMessage({
+    source: { kind: 'user', rpcId: 'once' as never },
+    content: [{ type: 'text', text: 'send it' }],
+  })
+  assert.equal(await before.verifyDelivery(f.agent, second, [message]), 'ready')
+  assert.doesNotMatch(JSON.stringify([...rows.values()]), /original|send it/)
+  await assert.rejects(open().verifyDelivery(f.agent, second, [message]), /队列/)
 })

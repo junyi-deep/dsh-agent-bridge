@@ -159,7 +159,10 @@ test('Bridge owns the command, history, delegation and session binding paths', a
   const { ctx, tools, domains, registrations, enter, disableOwner } = await fixture(t, ['bridge'])
   assert.deepEqual([...registrations], [bridgeRpc.bundleName])
   assert.deepEqual([...tools], ['agent_bridge_history'])
-  assert.deepEqual([...domains], ['agent_bridge_permissions', 'agent_bridge_context', 'agent_bridge_threads'])
+  assert.deepEqual(
+    [...domains],
+    ['agent_bridge_permissions', 'agent_bridge_context', 'agent_bridge_threads', 'agent_bridge_delivery'],
+  )
   const api = ctx.agentBridgeRemote
   const info = await api.snapshot()
   snapshot.parse(info)
@@ -216,11 +219,15 @@ test('Bridge owns the command, history, delegation and session binding paths', a
 
 test('native commands and one-shot delegation', async (t) => {
   const { ctx, enter, childCount } = await fixture(t, ['bridge'])
-  const native = await enter('/acp-claude:run 编排：仅编队', 'bridge-command-id', { provider: 'acp-claude' })
+  const directory = crypto.randomUUID()
+  const request = 'bridge-command-' + crypto.randomUUID() + '.' + directory
+  ctx.provide('agentBridgeRuntime', { read: () => ({ directory, commands: ['run'] }) } as never)
+  await assert.rejects(enter('/kernel:run', 'bridge-command-id', { provider: 'acp-claude' }), /重新选择/)
+  const native = await enter('/kernel:run 编排：仅编队', request, { provider: 'acp-claude' })
   assert.equal(native.length, 1)
   assert.deepEqual(native[0]?.content, [{ type: 'text', text: '/run 编排：仅编队' }])
-  assert.equal((await enter('/acp-codex:run', 'bridge-command-id', { provider: 'acp-claude' })).length, 0)
-  assert.equal((await enter('@review hello', 'wrong-route', { previous: 'acp-codex' })).length, 0)
+  await assert.rejects(enter('/acp-codex:run', request, { provider: 'acp-claude' }), /重新选择/)
+  await assert.rejects(enter('@review hello', 'wrong-route', { previous: 'acp-codex' }), /队列已暂停/)
   await enter('@review 普通引用', 'citation', { resolved: true })
   await enter(mention('lead', 'review') + ' 核对')
   const { token } = await ctx.agentBridgeRemote.threads({

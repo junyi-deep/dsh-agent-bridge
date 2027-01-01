@@ -533,7 +533,7 @@ export class ClaudeSession extends NativeSession {
     } else if (m.type === 'assistant') this.assistant(m, owner)
     else if (m.type === 'user') this.results(m, owner)
     else if (m.type === 'result' && owner === this.id) {
-      if (this.turn?.controller.signal.aborted) return this.finish({ stopReason: 'cancelled' })
+      if (this.turn?.controller.signal.aborted && m.is_error && m.subtype === 'error_during_execution' && !this.rejection) return this.finish({ stopReason: 'cancelled' })
       if (m.subtype === 'error_max_turns') return this.finish({ stopReason: 'max_turn_requests' })
       if (m.is_error || m.subtype !== 'success') {
         if (this.rejection) return this.blocked(this.rejection)

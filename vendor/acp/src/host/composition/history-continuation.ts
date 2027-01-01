@@ -227,3 +227,35 @@ export async function startHistoryContinuation({
   runtime.commitLaunchRestore()
   return replacement
 }
+
+/** A replacement never inherits consent to replay the original thread. */
+export async function confirmContinuation(
+  binding: import('./profile-permissions.ts').AcpNativeQuestionBinding | undefined,
+  recipient: string,
+  excerpt: string,
+  signal?: AbortSignal,
+) {
+  const agent = binding?.getAgent()
+  if (!agent || !binding?.userQuestions || binding.isUnattended?.() || signal?.aborted) return
+  const zh = binding.locale?.startsWith('zh')
+  const share = zh ? '带入以上摘录' : 'Include excerpt'
+  const empty = zh ? '不带历史继续' : 'Continue without history'
+  const id = crypto.randomUUID()
+  const result = await binding.userQuestions.ask({
+    agent,
+    ...(signal && { signal }),
+    questions: [{
+      id,
+      question: zh
+        ? recipient + ' 无法恢复原线程。是否建立独立线程并发送本条消息？'
+        : recipient + ' cannot restore the previous thread. Start a new one and send this message?',
+      detail: excerpt,
+      options: [{label: zh ? '取消' : 'Cancel'}, {label: share}, {label: empty}],
+    }],
+  }).catch(() => undefined)
+  if (signal?.aborted || binding.getAgent() !== agent || binding.isUnattended?.() || result?.answers.length !== 1) return
+  const answer = result.answers[0]
+  if (answer?.id !== id || answer.selected.length !== 1 || answer.custom) return
+  if (answer.selected[0] === share) return 'share'
+  if (answer.selected[0] === empty) return 'empty'
+}

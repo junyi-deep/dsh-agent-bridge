@@ -10,7 +10,7 @@ import type { KernelId, ManagerRow, ManagerView } from '../shared/manager.ts'
 import { BridgeResources } from './bridge-resources.ts'
 import type {} from './bridge-runtime.ts'
 import type { SessionRequest, SessionView } from '../shared/bridge-session.ts'
-import { Threads } from './threads.ts'
+import { delivery, Threads } from './threads.ts'
 import { nativeProfile } from './native-feed.ts'
 import { localClaudeUsage } from './claude-usage.ts'
 import { link, type Link, type ThreadsRequest } from '../shared/threads.ts'
@@ -36,7 +36,7 @@ import { registerBridgeCapabilities } from './bridge-capabilities.ts'
 import { NativeChildren } from './projection.ts'
 import { NativeHost } from './runtime.ts'
 import { localCommands } from './local-commands.ts'
-import { unwrapCommand } from '../shared/native-command.ts'
+import { draftName, unwrapCommand } from '../shared/native-command.ts'
 import { boundNativeIds, LiveMailbox } from './live.ts'
 import { claudeLive } from './live-claude.ts'
 import { codexLive } from './live-codex.ts'
@@ -394,7 +394,51 @@ export async function apply(ctx: Context, config: BridgeConfig) {
     }),
   )
   ctx.effect(() => () => links.close())
-  const threads = new Threads(ctx, host, abort.signal, links.table('links'))
+  const receipts = await ctx.storageDomain.open(
+    defineDomain({
+      name: 'agent_bridge_delivery',
+      version: 1,
+      tables: { recipients: domainTable<string, typeof delivery._output>(delivery) },
+    }),
+  )
+  ctx.effect(() => () => receipts.close())
+  const threads = new Threads(ctx, host, abort.signal, links.table('links'), receipts.table('recipients'))
+  ctx.on(
+    'session/event',
+    (session, event) => {
+      if (event.type === 'user/message') void threads.retire(session.id, event.data).catch(() => {})
+    },
+    { global: true },
+  )
+  ctx.on(
+    'agent/inbox/discarded',
+    ({ agent, message }) => {
+      // DSH removes and immediately reinserts the same request when steering or editing.
+      queueMicrotask(() => {
+        if (
+          abort.signal.aborted ||
+          [...agent.inbox.nextTurn, ...agent.inbox.nextStep].some((m) => m.id === message.id)
+        )
+          return
+        void threads.retire(agent.id, message).catch(() => {})
+      })
+    },
+    { global: true },
+  )
+  const deferred = new WeakSet<Parameters<Threads['advanceQueue']>[0]>()
+  ctx.on(
+    'agent/status',
+    ({ agent, status }) => {
+      if (status !== 'idle' || !deferred.delete(agent)) return
+      void threads
+        .advanceQueue(agent)
+        .then((ready) => {
+          if (ready && agent.status === 'idle' && !abort.signal.aborted) agent.wake()
+        })
+        .catch(() => ctx.logger.warn('队列已暂停。请核对接收方后继续。'))
+    },
+    { global: true },
+  )
   const mailbox = new LiveMailbox(
     [claudeLive(), codexLive()],
     (sid) => {
@@ -440,21 +484,45 @@ export async function apply(ctx: Context, config: BridgeConfig) {
   ctx.on(
     'agent/pre-step',
     async ({ agent, modelSelection, signal, step, messages }, next) => {
+      const pinned = await threads.verifyDelivery(agent, modelSelection, messages, step)
+      if (pinned === 'defer') {
+        if (step !== 1 || messages.length !== 1 || signal.aborted)
+          throw Error('请在队列中单独继续切换账号后的消息。')
+        agent.inbox.prepend('next-turn', messages[0]!)
+        deferred.add(agent)
+        return { kind: 'reject' }
+      }
       const previous = agent.session.requestHeader()?.config.provider
       if (
         !threads.allowRoute(
           agent,
           modelSelection,
           previous,
-          step === 1 && messages?.some((m) => m.source.kind === 'user'),
+          pinned !== 'ready' && step === 1 && messages?.some((m) => m.source.kind === 'user'),
         )
       ) {
-        ctx.logger.warn('Kernel switch is not authorized for this session.')
-        return { kind: 'reject' }
+        throw Error('队列已暂停，请核对接收账号、所选模型和权限。')
       }
       let decision = await next()
       if (decision.kind !== 'enter' || signal.aborted) return decision
       const inputs = decision.messages.filter((m) => m.source.kind === 'user')
+      if (
+        inputs.some(
+          (m) =>
+            m.source.kind === 'user' &&
+            'rpcId' in m.source &&
+            String(m.source.rpcId).startsWith('bridge-command-'),
+        ) &&
+        (step !== 1 ||
+          inputs.length !== 1 ||
+          decision.messages.some(
+            (m) =>
+              !['user', 'time-context', 'runtime-context', 'skill-catalog', 'model-selection'].includes(
+                m.source.kind,
+              ),
+          ))
+      )
+        throw Error('内核命令请单独发送，不能混入插话或其他请求。')
       const delegation = inputs.some((item) =>
         item.content.some((c) => c.type === 'text' && /\[\[bridge-delegate:[a-f0-9-]{36}\]\]/.test(c.text)),
       )
@@ -478,19 +546,20 @@ export async function apply(ctx: Context, config: BridgeConfig) {
       // the selected spelling only on the addressed, direct user message.
       const first = m.content[0]
       if (typeof m.source.rpcId === 'string' && m.source.rpcId.startsWith('bridge-command-')) {
-        if (!ctx.get('agentBridgeV1', false)?.describe(modelSelection.provider) || first?.type !== 'text')
-          return { kind: 'reject' }
-        if (first.text.startsWith('/kernel:')) {
-          const revision = m.source.rpcId.split('.')[1]
-          if (
-            !revision ||
-            ctx.get('agentBridgeRuntime', false)?.read(agent.id, modelSelection.provider)?.directory !==
-              revision
-          )
-            return { kind: 'reject' }
-        }
+        if (first?.type !== 'text' || m.content.slice(1).some((part) => part.type !== 'image'))
+          throw Error('内核命令内容或附件已变化，请取回后重新选择。')
+        const token = first.text.split(/\s/, 1)[0]!
+        const name = draftName(token)
+        const issue = threads.commandIssue(
+          agent.id,
+          modelSelection.provider,
+          m.source.rpcId,
+          name ? { name, args: !!first.text.slice(token.length).trim() } : undefined,
+          m.content.length - 1,
+        )
+        if (issue) throw Error(issue)
         const text = unwrapCommand(modelSelection.provider, first.text)
-        if (!text) return { kind: 'reject' }
+        if (!text) throw Error('命令目标已变化，请重新选择。')
         const content = [{ ...first, text }, ...m.content.slice(1)]
         return {
           ...decision,

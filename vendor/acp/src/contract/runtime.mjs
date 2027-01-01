@@ -32,6 +32,8 @@ export function runtimeView(adapter, sid) {
   if (adapter.runtimeOwners.get(runtime) !== owner) return null
   const { used, size } = runtime.contextUsage ?? {}
   const live = runtime.connection?.isTransportAvailable === true && !runtime.cancelledSessionRefreshPending
+  const model = runtime.configOptions?.find(o => o.category === 'model' && o.type === 'select')
+  const images = model?.options?.find(o => o.value === model.currentValue)?._meta?.['dsh/images']
   const turn = runtime.promptActive
     ? runtime.promptSignal?.aborted
       ? 'stopping'
@@ -39,9 +41,14 @@ export function runtimeView(adapter, sid) {
     : (runtime.bridgeTurn ?? 'idle')
   return {
     turn,
+    ...(runtime.bridgeReceived && { received: true }),
     followup: runtime.bridgeFollowup ?? 'none',
+    ...(live && typeof runtime.inputImageSupported === 'boolean' && {
+      images: runtime.inputImageSupported && images !== false,
+      ...(images !== undefined && { imageModel: model.currentValue }),
+    }),
     steering: live && runtime.canSteer === true && turn !== 'stopping' && !runtime.activeReview?.bridgeCommand,
-    ...(live && runtime.nativeCommands && { directory:runtime.nativeCommands.connectionId }),
+    ...(live && runtime.nativeCommands && { directory:runtime.nativeCommands.connectionId, commands:runtime.nativeCommands.commands.map(c => c.name.replace(/^\//, '')) }),
     compact: live && !!runtime.nativeCommands?.commands.some((c) => c.name === 'compact' || c.name === '/compact'),
     ...(Number.isSafeInteger(size) && size > 0 && Number.isSafeInteger(used) && used >= 0
       ? { usage: { used, size }, ...(live && runtime.bridgeSample && {sample:runtime.bridgeSample}) }

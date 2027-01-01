@@ -28,7 +28,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
       const state = directory(id).store.getSnapshot()
       const provider = state.current?.provider
       if (!provider || !isBridgeProvider(provider) || state.pending || state.status === 'selecting') return
-      return { binding, provider }
+      return { binding, provider, model: state.current?.model }
     }
     let cache = new WeakMap<
       SessionBinding,
@@ -63,7 +63,10 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
       cache.set(binding, { provider, until: Date.now() + 1500, items })
       return items
     }
-    const picked = new WeakMap<SessionBinding, { provider: string; name: string; connection?: string }>()
+    const picked = new WeakMap<
+      SessionBinding,
+      { provider: string; model?: string; name: string; connection?: string }
+    >()
     const claim = (id: SessionId, value: string): CommandClaim | undefined => {
       const name = draftName(value) ?? parseToken(value)?.name
       if (!name) return
@@ -84,6 +87,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
           if (
             !selected ||
             selected.provider !== provider ||
+            selected.model !== proof.model ||
             sessions.sessionOf(actx) !== selected.binding.session
           )
             return refused(changed)
@@ -93,6 +97,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
             if (
               !now ||
               now.provider !== provider ||
+              now.model !== proof.model ||
               now.binding !== selected.binding ||
               sessions.sessionOf(actx) !== now.binding.session
             )
@@ -101,6 +106,8 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
             if (!connection) return refused('本地预览尚未加载。连接内核后请重新选择。')
             if (!item || connection !== item.connection)
               return refused('当前连接的命令目录已变化，请重新选择。')
+            if (engine(provider) === 'codex' && name === 'compact' && (args.trim() || attachments.length))
+              return refused('当前内核压缩不接受参数或附件，请移除后重试。')
             const text = token + (args ? ' ' + args : '')
             const requestId = ('bridge-command-' + crypto.randomUUID() + '.' + connection) as SessionRequestId
             const result = await now.binding.session.prompt(
@@ -147,7 +154,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
         const [token, connection] = JSON.parse(candidate.value) as [string, string | null]
         const route = parseToken(token)
         if (!selected || !route || route.provider !== selected.provider) return 'handled'
-        picked.set(selected.binding, { ...route, connection: connection ?? undefined })
+        picked.set(selected.binding, { ...route, model: selected.model, connection: connection ?? undefined })
         return { claim: claim(session.sessionId, draftToken(route.name))! }
       },
       async matchClaim({ sessionId }, token) {

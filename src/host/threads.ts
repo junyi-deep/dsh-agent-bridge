@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type {} from '@deepseek-ai/dsh-agent-team'
 import { batches, report } from './delegation-history.ts'
 import { rememberedEffort } from '#bridge-acp'
@@ -7,7 +8,7 @@ import type { ProfileIdentity } from '../shared/profiles.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
-import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, fileHandleText, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Line, Link, ThreadRow, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import type {} from '@deepseek-ai/dsh-session-reference'
@@ -40,7 +41,35 @@ declare module '@deepseek-ai/dsh-llm' {
 }
 
 type Agent = Awaited<ReturnType<NativeHost['agent']>>
-type Target = { provider: string; model: string }
+type Target = { provider: string; model: string; reasoningEffort?: string }
+export const delivery = z.strictObject({
+  workspace: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  reasoningEffort: z.string().optional(),
+  identity: z.string().optional(),
+  deferredFrom: z.string().optional(),
+  handoff: z.boolean().optional(),
+})
+type Delivery = z.infer<typeof delivery>
+type Receipts = {
+  get(key: string): Delivery | undefined
+  put(key: string, value: Delivery): Promise<void>
+  delete(key: string): Promise<boolean>
+}
+const receiptKey = (sid: string, rpcId: string) => JSON.stringify([sid, rpcId])
+const requestOf = (m: UserMessage) =>
+  m.source.kind === 'user' &&
+  'rpcId' in m.source &&
+  (!m.source.principal || m.source.principal.kind === 'owner')
+    ? m.source.rpcId
+    : undefined
+const identityHash = (p?: ProfileIdentity) =>
+  p &&
+  createHash('sha256')
+    .update(JSON.stringify(identityKey(p)))
+    .digest('hex')
+const paused = () => Error('队列已暂停。接收方、模型或授权已变化，请核对后继续，或取回待发消息。')
 type HistoryGrant = { key: string; source: ProfileIdentity; target: ProfileIdentity }
 type Admission = { rpcId?: string; scope: HistoryGrant; decision?: 'once' | 'remember' | 'auto' | 'none' }
 function identityKey(p: ProfileIdentity) {
@@ -120,6 +149,35 @@ type Links = {
 }
 const maxDepth = 24
 
+// Attempts are for the owner's timeline only. Never use them for context,
+// delegation, session links, or native fork points.
+function incompleteReplies(events: readonly SessionEvent[]) {
+  const replies = new Map<string, NonNullable<ThreadsResult['incomplete']>[number]>()
+  for (const e of events) {
+    if (e.type !== 'assistant/attempt' && e.type !== 'assistant/message') continue
+    const { turn, step } = e.data
+    const key = turn + '/' + step
+    if (e.type === 'assistant/message' && !e.data.interrupted) {
+      replies.delete(key)
+      continue
+    }
+    const text =
+      e.type === 'assistant/message'
+        ? deliveryText(e.data.message.content)
+        : e.data.stream
+            .flatMap((record) =>
+              record.type === 'text-chunks'
+                ? record.texts
+                : record.type === 'chunk' && record.chunk.type === 'text-delta'
+                  ? [record.chunk.text]
+                  : [],
+            )
+            .join('')
+    if (text.trim()) replies.set(key, { turn, step, time: e.time, seq: e.seq, text })
+  }
+  return [...replies.values()]
+}
+
 export function visibleLines(events: readonly SessionEvent[], showProvider = false) {
   const lines: Line[] = []
   for (const event of events) {
@@ -131,7 +189,7 @@ export function visibleLines(events: readonly SessionEvent[], showProvider = fal
         .trim()
       if (text) lines.push({ seq, time, text, role: 'user' })
     }
-    if (event.type === 'assistant/message') {
+    if (event.type === 'assistant/message' && !event.data.interrupted) {
       const text = deliveryText(event.data.message.content)
       const provider = showProvider && event.data.message.source?.provider
       if (text) lines.push({ seq, time, text, role: 'assistant', ...(provider ? { provider } : {}) })
@@ -187,6 +245,8 @@ export class Threads {
     {
       rpcId?: string
       entered: number
+      through?: number
+      requiresGrant?: boolean
       from: number
       digest: string
       scope: HistoryGrant
@@ -206,7 +266,339 @@ export class Threads {
     private host: NativeHost,
     private signal: AbortSignal,
     private links: Links,
+    private receipts?: Receipts,
   ) {}
+
+  // A queued switch cannot claim a slot until the previous writer is idle.
+  // Keep only the recipient durable. Restart must never resurrect consent.
+  private queued = new Map<
+    string,
+    {
+      from: number
+      through: number
+      digest: string
+      scope: HistoryGrant
+      decision: NonNullable<Admission['decision']>
+      plan: NonNullable<ThreadsResult['switch']>
+    }
+  >()
+
+  private reviewed = new WeakMap<Agent, string>()
+  private async uncertainty(agent: Agent, provider: string) {
+    if (route(provider) === 'dsh') return
+    const key = await this.ctx.get('agentBridgeRuntime', false)?.uncertain?.(agent.id, provider)
+    if (key)
+      return createHash('sha256')
+        .update(JSON.stringify([agent.id, provider, key]))
+        .digest('hex')
+  }
+  private async deliveryStatus(
+    input: Extract<ThreadsRequest, { action: 'delivery' | 'review' }>,
+  ): Promise<ThreadsResult> {
+    const { sid } = input
+    const agent = this.ctx.agents.get(sid as SessionId)
+    const provider = agent?.model.current()?.provider
+    if (
+      !agent ||
+      !provider ||
+      agent.session.header.origin !== undefined ||
+      !this.ctx.workspaceRegistry.list().some((w) => this.inWorkspace(sid, w.id))
+    )
+      return invalid('请先打开工作区会话。')
+    const review = agent.status === 'idle' ? await this.uncertainty(agent, provider) : undefined
+    if (input.action === 'review') {
+      if (!review || review !== input.revision || agent.status !== 'idle')
+        return invalid('任务已变化，请重新核对。')
+      this.reviewed.set(agent, review)
+      return { ok: true, note: '已复核。可以继续队列或发送新消息。' }
+    }
+    const waiting = agent.inbox.nextTurn.filter((m) => requestOf(m)).map((m) => m.id)
+    if (review && this.reviewed.get(agent) !== review)
+      return { ok: true, waiting, review, note: '上次请求结果未确认。请先检查轨迹和原线程，避免重复执行。' }
+    const runtime = this.ctx.get('agentBridgeRuntime', false)?.read(sid, provider)
+    const paused = agent.status === 'idle' && waiting.length > 0
+    const state = runtime?.turn
+    const status =
+      state === 'cancelled'
+        ? '已停止。停止不会撤销已写入的文件，请另核对工具和子任务。'
+        : state === 'stopping'
+          ? '已请求停止，等待内核确认。'
+          : state === 'finished'
+            ? '内核已完成本轮。'
+            : state === 'unknown'
+              ? '请求结果未确认，请先核对原线程和轨迹。'
+              : runtime?.received
+                ? '当前轮内核已接收。'
+                : agent.status === 'running'
+                  ? '等待内核确认。'
+                  : ''
+    const queue = waiting.length ? (paused ? '队列暂停' : '已排队') + ' · ' + waiting.length : ''
+    return { ok: true, note: status + queue, waiting }
+  }
+
+  private pins = new Map<string, Delivery>()
+  private readPin(sid: string, id: string) {
+    const key = receiptKey(sid, id)
+    return this.receipts ? this.receipts.get(key) : this.pins.get(key)
+  }
+
+  async retire(sid: string, message: UserMessage) {
+    const id = requestOf(message)
+    if (!id) return
+    const key = receiptKey(sid, id)
+    this.queued.delete(key)
+    if (this.receipts) await this.receipts.delete(key)
+    else this.pins.delete(key)
+  }
+
+  commandIssue(
+    sid: string,
+    provider: string,
+    rpcId: string,
+    command: { name: string; args: boolean } | undefined,
+    attachments: number,
+  ) {
+    const runtime = this.ctx.get('agentBridgeRuntime', false)?.read(sid, provider)
+    const kernel = this.ctx.get('agentBridgeV1', false)?.describe(provider)
+    if (
+      !kernel ||
+      !command ||
+      !runtime?.directory ||
+      !runtime.commands?.includes(command.name) ||
+      rpcId.split('.')[1] !== runtime.directory ||
+      !/^bridge-command-[a-f0-9-]{36}\.[a-f0-9-]{36}$/i.test(rpcId)
+    )
+      return '内核命令或连接已变化，请重新选择。'
+    if (kernel.engine === 'codex' && command.name === 'compact' && (command.args || attachments))
+      return '当前内核压缩不接受参数或附件，请移除后重试。'
+  }
+
+  private attachmentIssue(
+    agent: Agent,
+    target: Target,
+    parts: readonly ({ image: string } | { receipt: string } | UserMessage['content'][number])[],
+    command: boolean,
+  ) {
+    const runtime = this.ctx.get('agentBridgeRuntime', false)?.read(agent.id, target.provider)
+    for (const part of parts) {
+      const staged =
+        'receipt' in part
+          ? this.ctx.get('fileUploads', false)?.resolve(agent, part.receipt as never)
+          : 'image' in part
+            ? { type: 'image' as const, mediaType: part.image }
+            : part
+      if (!staged) return '上传已失效，请重新上传附件后发送。'
+      if (staged.type === 'file') {
+        if (command) return '内核命令不能带上传文件，请移除文件后重试。'
+        const handle = this.ctx.agents.withInitiator(agent, () =>
+          this.ctx.llm.fileRequestText(staged.attachment),
+        )
+        if (handle === fileHandleText(staged.attachment, undefined))
+          return '工作区无法访问上传副本，请移除文件或改用可访问的路径。'
+      }
+      if (staged.type === 'image') {
+        const mime = 'mediaType' in staged ? staged.mediaType : staged.attachment.mediaType
+        if (
+          !/^image\/(png|jpeg|gif|webp)$/.test(mime) ||
+          (runtime?.images === false &&
+            (!runtime.imageModel ||
+              target.model === runtime.imageModel ||
+              target.model === 'dsh-acp:current-config'))
+        )
+          return '所选模型或内核不支持此图片，请改选模型或移除图片。'
+      }
+    }
+  }
+
+  private async admit(input: Extract<ThreadsRequest, { action: 'admit' }>) {
+    const result = await this.accountRequest(input)
+    const { sid, rpcId } = input
+    if (!rpcId || !result.ok || result.switch) return result
+    const agent = this.ctx.agents.get(sid as SessionId)
+    const current = agent?.model.current()
+    if (!agent || !current || route(current.provider) === 'dsh') return result
+    const key = receiptKey(sid, rpcId)
+    const waiting = this.queued.get(key)
+    const { provider, model, reasoningEffort } = waiting
+      ? {
+          provider: waiting.scope.target.provider,
+          model: waiting.plan.model,
+          reasoningEffort: current.reasoningEffort,
+        }
+      : current
+    const workspace = this.ctx.workspaceRegistry.list().find((w) => w.sessionIds.includes(agent.id))
+    const profile = this.ctx.get('bridgeProfiles', false)?.lookup?.(provider)
+    if (!workspace || (profile && !profile.available)) return invalid('接收方已变化，请重新核对。')
+    const pin = {
+      provider,
+      model,
+      reasoningEffort,
+      workspace: workspace.id,
+      identity: identityHash(profile),
+      deferredFrom: waiting?.scope.source.provider,
+      handoff: waiting ? waiting.decision !== 'none' : this.singleUse.get(sid)?.rpcId === rpcId,
+    }
+    if (this.receipts) await this.receipts.put(key, pin)
+    else this.pins.set(key, pin)
+    if (input.attachments?.length)
+      result.note =
+        '已排队。图片作为模型输入，上传文件提供只读副本路径。原路径仅作引用，工具是否读取请查看轨迹。'
+    return result
+  }
+
+  // A queue splice is observable by DSH before the provider is called.
+  // Throwing at pre-step returns the claim to DSH. A plain 'reject' drops it.
+  async verifyDelivery(agent: Agent, target: Target, messages: readonly UserMessage[], step = 1) {
+    if (step === 1 && agent.session.header.origin === undefined) {
+      const review = await this.uncertainty(agent, target.provider)
+      if (
+        review &&
+        (this.reviewed.get(agent) !== review || !messages.some((m) => requestOf(m) && m.content.length))
+      )
+        throw Error('上次请求结果未确认。请先核对原线程和轨迹。')
+    }
+    const inputs = messages.filter((m) => m.source.kind === 'user')
+    if (step === 1 && inputs.length > 1) {
+      const active = this.ctx.get('agentBridgeKernelSwitch', false)?.active(agent.id)
+      const sharing =
+        active &&
+        active.share_from !== null &&
+        !agent.session
+          .snapshotEvents()
+          .some(
+            (e) =>
+              e.type === 'user/message' &&
+              e.data.source.kind === 'bridge-switch' &&
+              e.data.source.seq === active.entered_at,
+          )
+      if (sharing || this.singleUse.has(agent.id)) throw Error('请在队列中单独发送已确认交接的消息。')
+    }
+    const profiles = this.ctx.get('bridgeProfiles', false)
+    let pinned = 0
+    for (const input of inputs) {
+      const id = requestOf(input)
+      const pin = id && this.readPin(agent.id, id)
+      if (!pin) continue
+      if (
+        pin.handoff &&
+        !this.queued.has(receiptKey(agent.id, id!)) &&
+        this.singleUse.get(agent.id)?.rpcId !== id
+      )
+        throw paused()
+      if (pin.provider !== target.provider && pin.deferredFrom === target.provider && inputs.length === 1) {
+        if (!this.queued.has(receiptKey(agent.id, id!))) throw paused()
+        return 'defer'
+      }
+      if (
+        pin.provider !== target.provider ||
+        pin.model !== target.model ||
+        pin.reasoningEffort !== target.reasoningEffort ||
+        !this.inWorkspace(agent.id, pin.workspace)
+      )
+        throw paused()
+      if (pin.identity) {
+        await profiles?.manager?.verifyRecipient?.(pin.provider)
+        const profile = profiles?.lookup?.(pin.provider)
+        if (!profile?.available || identityHash(profile) !== pin.identity) throw paused()
+      }
+      const issue = this.attachmentIssue(
+        agent,
+        target,
+        input.content,
+        String(id).startsWith('bridge-command-'),
+      )
+      if (issue) throw Error(issue)
+      if (!this.host.resolveSelection(pin.provider, await this.host.models(pin.provider), pin.model))
+        throw paused()
+      pinned++
+    }
+    return pinned && pinned === inputs.length ? 'ready' : 'unchecked'
+  }
+
+  async advanceQueue(agent: Agent) {
+    const { id: sid, session } = agent
+    const first = agent.inbox.nextTurn[0]
+    const id = first && requestOf(first)
+    const pending = id && this.queued.get(receiptKey(sid, id))
+    const pin = id && this.readPin(sid, id)
+    const store = this.ctx.get('agentBridgeKernelSwitch', false)
+    if (!id || !pending || !pin || !store || this.busy.has(sid)) return false
+    const { scope, plan, from, through, digest, decision } = pending
+    const { provider, model, workspace, reasoningEffort } = pin
+    const profiles = this.ctx.get('bridgeProfiles', false)
+    const entered = session.seq
+    const current = (selection?: Target) => {
+      const recipient = profiles?.lookup?.(provider)
+      const origin = store.identity(sid, scope.source.provider)
+      return (
+        !this.signal.aborted &&
+        this.ctx.agents.get(sid) === agent &&
+        this.inWorkspace(sid, workspace) &&
+        agent.status === 'idle' &&
+        agent.inbox.nextTurn[0] === first &&
+        !agent.inbox.nextStep.length &&
+        this.queued.get(receiptKey(sid, id)) === pending &&
+        session.seq === entered + Number(!!selection) &&
+        agent.model.current()?.provider === (selection?.provider ?? scope.source.provider) &&
+        !!origin &&
+        !!recipient?.available &&
+        direction(origin, recipient).key === scope.key &&
+        (decision !== 'auto' || store.grants().some((g) => g.key === scope.key)) &&
+        (!selection || (selection.model === model && selection.reasoningEffort === reasoningEffort))
+      )
+    }
+    if (!current()) return false
+    this.busy.add(sid)
+    try {
+      await profiles?.manager?.verifyRecipient?.(provider)
+      const target = { provider, model, ...(reasoningEffort && { reasoningEffort }) }
+      const latest = store.preview(agent, workspace, target)
+      if (
+        latest.model !== model ||
+        latest.resume !== plan.resume ||
+        latest.from > from ||
+        !this.host.resolveSelection(provider, await this.host.models(provider), model)
+      )
+        return false
+      const children = await this.ctx.subagents.listDescendants(sid, this.signal)
+      const native = await this.ctx.get('agentBridgeChildren', false)?.list(sid)
+      if (
+        children.some((c) => c.kind === 'child' && c.activity === 'running') ||
+        native?.some((c) => ['running', 'waiting', 'cancelling'].includes(c.state))
+      )
+        return false
+      await store.change(
+        agent,
+        workspace,
+        target,
+        {
+          revision: latest.revision,
+          destination: scope.target,
+          from,
+          digest,
+          share: false,
+          grant: decision === 'remember' || decision === 'auto' ? scope.key : undefined,
+          remember: decision === 'remember' ? scope : undefined,
+        },
+        current,
+      )
+      if (decision !== 'none')
+        this.singleUse.set(sid, {
+          rpcId: id,
+          entered,
+          scope,
+          plan,
+          from,
+          through,
+          digest,
+          requiresGrant: decision === 'remember' || decision === 'auto',
+        })
+      this.queued.delete(receiptKey(sid, id))
+      return true
+    } finally {
+      this.busy.delete(sid)
+    }
+  }
 
   private async lines(sid: string, showProvider = false) {
     const snapshot = await this.ctx.sessionQuery.readSurface(sid as SessionId)
@@ -258,6 +650,67 @@ export class Threads {
     const agent = await this.host.agent(sid)
     const current = agent.model.current()
     if (!current || agent.session.header.origin !== undefined) return invalid('请先选择主会话内核。')
+    const live = this.ctx.get('agentBridgeRuntime', false)?.read(sid, current.provider)
+    if (
+      live?.turn === 'stopping' ||
+      (agent.status === 'idle' &&
+        agent.inbox.nextTurn.length &&
+        agent.session.snapshotEvents().findLast((e) => e.type === 'turn/end')?.data.reason.kind === 'aborted')
+    )
+      return invalid('停止后队列已暂停。请先继续或清空队列，草稿已保留。')
+    if (agent.status === 'idle') {
+      const review = await this.uncertainty(agent, current.provider)
+      if (review && this.reviewed.get(agent) !== review)
+        return invalid('上次请求结果未确认。请先核对原线程和轨迹，草稿已保留。')
+    }
+    if (input.rpcId?.startsWith('bridge-command-')) {
+      const issue = this.commandIssue(
+        sid,
+        current.provider,
+        input.rpcId,
+        input.command,
+        input.attachments?.length ?? 0,
+      )
+      if (issue) return invalid(issue)
+      const account = this.account(sid, current.provider)
+      if (account && account.target?.provider !== current.provider)
+        return invalid('接收账号已变化，请在切换后重新选择内核命令。')
+      if (this.singleUse.has(sid)) return invalid('请先用原消息完成交接，再发送内核命令。')
+    }
+    if (input.attachments?.length) {
+      const provider =
+        input.mode === 'steer'
+          ? current.provider
+          : (this.account(sid, current.provider)?.target?.provider ?? current.provider)
+      const issue = this.attachmentIssue(
+        agent,
+        { provider, model: current.model },
+        input.attachments,
+        !!input.rpcId?.startsWith('bridge-command-'),
+      )
+      if (issue) return invalid(issue)
+    }
+    if (input.mode === 'steer') {
+      const runtime = this.ctx.get('agentBridgeRuntime', false)?.read(sid, current.provider)
+      if (input.queuedId) {
+        const queued = agent.inbox.nextTurn.find((m) => m.id === input.queuedId)
+        const queuedRequest = queued && requestOf(queued)
+        if (
+          !queued ||
+          !queuedRequest ||
+          queuedRequest.startsWith('bridge-command-') ||
+          (await this.verifyDelivery(agent, current, [queued])) !== 'ready'
+        )
+          return invalid('接收方不同或无法核对，保留原队列。')
+      }
+      if (!runtime || runtime.turn !== 'running' || !runtime.steering)
+        return {
+          ok: true,
+          mode: 'queue',
+          note: '内核暂不支持实时插话或正在等待答复，已排队，当前任务继续运行。',
+        }
+      return { ok: true, mode: 'steer', note: '已提交插话，等待内核确认。' }
+    }
     const prior = this.account(sid, current.provider)
     try {
       if (prior) await this.ctx.get('bridgeProfiles', false)?.manager?.verifyDefault?.(prior.source)
@@ -327,7 +780,12 @@ export class Threads {
       // the same direction and immutable excerpt before accepting a new ID.
       if (direction(pending.scope.source, target).key !== pending.scope.key)
         return invalid('接收账号已变化，请重新选择。')
-      if (pending.rpcId && pending.rpcId === input.rpcId && !input.decision) return { ok: true, account }
+      if (
+        pending.rpcId &&
+        !input.decision &&
+        (pending.rpcId === input.rpcId || agent.inbox.nextTurn.some((m) => requestOf(m) === pending.rpcId))
+      )
+        return { ok: true, account }
       pending.rpcId = undefined
       if (!input.decision)
         return { ok: true, account: { ...account, source: pending.scope.source }, switch: pending.plan }
@@ -348,6 +806,47 @@ export class Threads {
     const stable = source.persistent && target.persistent
     if (input.decision === 'remember' && !stable) return invalid('该账号只支持单次授权。')
     let decision: Admission['decision'] = input.decision
+    if (
+      input.rpcId &&
+      (agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length)
+    ) {
+      if (
+        !this.host.resolveSelection(target.provider, await this.host.models(target.provider), current.model)
+      )
+        return invalid('所选模型在目标账号下不可用。请改选模型。')
+      const parked = store.parked(sid).find((row) => row.provider === target.provider)
+      const from = Math.max(parked?.nativeId ? parked.left : 0, store.active(sid)?.entered_at ?? 0)
+      const through = agent.session.seq
+      const lines = (await this.lines(sid)).filter(
+        (l) => l.seq >= from && l.seq < through && transferable(l, store),
+      )
+      const digest = anchor(lines)
+      const revision = createHash('sha256')
+        .update(JSON.stringify([scope.key, digest, current, parked]))
+        .digest('hex')
+      const excerpt = packHistory(lines)
+      const plan = {
+        model: current.model,
+        revision,
+        resume: !!parked?.nativeId,
+        messages: JSON.parse(excerpt).length as number,
+        excerpt,
+      }
+      if (!decision && plan.messages && (!stable || !store.grants().some((g) => g.key === scope.key)))
+        return { ok: true, account, switch: plan }
+      if (decision && input.revision !== revision) return invalid('排队期间历史已变化，请重新确认。')
+      if (this.account(sid, current.provider)?.target?.provider !== target.provider)
+        return invalid('接收方已变化，请重新核对。')
+      this.queued.set(receiptKey(sid, input.rpcId), {
+        scope,
+        from,
+        through,
+        plan,
+        digest,
+        decision: decision ?? (plan.messages ? 'auto' : 'none'),
+      })
+      return { ok: true, account }
+    }
     if (!decision || !input.revision) {
       const preview = await this.changeKernel({ action: 'switch-preview', ...request }, { scope })
       if (!preview.switch) return preview
@@ -422,10 +921,18 @@ export class Threads {
         .update(plan.revision + digest + (admission?.scope.key ?? ''))
         .digest('hex')
       if (!current()) return invalid('会话已变化，请重新选择内核。')
+      const excerpt = packHistory(context)
+      const preview = {
+        revision,
+        model: plan.model,
+        resume: plan.resume,
+        messages: JSON.parse(excerpt).length as number,
+        excerpt,
+      }
       if (input.action === 'switch-preview') {
         return {
           ok: true,
-          switch: { revision, model: plan.model, resume: plan.resume, messages: context.length },
+          switch: preview,
         }
       }
       if (input.revision !== revision) return invalid('历史或绑定已变化，请重新选择内核。')
@@ -468,7 +975,7 @@ export class Threads {
           from,
           digest,
           scope: admission.scope,
-          plan: { revision, model: plan.model, resume: plan.resume, messages: context.length },
+          plan: preview,
         })
       return { ok: true, sid }
     } catch (error) {
@@ -658,6 +1165,7 @@ export class Threads {
 
   async run(input: ThreadsRequest): Promise<ThreadsResult> {
     try {
+      if (input.action === 'delivery' || input.action === 'review') return await this.deliveryStatus(input)
       if (input.action === 'reserve') {
         try {
           reserve(input.sid, input.tokens, this.grants, input.rpcId)
@@ -667,6 +1175,7 @@ export class Threads {
         }
       }
       if (input.action === 'abandon') {
+        this.queued.delete(receiptKey(input.sid, input.rpcId))
         for (const [key, grant] of this.grants)
           if (grant.sid === input.sid && grant.rpcId === input.rpcId) this.grants.delete(key)
         const pending = this.singleUse.get(input.sid)
@@ -714,7 +1223,7 @@ export class Threads {
           return invalid('保存未确认，请检查会话当前的模型。')
         return { ok: true }
       }
-      if (input.action === 'admit') return await this.accountRequest(input)
+      if (input.action === 'admit') return await this.admit(input)
       if (input.action === 'switch-preview' || input.action === 'switch')
         return await this.changeKernel(input)
       if (input.action === 'native' || input.action === 'fork') return await this.native(input)
@@ -854,6 +1363,7 @@ export class Threads {
         const visible = visibleLines(events)
         return {
           ok: true,
+          incomplete: incompleteReplies(events),
           transfers: events.flatMap((e) =>
             e.type === 'user/message' && e.data.source.kind === 'bridge-switch'
               ? [{ seq: e.seq, time: e.time, summary: e.data.source.summary }]
@@ -1123,6 +1633,7 @@ export class Threads {
     const active = switcher?.active?.(agent.id)
     const slot =
       pending?.rpcId &&
+      (!pending.requiresGrant || switcher?.grants().some((g) => g.key === pending.scope.key)) &&
       pending.entered === active?.entered_at &&
       !signal.aborted &&
       input.source.kind === 'user' &&
@@ -1143,7 +1654,10 @@ export class Threads {
         )
     ) {
       const lines = (await this.lines(agent.id)).filter(
-        (l) => l.seq >= slot.share_from! && l.seq < slot.entered_at && transferable(l, switcher!),
+        (l) =>
+          l.seq >= slot.share_from! &&
+          l.seq < (pending?.through ?? slot.entered_at) &&
+          transferable(l, switcher!),
       )
       const grant = slot.grant_key ? switcher?.grants().find((g) => g.key === slot.grant_key) : pending?.scope
       const recipient = this.ctx.get('bridgeProfiles', false)?.lookup?.(selected.provider)

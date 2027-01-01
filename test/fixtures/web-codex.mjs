@@ -41,6 +41,12 @@ for await (const line of createInterface({ input: process.stdin })) {
       method: 'thread/settings/updated',
       params: { threadId: params.threadId, threadSettings: { approvalPolicy, sandboxPolicy: sandbox } },
     })
+  } else if (method === 'turn/interrupt') {
+    result({})
+    emit({
+      method: 'turn/completed',
+      params: { threadId: params.threadId, turn: { id: params.turnId, status: 'interrupted' } },
+    })
   } else if (method === 'turn/start') {
     const { threadId, input } = params
     const turnId = randomUUID()
@@ -61,6 +67,10 @@ for await (const line of createInterface({ input: process.stdin })) {
     const event = (method, data) => emit({ method, params: { turnId, threadId, ...data } })
     result({ turn: { id: turnId } })
     event('turn/started', { turn: { id: turnId } })
+    if (input.some((part) => part.text?.trim() === 'web-hold')) {
+      event('item/agentMessage/delta', { itemId: randomUUID(), delta: 'Web pending response' })
+      continue
+    }
     event('item/started', { item })
     const status =
       JSON.stringify(input).includes('Beta no history') && !JSON.stringify(input).includes('Back on Alpha')

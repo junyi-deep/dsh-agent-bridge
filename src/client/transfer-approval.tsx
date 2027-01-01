@@ -4,15 +4,23 @@ import { createPortal } from 'react-dom'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import type { ManagerRow } from '../shared/manager.ts'
 import type { ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
-import { Action } from './action.tsx'
+import { Action, Disclosure } from './action.tsx'
 import { IconAction } from './glyph.tsx'
 import { names } from '../shared/schema.ts'
 import { accountAlias, providerLabel } from '../shared/profiles.ts'
+import { draftName } from '../shared/native-command.ts'
+import { DeliveryStatus } from './delivery.tsx'
 import { guardSubmissions } from './session-submission.ts'
 
 type Decision = 'once' | 'remember' | 'none'
 type Account = NonNullable<ThreadsResult['account']>
-type Props = { session: ISession; remote: BridgeRemote; onError: (message: string) => void }
+type Props = {
+  locked: boolean
+  zh: boolean
+  session: ISession
+  remote: BridgeRemote
+  onError: (message: string) => void
+}
 const offline = '未收到确认。请检查连接和会话状态，草稿已保留。'
 
 function useSubmissionApproval(
@@ -23,12 +31,13 @@ function useSubmissionApproval(
 ) {
   const sid = session.sessionId
   const choose = useRef<(decision?: Decision) => void>(undefined)
+  const [status, setStatus] = useState('')
   const [challenge, setChallenge] = useState(false)
   useLayoutEffect(() => {
     const lifetime = new AbortController()
     const stop = guardSubmissions(
       session,
-      async (signal, rpcId, tokens) => {
+      async (signal, rpcId, tokens, draft) => {
         const abort = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal
         const call = async (input: ThreadsRequest) => {
           const r = await remote.threads(input, abort)
@@ -37,9 +46,31 @@ function useSubmissionApproval(
         }
         try {
           onError('')
+          setStatus('')
           if (tokens) await call({ action: 'reserve', sid, rpcId, tokens })
-          const next = await call({ action: 'admit', sid, rpcId })
-          if (!next.switch) return
+          const attachments = draft?.content
+            ?.filter((c) => c.type !== 'text')
+            .map((c) => (c.type === 'file' ? { receipt: c.receiptId } : { image: c.mediaType }))
+          const first = draft?.content?.[0]
+          const text = first?.type === 'text' && rpcId?.startsWith('bridge-command-') ? first.text : ''
+          const token = text.split(/\s/, 1)[0]!
+          const name = draftName(token)
+          const command = name ? { name, args: !!text.slice(token.length).trim() } : undefined
+          const request = {
+            command,
+            attachments,
+            action: 'admit' as const,
+            sid,
+            rpcId,
+            mode: draft?.mode,
+            queuedId: draft?.queuedId,
+          }
+          const next = await call(request)
+          if (!next.switch)
+            return {
+              mode: next.mode ?? ('queue' as const),
+              note: next.note ?? '已提交至 DSH 队列，等待内核确认。',
+            }
           if (choose.current || abort.aborted) return '已取消发送。'
           const plan = next.switch
           const decision = await new Promise<Decision | undefined>((resolve) => {
@@ -55,8 +86,9 @@ function useSubmissionApproval(
           })
           setChallenge(false)
           if (!decision || abort.aborted) return '已取消发送。'
-          const confirmed = await call({ action: 'admit', sid, rpcId, decision, revision: plan.revision })
+          const confirmed = await call({ ...request, decision, revision: plan.revision })
           if (confirmed.switch) throw Error('账号已变化，请重新核对。')
+          return { mode: 'queue' as const, note: '已提交至 DSH 队列，等待内核确认。' }
         } catch (error) {
           // Admission precedes DSH prompt dispatch, so the session's promptError
           // may never update. Keep the repair action next to the selected kernel.
@@ -69,6 +101,7 @@ function useSubmissionApproval(
         void remote.threads({ action: 'abandon', sid, rpcId }).catch(() => {})
       },
       onError,
+      setStatus,
     )
     return () => {
       lifetime.abort()
@@ -76,7 +109,18 @@ function useSubmissionApproval(
     }
   }, [session, remote, sid, onError])
 
-  return { challenge, decide: (answer?: Decision) => choose.current?.(answer) }
+  return { status, challenge, decide: (answer?: Decision) => choose.current?.(answer) }
+}
+
+export function ExcerptPreview({ excerpt }: { excerpt: string }) {
+  return (
+    <details>
+      <Disclosure title="预览发送内容">预览摘录 · {excerpt.length} 字符</Disclosure>
+      <pre style={{ maxHeight: '25vh', overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+        {excerpt}
+      </pre>
+    </details>
+  )
 }
 
 function TransferDecision({
@@ -101,9 +145,10 @@ function TransferDecision({
         {names[target.kernel as keyof typeof names]} · {plan.resume ? '恢复已绑定线程' : '建立独立线程'}
       </p>
       <small>
-        将从当前账号的 {plan.messages} 条可见消息中摘录最多 12,000
-        字符，只传对话文字。排除工具、附件、审批和检测到的凭据。授权不会改变工具权限。
+        将发送 {plan.messages}{' '}
+        条消息的文字摘录，省略号表示截断。排除工具、附件、审批和检测到的凭据。授权不会改变工具权限。
       </small>
+      <ExcerptPreview excerpt={plan.excerpt} />
       <Action title="仅随这条消息传递摘录" onClick={() => decide('once')}>
         仅本次允许
       </Action>
@@ -122,11 +167,11 @@ function TransferDecision({
   )
 }
 
-export function TransferApproval({ session, remote, onError }: Props) {
+export function TransferApproval({ session, remote, onError, locked, zh }: Props) {
   const [view, setView] = useState<ThreadsResult>()
   const [rows, setRows] = useState<ManagerRow[]>([])
   const panel = useRef<HTMLDivElement>(null)
-  const { decide, challenge } = useSubmissionApproval(session, remote, setView, onError)
+  const { status, decide, challenge } = useSubmissionApproval(session, remote, setView, onError)
   const account = view?.account
   const plan = view?.switch
   const close = () => decide()
@@ -156,6 +201,7 @@ export function TransferApproval({ session, remote, onError }: Props) {
     accountAlias(rows, a) + ' · ' + providerLabel(a.accountProvider) + ' · 配置 ' + a.provider.slice(-6)
   return (
     <>
+      <DeliveryStatus session={session} remote={remote} locked={locked} note={status} zh={zh} />
       {challenge &&
         account?.target &&
         plan &&
