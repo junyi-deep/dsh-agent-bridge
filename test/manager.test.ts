@@ -10,6 +10,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -1233,53 +1235,61 @@ test('custom program status returns only valid disabled IDs and omits launch fie
   assert.deepEqual((config.read().agents as Record<string, unknown>).lab, hidden)
 })
 
-test('shutdown waits for the owned login process to exit before another activation', async (t) => {
-  const { dir, manager } = fixture(t)
-  const kernel = 'codex'
-  const file = join(dir, 'login-pid')
-  command(
-    join(dir, binary(kernel)),
-    `
-    if (process.argv.includes('--version')) console.log('codex-cli 1.0.0')
-    else if (process.argv.includes('status')) console.log('Logged in using ChatGPT')
-    else {
-      require('node:fs').writeFileSync(${JSON.stringify(file)}, String(process.pid))
-      setTimeout(() => {}, 15000)
+for (const helper of [false, true]) {
+  const name = helper ? 'login helper sharing the job pipes' : 'owned login process'
+  test('shutdown releases the ' + name + ' before another activation', async (t) => {
+    const { dir, manager } = fixture(t)
+    const kernel = 'codex'
+    const ready = join(dir, 'ready.json')
+    const login = join(dir, 'login.cjs')
+    // Publish from the actual listener, only once the entire record is readable.
+    writeFileSync(
+      login,
+      `
+      const fs = require('node:fs')
+      const ready = ${JSON.stringify(ready)}
+      const server = require('node:net').createServer()
+      server.listen(0, '127.0.0.1', () => {
+        fs.writeFileSync(ready + '.tmp', JSON.stringify({ pid: process.pid, port: server.address().port }))
+        fs.renameSync(ready + '.tmp', ready)
+      })
+      setTimeout(() => process.exit(0), 15000)
+    `,
+    )
+    command(
+      join(dir, binary(kernel)),
+      `
+      if (process.argv.includes('--version')) console.log('codex-cli 1.0.0')
+      else if (process.argv.includes('status')) console.log('Logged in using ChatGPT')
+      else if (${helper}) require('node:child_process').spawn(process.execPath, [${JSON.stringify(login)}], {stdio:'inherit'})
+      else require(${JSON.stringify(login)})
+    `,
+    )
+    await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
+    await issue(manager, { action: 'login', kernel })
+    for (let i = 0; i < 250 && !existsSync(ready); i++) await pause(20)
+    const { pid, port } = JSON.parse(readFileSync(ready, 'utf8'))
+    assert.ok(Number.isInteger(pid) && pid > 0)
+    assert.ok(Number.isInteger(port) && port > 0)
+    const start = performance.now()
+    await manager.dispose()
+    assert.ok(performance.now() - start < 5000, 'shutdown must interrupt the job before its normal exit')
+    // Reuse the same login callback address immediately, without a retry.
+    const replacement = createServer()
+    replacement.listen(port, '127.0.0.1')
+    await once(replacement, 'listening')
+    replacement.close()
+    assert.equal(row(await manager.request({ action: 'list' }), kernel).busy, undefined)
+    // The OS may still list a dead grandchild until its new parent reaps it.
+    for (let i = 0; i < 100; i++) {
+      try {
+        process.kill(pid, 0)
+      } catch (error) {
+        assert.equal((error as NodeJS.ErrnoException).code, 'ESRCH')
+        return
+      }
+      await pause(10)
     }
-  `,
-  )
-  await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
-  await issue(manager, { action: 'login', kernel })
-  for (let i = 0; i < 200 && !existsSync(file); i++) await pause(20)
-  const pid = Number(readFileSync(file, 'utf8'))
-  assert.ok(pid > 0)
-  await manager.dispose()
-  assert.equal(row(await manager.request({ action: 'list' }), kernel).busy, undefined)
-  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
-})
-
-test('shutdown also settles a launched login helper sharing the job pipes', async (t) => {
-  const { dir, manager } = fixture(t)
-  const kernel = 'codex'
-  const file = join(dir, 'helper-pid')
-  command(
-    join(dir, binary(kernel)),
-    `
-    if (process.argv.includes('--version')) console.log('codex-cli 1.0.0')
-    else if (process.argv.includes('status')) console.log('Logged in using ChatGPT')
-    else {
-      const helper = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{},6500)'], { stdio: 'inherit' })
-      require('node:fs').writeFileSync(${JSON.stringify(file)}, String(helper.pid))
-    }
-  `,
-  )
-  await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
-  await issue(manager, { action: 'login', kernel })
-  for (let i = 0; i < 200 && !existsSync(file); i++) await pause(20)
-  const pid = Number(readFileSync(file, 'utf8'))
-  assert.ok(pid > 0)
-  const start = Date.now()
-  await manager.dispose()
-  assert.ok(Date.now() - start < 5000, 'shutdown must interrupt the helper before its normal exit')
-  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
-})
+    assert.fail('The login PID was not reaped after shutdown')
+  })
+}
