@@ -393,6 +393,10 @@ export async function installInstalledProfileRegistry(
     })
   if (bridgeSwitch) ctx.provide('agentBridgeKernelSwitch', bridgeSwitch)
   ctx.provide('agentBridgeRuntime', {
+    async uncertain(sid: string, provider: string) {
+      if (!sidecar || !isSafeSessionId(sid) || !ownsProvider(provider)) return
+      return sidecar.readUncertainDispatchKey(sid as SessionId)
+    },
     // A cold session can still display its last verified reading. Never feed
     // a saved measurement into automatic compaction or billing.
     async savedUsage(sid: string, provider: string) {

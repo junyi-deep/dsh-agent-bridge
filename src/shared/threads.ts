@@ -4,14 +4,24 @@ import { session } from './schema.ts'
 
 const id = z.string().min(1).max(512)
 const sid = { sid: id }
+const mode = z.enum(['queue', 'steer']).optional()
 const destination = { ...sid, provider: id, model: id, from: id }
 const revision = z.string().regex(/^[a-f0-9]{64}$/)
 export const threadsRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('revoke'), key: revision }),
   z.strictObject({ action: z.literal('abandon'), ...sid, rpcId: id }),
   z.strictObject({ action: z.literal('grants') }),
+  z.strictObject({ action: z.literal('delivery'), ...sid }),
+  z.strictObject({ action: z.literal('review'), ...sid, revision }),
   z.strictObject({
     action: z.literal('admit'),
+    mode,
+    queuedId: id.optional(),
+    command: z.strictObject({ name: id, args: z.boolean() }).optional(),
+    attachments: z
+      .array(z.union([z.strictObject({ receipt: id }), z.strictObject({ image: id })]))
+      .max(256)
+      .optional(),
     rpcId: id.optional(),
     ...sid,
     revision: revision.optional(),
@@ -97,6 +107,9 @@ const identity = z.object({
   persistent: z.boolean(),
 })
 export const threadsResult = z.object({
+  mode,
+  review: revision.optional(),
+  waiting: z.array(id).optional(),
   ok: z.boolean(),
   grants: z.array(z.object({ key: revision, source: identity, target: identity })).optional(),
   account: z.object({ source: identity, target: identity.optional() }).optional(),
@@ -107,6 +120,9 @@ export const threadsResult = z.object({
   orphans: z.array(z.string()).optional(),
   delegations: z.array(delegation).optional(),
   recipients: z.array(z.object({ key: revision, label: z.string() })).optional(),
+  incomplete: z
+    .array(z.object({ seq: z.int(), time: z.number(), turn: z.int(), step: z.int(), text: z.string() }))
+    .optional(),
   transfers: z.array(z.object({ seq: z.int(), time: z.number(), summary: id })).optional(),
   rows: z.array(threadRow).optional(),
   kernels: z
@@ -120,7 +136,13 @@ export const threadsResult = z.object({
     )
     .optional(),
   switch: z
-    .strictObject({ model: id, resume: z.boolean(), revision, messages: z.int().nonnegative(), excerpt: z.string().max(12000) })
+    .strictObject({
+      model: id,
+      resume: z.boolean(),
+      revision,
+      messages: z.int().nonnegative(),
+      excerpt: z.string().max(12000),
+    })
     .optional(),
   lines: z.array(line).optional(),
   earlier: z.boolean().optional(),

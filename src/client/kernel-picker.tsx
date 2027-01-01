@@ -1,7 +1,5 @@
 import { followBlankModel } from './session-submission.ts'
 import { pressureOf } from './context-meter.ts'
-import { acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
-import { profileID } from '../shared/manager.ts'
 import { isBridgeProvider, profiles, selectable } from './profile-directory.ts'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import { TransferApproval } from './transfer-approval.tsx'
@@ -223,8 +221,8 @@ export function KernelPicker({
       {(offline || error) && !switching && (
         <IconAction name="设置" label="检查内核连接或重新扫描" onClick={settings} />
       )}
-      {session && known?.has(current) && profileID.safeParse(acpAgentIdFromRoute(current)).success && (
-        <TransferApproval session={session} remote={actions.remote} onError={setError} />
+      {session && known?.has(current) && (
+        <TransferApproval locked={locked} zh={actions.zh} session={session} remote={actions.remote} onError={setError} />
       )}
       <ThreadPicker
         sid={sid}

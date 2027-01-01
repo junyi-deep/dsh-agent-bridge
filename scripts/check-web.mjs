@@ -477,7 +477,6 @@ validation: try {
     await page.keyboard.press('Escape')
     assert.equal(first.model, 'web-fast')
 
-    // Choose Beta once. No model turn, even when dismissing the transfer prompt.
     const account = button('会话账号')
     const selectDefault = async (name) => {
       await openKernels()
@@ -488,6 +487,75 @@ validation: try {
       await closeSettings()
       assert.equal(await account.count(), 0)
     }
+
+    if (process.argv.includes('--delivery')) {
+      await send('web-hold')
+      await page.getByText('Web pending response', { exact: true }).first().waitFor()
+      await send('web-pending')
+      await page.locator('[data-queue-dock]').filter({ hasText: 'web-pending' }).waitFor()
+      await page
+        .getByRole('status')
+        .filter({ hasText: /已排队/ })
+        .first()
+        .waitFor({ timeout: 5000 })
+      await selectDefault('Beta')
+      await send('web-next-account')
+      await button('不带历史继续')
+        .click({ timeout: 8000 })
+        .catch(async (e) => {
+          console.log('Queue observation', requests().length, await page.locator('body').innerText(), errors)
+          throw e
+        })
+      await page.locator('[data-queue-dock]').filter({ hasText: 'web-next-account' }).waitFor()
+      await button('停止生成').click()
+      await page
+        .getByText('队列暂停', { exact: true })
+        .first()
+        .click({ timeout: 10000 })
+        .catch(async (e) => {
+          console.log('Stop observation', requests().length, await page.locator('body').innerText(), errors)
+          throw e
+        })
+      const delivery = page.getByRole('dialog', { name: '消息投递' })
+      await delivery.getByText(/不会撤销/).waitFor()
+      assert.equal(requests().length, 2)
+      await button('继续队列').click()
+      await page
+        .getByText(/^Web-reply-/)
+        .nth(2)
+        .waitFor({ timeout: 12000 })
+        .catch(async (e) => {
+          console.log('Resume observation', requests().length, await page.locator('body').innerText(), errors)
+          throw e
+        })
+      assert.equal(requests().length, 4)
+      assert.notEqual(requests()[3].account, first.account)
+      assert.equal(requests()[3].model, first.model)
+      assert.match(JSON.stringify(requests()[3].input), /web-next-account/)
+      assert.doesNotMatch(
+        JSON.stringify(requests()[3].input),
+        /web-pending|Alpha private message|Web pending response/,
+      )
+      assert.equal(requests()[2].account, first.account)
+      assert.equal(requests()[2].model, first.model)
+      assert.match(JSON.stringify(requests()[2].input), /web-pending/)
+      await page.reload()
+      await sessionReady()
+      await button('引用会话与查看时间线').click()
+      await button('查看会话时间线').click()
+      await page
+        .getByRole('dialog', { name: '会话时间线' })
+        .getByText(/未完成/)
+        .first()
+        .waitFor({ timeout: 7000 })
+      assert.deepEqual(errors, [])
+      console.log(
+        'Web stopped the active turn, retained the queue, and delivered both queued turns once in order to Alpha and Beta on explicit resume.',
+      )
+      break validation
+    }
+
+    // Choose Beta once. No model turn, even when dismissing the transfer prompt.
     await selectDefault('Beta')
     assert.equal(requests().length, 1)
     await send('Beta no history')
@@ -495,6 +563,8 @@ validation: try {
     await dialog.getByText('交接对话摘录').waitFor()
     await dialog.getByText(/Alpha · 独立登录.*→ Beta · 独立登录/).waitFor()
     await dialog.getByText(/Codex · 建立独立线程/).waitFor()
+    await dialog.getByText(/预览摘录/).click()
+    await dialog.locator('pre').filter({ hasText: 'Alpha private message' }).waitFor()
     assert.doesNotMatch(await dialog.innerText(), /acp-p-|isolated|native|ACP|App Server|Stream JSON/)
     assert.equal(requests().length, 1)
     await page.keyboard.press('Escape')
@@ -603,7 +673,6 @@ validation: try {
     assert.equal(await child.getAttribute('aria-expanded'), 'false')
     await button('关闭原生会话面板').click()
     console.log('Native Codex child activity, disclosure and reply verified.')
-
     await button('新建会话').click()
     // Wait for the previous session's composer to unmount. Its picker
     // remains clickable while DSH creates and activates the blank session.

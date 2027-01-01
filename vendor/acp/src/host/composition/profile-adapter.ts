@@ -106,6 +106,7 @@ import {
 } from './edited-launch.ts'
 import {
   permittedContinuation,
+  confirmContinuation,
   directTextDigest,
   startHistoryContinuation,
   historyControlKey,
@@ -2231,7 +2232,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           throw error
         }
         let prompt = validatedPrompt.content
-        let historyNotice = false
+        let historyNotice: 'share' | 'empty' | undefined
         let verifyHistoryTarget: (() => void) | undefined
         const dispatchKey = acpCanonicalHash16({
           provider: options.provider,
@@ -2506,6 +2507,16 @@ export class AcpProfileAdapter extends LlmAdapter {
                   ? '原 Agent 会话不支持恢复，无法确认有可向当前目标复用的已完成对话。这条消息尚未发送。'
                   : 'The previous Agent session cannot be restored and no authorized settled conversation is available for this request.',
               })
+            if (bridgeCommand)
+              throw new AcpPromptNotDispatchedError(false, { message: '请先用普通消息确认新线程，再选择内核命令。' })
+            historyNotice = await confirmContinuation(
+              self.resolveQuestions?.(sessionKey),
+              profileDisplayName(profile) + ' · ' + options.model,
+              context.text,
+              options.signal,
+            )
+            if (!historyNotice || !current() || !historyCurrent())
+              throw new AcpPromptNotDispatchedError(true)
             verifyHistoryTarget = () => {
               if (!current() || !historyCurrent()) throw new AcpPromptNotDispatchedError(false, 'working-location')
             }
@@ -2544,12 +2555,11 @@ export class AcpProfileAdapter extends LlmAdapter {
             // Keep this one-time context outside the suppressible Host prefix. Recompute from the
             // current projection if the draft is rejected before transport dispatch.
             const prefix = validatedPrompt.projection?.prefixLength ?? 0
-            prompt = [
+            if (historyNotice === 'share') prompt = [
               ...prompt.slice(0, prefix),
               { type: 'text', text: generatedContextBlock(context.text) },
               ...prompt.slice(prefix),
             ]
-            historyNotice = true
           } else {
             if (typeof runtime.restore !== 'function') {
               await self.recovery.block(
@@ -3838,8 +3848,8 @@ export class AcpProfileAdapter extends LlmAdapter {
                 kind: 'other',
                 status: 'completed',
                 presentation: hostLocale(self.hostRoot)?.startsWith('zh')
-                  ? '已建立新的 Agent 会话，根据 DSH 历史继续。'
-                  : 'Started a new Agent session with context from DSH history.',
+                  ? historyNotice === 'share' ? '已建立独立线程，带入确认的摘录。' : '已建立独立线程，未带入历史。'
+                  : historyNotice === 'share' ? 'Started a new thread with the confirmed excerpt.' : 'Started a new thread without history.',
               })
             activities.settleRunningActivities()
             await activities.written()

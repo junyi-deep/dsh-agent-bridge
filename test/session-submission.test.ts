@@ -141,3 +141,35 @@ test('manual delegations keep the draft for attachments, slash commands, referen
   assert.equal(sent, 1)
   release()
 })
+test('steering while awaiting approval queues the same prompt and leaves an existing queue row untouched', async () => {
+  const calls: string[] = []
+  const session = {
+    sessionId: 'chat',
+    async prompt(_content: unknown, mode: string) {
+      calls.push(mode)
+      return { ok: true }
+    },
+    async updateQueue() {
+      calls.push('moved')
+      return { ok: true }
+    },
+  } as unknown as ISession
+  const notes: string[] = []
+  const remove = guardSubmissions(
+    session,
+    async (_signal, _id, _tokens, draft) => {
+      assert.equal(draft?.mode, 'steer')
+      return { mode: 'queue', note: '正在审批，已排队' }
+    },
+    undefined,
+    undefined,
+    (note) => notes.push(note),
+  )
+  assert.ok((await session.prompt([{ type: 'text', text: '补充' }], 'steer')).ok)
+  await session.updateQueue('item' as never, { kind: 'steer' })
+  assert.deepEqual(calls, ['queue'])
+  assert.deepEqual(notes, ['正在审批，已排队', '正在审批，已排队'])
+  remove()
+  await session.updateQueue('item' as never, { kind: 'steer' })
+  assert.deepEqual(calls, ['queue', 'moved'])
+})

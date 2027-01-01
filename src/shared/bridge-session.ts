@@ -62,8 +62,12 @@ export const sessionView = z.strictObject({
     .strictObject({
       turn: z.enum(['idle', 'running', 'stopping', 'cancelled', 'finished', 'unknown']),
       followup: z.enum(['none', 'injecting', 'injected', 'promptRequired', 'unknown']),
+      received: z.boolean().optional(),
+      images: z.boolean().optional(),
+      imageModel: z.string().optional(),
       steering: z.boolean(),
       compact: z.boolean(),
+      commands: z.array(z.string()).optional(),
       directory: z.uuid().optional(),
       usage: contextUsage.optional(),
       sample: z

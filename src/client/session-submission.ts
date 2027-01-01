@@ -2,8 +2,18 @@ import { delegationInput } from '../shared/delegation-input.ts'
 import type { ISession, SubmissionHandle } from '@deepseek-ai/dsh-api-session-controller/client'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 
-type Admit = (signal?: AbortSignal, rpcId?: string, tokens?: string[]) => Promise<string | undefined>
-type View = { abandon: (id: string) => void; notify?: (reason: string) => void }
+type Draft = { mode: 'steer' | 'queue'; queuedId?: string; content?: Parameters<ISession['prompt']>[0] }
+type Admit = (
+  signal?: AbortSignal,
+  rpcId?: string,
+  tokens?: string[],
+  draft?: Draft,
+) => Promise<string | undefined | { mode: Draft['mode']; note: string }>
+type View = {
+  status?: (note: string) => void
+  abandon: (id: string) => void
+  notify?: (reason: string) => void
+}
 const guarded = new WeakMap<ISession, { views: Map<Admit, View>; restore(): void }>()
 
 // DSH 0.4 accepts and clears the draft before agent/pre-step. Decorate only
@@ -14,12 +24,13 @@ export function guardSubmissions(
   admit: Admit,
   abandon: (id: string) => void = () => {},
   notify?: View['notify'],
+  status?: View['status'],
 ) {
   let guard = guarded.get(session)
   if (!guard) {
     const views = new Map<Admit, View>()
     const pending = new Map<string, SubmissionHandle>()
-    const { beginSubmission, prompt } = session
+    const { beginSubmission, prompt, updateQueue } = session
     const begin: ISession['beginSubmission'] = (input) => {
       const handle = beginSubmission.call(session, input)
       pending.set(handle.requestId, handle)
@@ -39,12 +50,20 @@ export function guardSubmissions(
       const invalidate = () => {
         if (id && current) current[1].abandon(id)
       }
+      if (!id && check && content.length) id = crypto.randomUUID() as SubmissionHandle['requestId']
+      let success = ''
       const task = delegationInput(content, mode === 'steer')
       const blocked = task?.error
       if (blocked) current?.[1].notify?.(blocked)
-      if (check && (blocked || (mode === 'queue' && content.length))) {
-        const note =
-          blocked || (await check(signal, id, task?.tokens).catch(() => '未能核对账号，请检查连接。'))
+      if (check && content.length) {
+        const result =
+          blocked ||
+          (await check(signal, id, task?.tokens, { mode, content }).catch(() => '未能核对账号，请检查连接。'))
+        if (typeof result === 'object') {
+          mode = result.mode
+          success = result.note
+        }
+        const note = typeof result === 'string' ? result : undefined
         if (note || signal?.aborted || !views.size) {
           invalidate()
           if (handle) handle.abandon()
@@ -55,24 +74,39 @@ export function guardSubmissions(
       try {
         const response = await prompt.call(session, content, mode, signal, id)
         if (!response.ok) invalidate()
+        else if (success && !signal?.aborted) current?.[1].status?.(success)
         return response
       } catch (error) {
         invalidate()
         throw error
       }
     }
+    const edit: ISession['updateQueue'] = async (itemId, action) => {
+      const current = [...views].at(-1)
+      if (action.kind === 'steer' && current) {
+        const result = await current[0](undefined, undefined, undefined, { mode: 'steer', queuedId: itemId })
+        if (result && (typeof result === 'string' || result.mode === 'queue')) {
+          const reason = typeof result === 'string' ? result : result.note
+          current[1].status?.(reason)
+          return { ok: false, error: new RemoteError('session/steer-unavailable', reason, { itemId }) }
+        }
+      }
+      return updateQueue.call(session, itemId, action)
+    }
+    session.updateQueue = edit
     session.beginSubmission = begin
     session.prompt = send
     guard = {
       views,
       restore() {
         if (session.beginSubmission === begin) session.beginSubmission = beginSubmission
+        if (session.updateQueue === edit) session.updateQueue = updateQueue
         if (session.prompt === send) session.prompt = prompt
       },
     }
     guarded.set(session, guard)
   }
-  guard.views.set(admit, { abandon, notify })
+  guard.views.set(admit, { abandon, notify, status })
   return () => {
     if (!guard.views.delete(admit) || guard.views.size) return
     guard.restore()
