@@ -295,7 +295,7 @@ async function reply(
 export function codexLive(): LiveAdapter {
   return {
     engine: 'codex',
-    async discover(signal) {
+    async discover(signal, reportUnavailable) {
       return connected(signal, async (rpc, identity) => {
         const ids = [...(await loaded(rpc))]
         const rows: LivePeer[] = []
@@ -307,7 +307,10 @@ export function codexLive(): LiveAdapter {
           for (const row of batch) if (row) rows.push(row)
         }
         return rows
-      }).catch(() => [])
+      }).catch(() => {
+        if (reportUnavailable) throw Error('Unavailable')
+        return []
+      })
     },
     async send(peer, text, signal, progress) {
       let submitted = false

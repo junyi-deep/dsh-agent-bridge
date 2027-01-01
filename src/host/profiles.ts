@@ -39,6 +39,21 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
   })
   return {
     manager,
+    historySources() {
+      return (['claude', 'codex'] as const).flatMap((agent) => {
+        const state = selected(read(), agent)
+        return state.accounts.map(({ id: account, label, provider }) => {
+          let directory: string | undefined
+          if (provider !== 'default' && provider !== 'cc-switch') {
+            try {
+              const env = manager.runtime(agent, account).env
+              directory = agent === 'claude' ? env.CLAUDE_CONFIG_DIR : env.CODEX_HOME
+            } catch {}
+          }
+          return { agent, account, label, directory, active: state.active === account }
+        })
+      })
+    },
     lookup: manager.lookup.bind(manager),
     preferred: (kernel: ManagerRow['kernel']) => selected(read(), kernel).route,
     target(...args: Parameters<typeof manager.target>) {

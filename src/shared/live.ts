@@ -8,14 +8,27 @@ const target = z.strictObject({
   name: z.string(),
   folder: z.string(),
   badge: z.string(),
+  crossProject: z.boolean().optional(),
   status: z.enum(['idle', 'busy', 'active', 'waiting']),
 })
 const delivery = z.strictObject({
   target,
   phase: z.enum(['sending', 'sent', 'queued', 'waiting', 'unknown', 'rejected', 'reply']),
+  restored: z.boolean().optional(),
+  truncated: z.boolean().optional(),
   question: z.string(),
   text: z.string(),
 })
+export const deliveryRecords = z
+  .array(
+    z.strictObject({
+      target: target.pick({ pin: true, engine: true, badge: true, folder: true, crossProject: true }),
+      phase: delivery.shape.phase,
+      time: z.number(),
+    }),
+  )
+  .max(128)
+export type DeliveryRecords = z.infer<typeof deliveryRecords>
 export const liveRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('find'), sid, query: z.string().max(200) }),
   z.strictObject({ action: z.literal('send'), sid, pin, text: z.string().min(1).max(5000) }),
@@ -23,7 +36,7 @@ export const liveRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('dismiss'), sid, pin }),
 ])
 export const liveResponse = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('choices'), rows: z.array(target) }),
+  z.strictObject({ kind: z.literal('choices'), rows: z.array(target), warning: z.string().optional() }),
   z.strictObject({ kind: z.literal('deliveries'), rows: z.array(delivery) }),
   z.strictObject({ kind: z.literal('error'), note: z.string() }),
 ])

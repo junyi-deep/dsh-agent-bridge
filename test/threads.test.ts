@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import type { Context } from '@deepseek-ai/cordis'
+import { SessionReferenceResolver } from '@deepseek-ai/dsh-session-reference'
+import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
@@ -51,17 +52,19 @@ function setup() {
   const agent = (id: string) =>
     ({
       id,
-      session: { snapshotEvents: () => logs.get(id), header: { origin: 'user' } },
+      session: { id, snapshotEvents: () => logs.get(id), header: { origin: 'user' } },
       model: { current: () => route },
     }) as unknown as Agent
   const ctx = {
     get: (name: string) =>
       name === 'agentBridgeKernelSwitch'
         ? { safeText: (value: string) => !value.includes('API_KEY=') }
-        : true,
+        : name === 'sessionReferenceResolver'
+          ? { prepare() {} }
+          : true,
     sessionQuery: {
       async readSurface(id: string) {
-        return { session: { id }, events: logs.get(id) }
+        return { session: { id, version: 1 }, capturedThroughSeq: logs.get(id)?.length, events: logs.get(id) }
       },
     },
     agents: { get: agent },
@@ -99,7 +102,7 @@ function setup() {
       links.set(id, l)
     },
   })
-  return { logs, links, agent, threads, archived }
+  return { ctx, logs, links, agent, threads, archived }
 }
 
 test('explicit references encode the id, not the display title, even for disjoint workspaces', async () => {
@@ -117,15 +120,29 @@ test('explicit references encode the id, not the display title, even for disjoin
     ['other'],
   )
   for (const target of ['A', 'child', 'missing'])
-    assert.equal((await threads.run({ action: 'reference', sid: 'A', target })).ok, false)
-  const q = { action: 'reference' as const, sid: 'A', target: 'other' }
-  assert.equal((await threads.run(q)).token, mention('other', 'repeated'))
+    assert.equal(
+      (await threads.run({ action: 'reference', sid: 'A', target, workspace: 'api', ...route })).ok,
+      false,
+    )
+  const q = { action: 'reference' as const, sid: 'A', target: 'other', workspace: 'api', ...route }
+  assert.match((await threads.run(q)).token!, /^\[\[bridge-reference:/)
   archived.push('other')
   assert.equal((await threads.run(q)).ok, false)
 })
+async function branch(threads: Threads, sid: string, through?: number) {
+  const input = { sid, ...route, through }
+  const plan = (await threads.run({ action: 'branch-preview', ...input })).branch!
+  return threads.run({
+    action: 'branch',
+    ...input,
+    operation: plan.operation,
+    revision: plan.revision,
+    share: true,
+  })
+}
 test('handoff includes only a frozen prefix, injects once and can page its exact ancestry', async () => {
   const { threads, logs, agent, archived } = setup()
-  const { sid } = await threads.run({ action: 'branch', sid: 'A', ...route, through: 3 })
+  const { sid } = await branch(threads, 'A', 3)
   assert.ok(sid)
   const msg = message('continue')
   await assert.rejects(threads.prepare(agent(sid), msg, signal, { ...route, model: 'different' }), /接续目标/)
@@ -147,7 +164,7 @@ test('handoff includes only a frozen prefix, injects once and can page its exact
       [sid, 2],
     ],
   )
-  const fork = (await threads.run({ action: 'branch', sid, ...route })).sid!
+  const fork = (await branch(threads, sid)).sid!
   const hand = await threads.prepare(agent(fork), msg, signal, route)
   assert.match(JSON.stringify(hand), /own/)
   assert.match(JSON.stringify(hand), /A1/)
@@ -166,7 +183,7 @@ test('branch transfer and ancestry lookup exclude credentials and embedded capab
       answer(6, 'dsh-session:session'),
       user(7, '[[bridge-delegate:token]]'),
     )
-  const { sid } = await threads.run({ action: 'branch', sid: 'A', ...route })
+  const { sid } = await branch(threads, 'A')
   assert.ok(sid)
   const { extra } = await threads.prepare(agent(sid), message('continue'), signal, route)
   logs.get(sid)!.push(user(1, 'transfer', 'agent-bridge-transfer'))
@@ -263,4 +280,74 @@ test('the empty conversation alternative shares no parent excerpt or future cont
   assert.deepEqual(logs.get(result.sid), [])
   assert.equal(links.has(result.sid), false)
   assert.equal(logs.get('A')?.length, 4)
+})
+
+test('分支核对预览切点、接收方和文字，重试返回同一分支，未选摘录不附加前文', async () => {
+  const { logs, agent, threads, archived } = setup()
+  const to = { sid: 'A', ...route, through: 3 }
+  const preview = () => threads.run(threadsRequest.parse({ action: 'branch-preview', ...to }))
+  const first = threadsResult.parse(await preview()).branch!
+  assert.equal(first.messages, 2)
+  assert.match(first.excerpt, /request/)
+  assert.doesNotMatch(first.excerpt, /future|secret/)
+  const request = {
+    action: 'branch' as const,
+    ...to,
+    share: true,
+    revision: first.revision,
+    operation: first.operation,
+  }
+  assert.equal((await threads.run({ ...request, provider: 'acp-other' })).ok, false)
+  logs.get('A')![0] = user(1, 'edited')
+  assert.equal((await threads.run(request)).ok, false)
+  const fresh = (await preview()).branch!
+  const create = { ...request, operation: fresh.operation, revision: fresh.revision }
+  const { sid } = await threads.run(create)
+  assert(sid)
+  assert.equal((await threads.run(create)).sid, sid)
+  const noShare = (await preview()).branch!
+  const independent = (
+    await threads.run({ ...request, share: false, operation: noShare.operation, revision: noShare.revision })
+  ).sid!
+  assert(independent)
+  assert.equal((await threads.prepare(agent(independent), message('go'), signal, route)).extra.length, 0)
+  archived.push('A')
+  await assert.rejects(threads.prepare(agent(sid), message('go'), signal, route))
+  logs.get(sid)!.push(user(1, 'own'))
+  const view = await threads.run({ action: 'preview', sid, target: sid, combined: true })
+  assert.match(view.note!, /不可/)
+  assert.equal(view.lines?.[0]?.text, 'own')
+})
+
+test('长引文仅展示原文，处理时会话引用核对接收方、最新内容、撤权和宿主存储', async () => {
+  const { threads, logs, agent, ctx, archived } = setup()
+  const session = new Context()
+  const long = 'before' + 'x'.repeat(6020) + 'ending'
+  logs.set('other', [user(1, long)])
+  const view = await threads.run({ action: 'preview', sid: 'A', target: 'other' })
+  assert.equal(view.lines?.[0]?.text, long)
+  assert.equal(view.crossProject, true)
+  session.provide('sessionQuery', ctx.sessionQuery)
+  const resolver = new SessionReferenceResolver(session, { maxReferenceBytes: 450 })
+  const old = ctx.get
+  Object.assign(ctx, {
+    get: (key: string) => (key === 'sessionReferenceResolver' ? resolver : old(key as never)),
+  })
+  const chip = async () => {
+    const r = await threads.run(
+      threadsRequest.parse({ action: 'reference', sid: 'A', target: 'other', ...route, workspace: 'api' }),
+    )
+    assert(r.ok && r.token)
+    return message('go ' + r.token)
+  }
+  const queued = await chip()
+  logs.get('other')!.push(user(2, 'after submission'))
+  const prepared = await threads.prepare(agent('A'), queued, signal, route)
+  assert.match(JSON.stringify(prepared.extra), /after submission/)
+  assert.match(JSON.stringify(prepared.extra), /storage-not-configured/)
+  assert.doesNotMatch(JSON.stringify(prepared.input), /bridge-reference:/)
+  await assert.rejects(threads.prepare(agent('A'), await chip(), signal, { ...route, provider: 'different' }))
+  const revoked = await chip()
+  archived.push('other')
+  await assert.rejects(threads.prepare(agent('A'), revoked, signal, route))
 })

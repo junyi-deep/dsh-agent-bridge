@@ -697,8 +697,11 @@ try {
       JSON.stringify({ type, cwd: workspace, sessionId: 'web-history', message: { role: type, content } }),
     )
     writeFileSync(join(dirHistory, 'web-history.jsonl'), snapshot.join('\n') + '\n')
-    await openKernels()
-    await page.getByRole('tab', { name: '历史会话' }).click()
+    const localHistory = button('从本机历史继续')
+    await localHistory.focus()
+    await tip('从本机历史继续')
+    await localHistory.click()
+    await page.getByRole('button', { name: /^筛选来源账号/ }).waitFor()
     const historyRow = page.getByRole('button', { name: /Claude Code · Web history question/ })
     await historyRow.click()
     await page.getByText('Web history answer', { exact: true }).waitFor()
