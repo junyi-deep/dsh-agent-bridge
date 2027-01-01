@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { hostLocale } from './host-locale.ts'
+import { hostLocale, hostText } from './host-locale.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { LlmError, type GenerateOptions, type StreamChunk, type ToolSchema } from '@deepseek-ai/dsh-llm'
 import type { SessionLike } from '../../domain/session/current-step-admission.ts'
@@ -150,7 +150,7 @@ export class ProfileStreamDispatch {
     }
     if (owner !== undefined) {
       if (!owner.stream.suspended)
-        throw LlmError.fromFailure({ message: 'ACP stream is already active', code: 'ACP_PROMPT_ALREADY_ACTIVE' })
+        throw LlmError.fromFailure({ message: hostText(this.host.root, '请等待当前回复结束。', 'Wait for the current reply to finish.'), code: 'ACP_PROMPT_ALREADY_ACTIVE' })
       const sameToolDirectory =
         isDeepStrictEqual(owner.options.tools, options.tools) &&
         owner.toolDirectoryKey === this.host.mcpKey?.(key, options.tools)
@@ -176,9 +176,11 @@ export class ProfileStreamDispatch {
           await retire(owner).catch(() => undefined)
         }
         throw LlmError.fromFailure(
-          { message: error instanceof Error ? error.message : String(error), code: 'ACP_STEERING_FAILED' },
           {
-            cause: error,
+            message: localFailure
+              ? hostText(this.host.root, '插话未发送。请核对会话状态。', 'Follow-up not sent. Check chat status.')
+              : hostText(this.host.root, '无法确认插话是否已送达。请先核对原线程。', 'Follow-up delivery unconfirmed. Check the original thread first.'),
+            code: 'ACP_STEERING_FAILED',
           },
         )
       }

@@ -14,7 +14,7 @@ import { ACP_SUPPORT_EXPORT_ROW_LIMIT } from '../../contract/diagnostics.ts'
 import { localProfileFileTools, openCodeProjectToolSelection } from './local-profile-file-tools.ts'
 import { installCreateAgentSession } from '../tools/create-agent-session.ts'
 import { currentHostVersionMismatch } from './host-version.ts'
-import { hostLocale } from './host-locale.ts'
+import { hostLocale, hostText } from './host-locale.ts'
 import { installInheritedModelSelection } from './inherited-model-selection.ts'
 import { installDelegationPolicy } from './delegation-policy.ts'
 import { resolveTerminalJobs } from './terminal-jobs.ts'
@@ -554,9 +554,9 @@ export async function installInstalledProfileRegistry(
                 )
               }
             })
-            .catch((error: unknown) => {
+            .catch(() => {
               log.warn(
-                `dsh-acp: external subagent projection recovery failed: ${error instanceof Error ? error.message : String(error)}`,
+                hostText(ctx, '未能恢复子任务记录。', 'Could not restore subtask records.'),
                 { operation: 'subagent-projection-repair', result: 'error' },
               )
             })
@@ -635,7 +635,7 @@ export async function installInstalledProfileRegistry(
       getAgent,
       onUnavailable: (issue) => {
         if (agents?.get(dshSessionId) !== requestOwner || requestOwner.status !== 'running') return
-        ctx.emit('api-session/error', requestOwner.id, `${issue.message} (${issue.code})`)
+        ctx.emit('api-session/error', requestOwner.id, issue.message)
       },
       ...(locale === undefined ? {} : { locale }),
     }
@@ -1308,8 +1308,8 @@ export async function installInstalledProfileRegistry(
         for (const handle of registrations.values()) {
           try {
             handle()
-          } catch (error) {
-            log.warn(`dsh-acp: route disposal failed: ${String(error)}`)
+          } catch {
+            log.warn(hostText(ctx, '内核连接清理未完成。', 'Kernel connection cleanup incomplete.'))
           }
         }
         registrations.clear()

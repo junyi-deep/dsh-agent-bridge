@@ -1,3 +1,5 @@
+import { usesChinese } from './language.ts'
+import { feedback } from '../shared/feedback.ts'
 import { incompleteModel } from '../shared/model-catalog.ts'
 import { workspaceDirectories } from './workspace-directories.ts'
 import type {} from '@deepseek-ai/dsh-user-approval/types'
@@ -180,6 +182,7 @@ export class NativeHost {
     const { workspaceRegistry: ws, sessionController: ctrl } = this.ctx
     const { items } = await ctrl.list({}, this.signal)
     const dirs = workspaceDirectories(ws)
+    const zh = usesChinese(this.ctx)
     const owner = new Map(dirs.flatMap((w) => w.sessionIds.map((id) => [id, w.id] as const)))
     const bridge = this.bridge()
     const providers: Catalog['providers'] = this.ctx.llm.listProviders().map((p) => {
@@ -188,7 +191,7 @@ export class NativeHost {
       const info = bridge?.describe(p.id)
       return info
         ? { ...row, engine: info.engine }
-        : { ...row, unavailable: '请启用 Agent Bridge 并检查内核配置' }
+        : { ...row, unavailable: feedback('请启用 Agent Bridge 并检查内核配置', zh) }
     })
     const directory = new Map(providers.map((p) => [p.id, p]))
     const sessions = items.map((r) => {
@@ -202,12 +205,14 @@ export class NativeHost {
       const provider = selection?.provider ?? ''
       const info = directory.get(provider)
       const unavailable =
-        route(provider) !== 'dsh' && !info ? '外部内核未连接，请检查 Agent Bridge' : info?.unavailable
+        route(provider) !== 'dsh' && !info
+          ? feedback('外部内核未连接，请检查 Agent Bridge', zh)
+          : info?.unavailable
       const title = typeof proj?.title === 'string' ? proj.title : proj?.title?.title
       return {
         id: r.sessionId,
         wid: owner.get(r.sessionId) ?? dirs.find((d) => d.path === r.cwd)?.id ?? '',
-        title: title || '会话 ' + r.sessionId.slice(-8),
+        title: title || (zh ? '会话 ' : 'Chat ') + r.sessionId.slice(-8),
         provider,
         ...(info?.engine && { engine: info.engine }),
         ...(unavailable && { unavailable }),

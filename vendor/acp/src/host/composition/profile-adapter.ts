@@ -206,8 +206,7 @@ import {
   acpModelSelection,
   isAcpAgentManagedModel,
 } from '../../contract/model-selection.ts'
-import { redactSecretText } from '../../contract/redaction.ts'
-import { hostLocale } from './host-locale.ts'
+import { hostLocale, hostText } from './host-locale.ts'
 import { acpDirectoryForkMessage } from '../../contract/fork-messages.ts'
 import { forkReplayMatchesBinding, forkSourceHint, inheritedForkMessage } from './native-fork.ts'
 import { AcpClientError, AcpDisconnectedError } from '../../protocol/v1/errors.ts'
@@ -254,9 +253,9 @@ function approvalFailureMessage(zh: boolean, failure: ApprovalFailure | undefine
 function emptyResponseMessage(isChinese: boolean, hasFailedTool: boolean): string {
   if (hasFailedTool)
     return isChinese
-      ? '工具调用失败，ACP 智能体结束本轮时未返回可见回复。请查看失败步骤的详情。'
-      : 'A tool call failed, and the ACP agent ended this turn without a visible response. See the failed step for details.'
-  return isChinese ? 'ACP 智能体结束本轮时未返回可见回复。' : 'ACP agent completed without a visible response'
+      ? '工具调用失败，内核结束本轮时未返回可见回复。请查看失败步骤的详情。'
+      : 'A tool call failed, and the kernel ended this turn without a visible response. See the failed step for details.'
+  return isChinese ? '内核结束本轮时未返回可见回复。' : 'Kernel finished without a visible response. Check the trace.'
 }
 
 function finishReason(stopReason: string, locale?: string, codeBuddyResponse?: acp.PromptResponse): FinishReason {
@@ -269,8 +268,8 @@ function finishReason(stopReason: string, locale?: string, codeBuddyResponse?: a
       failure: (codeBuddyResponse && codeBuddyRefusalFailure(codeBuddyResponse, isChinese)) ?? {
         code: 'ACP_REFUSAL',
         message: isChinese
-          ? 'ACP 智能体拒绝了此请求。继续对话时，它会跳过本轮内容。'
-          : 'The ACP agent declined this request. When you continue, it will skip this turn.',
+          ? '内核拒绝了此请求。继续对话时，它会跳过本轮内容。'
+          : 'The kernel declined this request. When you continue, it will skip this turn.',
       },
     }
   if (stopReason === 'max_turn_requests')
@@ -278,11 +277,11 @@ function finishReason(stopReason: string, locale?: string, codeBuddyResponse?: a
       kind: 'error',
       failure: {
         code: 'ACP_MAX_TURN_REQUESTS',
-        message: isChinese ? 'ACP 智能体已达到本轮请求次数上限。' : 'The ACP agent reached its turn request limit.',
+        message: isChinese ? '内核已达到本轮请求次数上限。' : 'The kernel reached its turn request limit.',
       },
     }
   if (stopReason === 'cancelled')
-    return { kind: 'aborted', failure: { code: 'ACP_ABORTED', message: 'ACP prompt was cancelled' } }
+    return { kind: 'aborted', failure: { code: 'ACP_ABORTED', message: isChinese ? '请求已取消。' : 'Request cancelled.' } }
   return {
     kind: 'error',
     failure: {
@@ -486,7 +485,7 @@ export class AcpProfileAdapter extends LlmAdapter {
     private readonly sessionOf: (sessionId: string) => SessionLike | undefined = () => undefined,
     ledgerStore: DispatchLedgerStore,
     private readonly probeFactory: (config: AcpStubAgentConfig) => ProfileGeneration['probe'] = (config) =>
-      createNativeProfileProbe(profileId, subprocess, config, log),
+      createNativeProfileProbe(profileId, subprocess, config, log, () => hostLocale(hostRoot)),
     private readonly runtimeFactory: (
       options: ConstructorParameters<typeof AcpSessionRuntime>[0],
     ) => AcpProfileRuntime = (options) => new AcpSessionRuntime(options),
@@ -527,7 +526,7 @@ export class AcpProfileAdapter extends LlmAdapter {
     this.ledger = new DispatchLedger(ledgerStore)
     this.ownsContinuity = continuity === undefined && hostRoot === undefined
     this.continuity = continuity ?? (hostRoot === undefined ? new AcpHostContinuity() : ensureHostContinuity(hostRoot))
-    this.recovery = new ProfileRecovery(sidecar, this.continuity.executionOwners, controlsChanged, this.sessionOf, log)
+    this.recovery = new ProfileRecovery(sidecar, this.continuity.executionOwners, controlsChanged, this.sessionOf, log, hostRoot)
     this.settlementSink = profileBindingSettlement(sidecar, this.ledger, (id, parent, replacement) =>
       this.sessionControls.advanceBinding(id, parent, replacement),
     )
@@ -756,7 +755,7 @@ export class AcpProfileAdapter extends LlmAdapter {
       )
     if (runtime.hasPendingHostCalls?.() || runtime.hasUncommittedHostFeedback?.())
       throw LlmError.fromFailure({
-        message: 'Host tool results must settle before changing the ACP directory',
+        message: hostText(this.hostRoot, '请等待工具执行完毕后再切换目录。', 'Wait for tools to finish before changing the directory.'),
         code: 'ACP_RECOVERY_REQUIRED',
       })
     // A Stop before RPC dispatch leaves a known, retryable handoff rather than
@@ -770,7 +769,7 @@ export class AcpProfileAdapter extends LlmAdapter {
       acpSessionId: binding.agentSessionId,
       generation: binding.generation,
       updatedAt: Date.now(),
-      detail: 'The directory change is saved. Its ACP context handoff will finish when you continue.',
+      detail: hostText(this.hostRoot, '目录已更改，下次继续时将完成上下文交接。', 'Directory saved. Context will transfer when you continue.'),
     })
     signal.throwIfAborted()
     await this.releaseRuntime(runtimeKey, runtime)
@@ -796,7 +795,7 @@ export class AcpProfileAdapter extends LlmAdapter {
             dshSessionId: sessionKey,
             kind: 'outcome-unknown',
             cause: 'fork-intent',
-            detail: 'ACP directory handoff was dispatched; the new binding is not durable yet.',
+            detail: hostText(this.hostRoot, '已发起目录交接。新绑定尚未保存，请核对原线程。', 'Directory handoff started. New connection unsaved. Check the original thread.'),
             provider: binding.provider,
             acpSessionId: binding.agentSessionId,
             generation: binding.generation,
@@ -824,7 +823,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           detail:
             !signal.aborted && error instanceof AcpForkPreDispatchError && error.code === 'ACP_FORK_UNSUPPORTED'
               ? acpDirectoryForkMessage(hostLocale(this.hostRoot), 'restoreDirectory', next.fork !== undefined)
-              : `ACP directory handoff did not complete; no blank session was started. ${error instanceof Error ? error.message : String(error)}`,
+              : hostText(this.hostRoot, '目录交接未完成，未开启新会话。请核对工作区。', 'Directory handoff incomplete. No new chat created. Check the workspace.'),
         },
         binding,
       )
@@ -861,7 +860,7 @@ export class AcpProfileAdapter extends LlmAdapter {
       throw LlmError.fromFailure(
         {
           code: 'ACP_LOCAL_SETTLEMENT_FAILED',
-          message: 'The Agent fork completed. Saving its new session binding failed.',
+          message: hostText(this.hostRoot, '分支已创建，但未能保存绑定。请核对原生线程，避免重复创建。', 'Branch created but the link was not saved. Check the native thread before retrying.'),
         },
         { cause: error },
       )
@@ -874,7 +873,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         {
           kind: 'reconciliation-required',
           cause: 'cwd-changed',
-          detail: 'The working directory changed again during the ACP fork.',
+          detail: hostText(this.hostRoot, '创建分支时目录再次变化。请先核对工作区。', 'Directory changed again during branching. Check the workspace.'),
         },
         replacement,
       )
@@ -959,7 +958,7 @@ export class AcpProfileAdapter extends LlmAdapter {
     const generation = this.models.generationOf(snapshotProfile(this.readConfig()))
     if (generation === undefined)
       throw LlmError.fromFailure({
-        message: `ACP profile "${this.profileId}" is no longer configured`,
+        message: hostText(this.hostRoot, '内核配置已移除。请重新选择内核。', 'Kernel configuration removed. Choose a kernel again.'),
         code: 'ACP_UNKNOWN_PROFILE',
       })
     generation.probe.preferModel?.(provider, model)
@@ -1248,7 +1247,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         !runtime ||
         this.runtimeOwners.get(runtime) !== session.identity
       )
-        throw LlmError.fromFailure({ message: 'Claude session changed', code: 'ACP_SESSION_OPTIONS_READ_ONLY' })
+        throw LlmError.fromFailure({ message: hostText(this.hostRoot, 'Claude 会话已变化，请刷新后重试。', 'Claude chat changed. Refresh and try again.'), code: 'ACP_SESSION_OPTIONS_READ_ONLY' })
       this.bridgeWorkflows.schedule(session, runtime, request.value)
       this.controlsChanged?.(sessionId)
       return this.agentSessionSnapshot(sessionId)
@@ -1621,7 +1620,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         this.runtimeBindings.set(runtime, binding)
         await convergeConfig(runtime, { ...target, signal }, () => {
           if (authorized && !authorized()) throw unavailable()
-        })
+        }, hostLocale(this.hostRoot))
         await assertRuntime()
         const selected = acpModelSelection(target.model)
         if (
@@ -1666,7 +1665,7 @@ export class AcpProfileAdapter extends LlmAdapter {
     if (runtime.cancelledSessionRefreshPending !== true) return
     if (runtime.restore === undefined || this.sidecar === undefined)
       throw LlmError.fromFailure({
-        message: 'The cancelled ACP session cannot be restored for this control change',
+        message: hostText(this.hostRoot, '无法恢复已取消的会话，设置未更改。请重新连接。', 'Cannot restore the cancelled chat. Settings unchanged. Reconnect first.'),
         code: 'ACP_BINDING_UNAVAILABLE',
       })
     const lookup = await this.sidecar.readLatestBinding(sessionId as never)
@@ -1680,21 +1679,21 @@ export class AcpProfileAdapter extends LlmAdapter {
       !acpLaunchFingerprintsCompatible(lookup.binding.launchFingerprint, await this.launchFingerprint(profile))
     )
       throw LlmError.fromFailure({
-        message: 'The original ACP session binding is unavailable for this control change',
+        message: hostText(this.hostRoot, '原会话绑定不可用，请先恢复连接。', 'Original chat unavailable. Restore the connection first.'),
         code: 'ACP_BINDING_UNAVAILABLE',
       })
     const binding = lookup.binding
     const recovery = this.recoveryStateFallback(sessionId) ?? (await this.sidecar.readRecoveryState(sessionId as never))
     if (recovery !== undefined && recovery.kind !== 'healthy')
       throw LlmError.fromFailure({
-        message: 'The ACP session must be recovered before its controls can be changed',
+        message: hostText(this.hostRoot, '请先恢复会话再更改设置。', 'Recover the chat before changing settings.'),
         code: 'ACP_RECOVERY_REQUIRED',
       })
     const session = this.sessionOf(sessionId)
     const expectedOwner = session?.identity ?? session
     if (expectedOwner !== undefined && this.runtimeOwners.get(runtime) !== expectedOwner)
       throw LlmError.fromFailure({
-        message: 'The ACP session owner changed before its controls could be restored',
+        message: hostText(this.hostRoot, '会话归属已变化。请核对当前账号。', 'Chat ownership changed. Check the current account.'),
         code: 'ACP_BINDING_UNAVAILABLE',
       })
     const plans = stagePlanReplay(sessionId, binding, this.sidecar, session)
@@ -1714,7 +1713,7 @@ export class AcpProfileAdapter extends LlmAdapter {
       latest.binding.bindingEpoch !== binding.bindingEpoch
     )
       throw LlmError.fromFailure({
-        message: 'The ACP session changed while restoring its controls',
+        message: hostText(this.hostRoot, '恢复设置时会话已变化。请重新核对。', 'Chat changed while restoring settings. Check it again.'),
         code: 'ACP_SESSION_OPTIONS_READ_ONLY',
       })
     if (method === 'loaded') await plans.commit(this.log)
@@ -1820,13 +1819,13 @@ export class AcpProfileAdapter extends LlmAdapter {
       assertConversationRequest(options, self.hostRoot)
       const sessionKey = String(options.sessionId ?? '')
       if (sessionKey.length === 0)
-        throw LlmError.fromFailure({ message: 'ACP requires a DSH session id', code: 'ACP_SESSION_UNAVAILABLE' })
+        throw LlmError.fromFailure({ message: hostText(self.hostRoot, '无法确定会话。请重新打开会话。', 'Chat unavailable. Reopen the chat.'), code: 'ACP_SESSION_UNAVAILABLE' })
       await self.sessionControls.waitForSessionControlWrite(sessionKey, options.signal)
       const opening = self.handoffs.get(sessionKey)
       if (opening?.stream === handoff) opening.waitingForLaunchControls = false
       if (self.sidecar === undefined)
         throw LlmError.fromFailure({
-          message: 'ACP sidecar is unavailable; the Agent binding cannot be made durable',
+          message: hostText(self.hostRoot, '无法保存内核绑定。请检查本机存储。', 'Cannot save the kernel connection. Check local storage.'),
           code: 'ACP_BINDING_UNAVAILABLE',
         })
       const durableSidecar = self.sidecar
@@ -1835,7 +1834,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         ?.get(sessionKey as import('@deepseek-ai/dsh-session').SessionId)
       const slot = kernelOwner && self.hostRoot?.get('agentBridgeKernelSwitch', false)?.gate(kernelOwner, options)
       if (slot === 'blocked')
-        throw LlmError.fromFailure({ code: 'ACP_BACKEND_RECOVERY_REQUIRED', message: '请先确认会话的内核绑定。' })
+        throw LlmError.fromFailure({ code: 'ACP_BACKEND_RECOVERY_REQUIRED', message: hostText(self.hostRoot, '请先确认会话的内核绑定。', 'Confirm the kernel linked to this chat first.') })
       const independent = slot === 'new'
       const session = self.sessionOf(sessionKey)
       const managedRoute = isAcpAgentManagedModel(options.model)
@@ -1852,7 +1851,11 @@ export class AcpProfileAdapter extends LlmAdapter {
           admissionProof = proof
         })
       } catch (error: unknown) {
-        if (error instanceof AcpAdmissionError) throw LlmError.fromFailure({ message: error.message, code: error.code })
+        if (error instanceof AcpAdmissionError)
+          throw LlmError.fromFailure({
+            message: hostText(self.hostRoot, '无法确认当前输入，消息未发送。请重新打开会话。', 'Could not verify the current input. Message not sent. Reopen the chat.'),
+            code: error.code,
+          })
         throw error
       }
       let references = admitAcpInput(self.hostRoot, sessionKey, messages)
@@ -1891,7 +1894,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         )
       )
         throw LlmError.fromFailure({
-          message: 'The Agent selected for this request changed.',
+          message: hostText(self.hostRoot, '接收内核已改变。请重新选择。', 'The receiving kernel changed. Choose again.'),
           code: 'ACP_PROMPT_NOT_DISPATCHED',
         })
       const launchScopes = messages.flatMap(({ source }) =>
@@ -1911,7 +1914,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         ) {
           const error = new AcpPromptNotDispatchedError(false, 'working-location')
           if (beforeWire) throw error
-          throw LlmError.fromFailure({ message: error.message, code: error.code }, { cause: error })
+          throw LlmError.fromFailure({ message: hostText(self.hostRoot, '工作目录已变化，消息未发送。请检查工作区。', 'Working directory changed. Message not sent. Check the workspace.'), code: error.code })
         }
       }
       verifyTransferLocation()
@@ -1965,11 +1968,11 @@ export class AcpProfileAdapter extends LlmAdapter {
       const profile = generation?.config
       if (profile === undefined || generation === undefined)
         throw LlmError.fromFailure({
-          message: `ACP profile "${self.profileId}" is no longer configured`,
+          message: hostText(self.hostRoot, '内核配置已移除。请重新选择内核。', 'Kernel configuration removed. Choose a kernel again.'),
           code: 'ACP_UNKNOWN_PROFILE',
         })
       if (!self.subprocess.ok)
-        throw LlmError.fromFailure({ message: self.subprocess.message, code: 'ACP_SPAWN_FAILURE' })
+        throw LlmError.fromFailure({ message: hostText(self.hostRoot, '无法启动内核。请检查安装和执行权限。', 'Cannot start the kernel. Check installation and execute permissions.'), code: 'ACP_SPAWN_FAILURE' })
       const runtimeKey = `${sessionKey}:${generation.id}`
       if (self.bridgeSettings && admissionProof && self.runtimes.has(runtimeKey))
         await self.bridgeSettings.beforeUse(sessionKey, self.runtimes.get(runtimeKey), admissionProof)
@@ -2063,18 +2066,18 @@ export class AcpProfileAdapter extends LlmAdapter {
             (await self.sidecar.hasUncertainDispatch(sessionKey as never))
           )
             throw LlmError.fromFailure({
-              message: recovery?.detail ?? 'The previous ACP operation requires recovery.',
+              message: recovery?.detail ?? hostText(self.hostRoot, '请先核对上次操作，再恢复连接。', 'Check the previous operation before reconnecting.'),
               code: 'ACP_RECOVERY_REQUIRED',
             })
           await self.recovery.block(sessionKey, {
             kind: 'reconciliation-required',
             cause: 'profile-changed',
             detail:
-              'The ACP profile changed while this DSH session was active; restore the original profile or explicitly rebind blank',
+              hostText(self.hostRoot, '会话进行期间内核配置已变化。请恢复原配置或重新绑定空白线程。', 'Kernel settings changed. Restore the original settings or link a blank thread.'),
           })
         }
         throw LlmError.fromFailure({
-          message: 'ACP profile changed; recover or start a new DSH session before continuing',
+          message: hostText(self.hostRoot, '内核配置已变化。请先恢复原配置或另开会话。', 'Kernel settings changed. Restore the previous settings or open a new chat.'),
           code: 'ACP_PROFILE_CHANGED',
         })
       }
@@ -2165,7 +2168,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                 {
                   kind: 'reconnect-required',
                   cause: 'load-failed',
-                  detail: redactSecretText(String(error)).slice(0, 1024),
+                  detail: hostText(self.hostRoot, '恢复未完成，请检查内核连接。', 'Recovery incomplete. Check the kernel connection.'),
                   ...(retryableRestoreReason(error) && {
                     disconnectedDispatchKey: interrupted.key,
                     ...(interrupted.imDisconnect && { imDisconnect: interrupted.imDisconnect }),
@@ -2229,7 +2232,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         } catch (error: unknown) {
           await self.releaseRuntime(runtimeKey, runtime)
           if (error instanceof AcpPromptContentError)
-            throw LlmError.fromFailure({ message: error.message, code: 'ACP_INPUT_NOT_SUPPORTED' })
+            throw LlmError.fromFailure({ message: hostText(self.hostRoot, '内核不支持本次输入，消息未发送。请检查附件和模型。', 'Unsupported input. Message not sent. Check attachments and the selected model.'), code: 'ACP_INPUT_NOT_SUPPORTED' })
           throw error
         }
         let prompt = validatedPrompt.content
@@ -2290,7 +2293,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           await self.recovery.block(sessionKey, {
             kind: 'reconciliation-required',
             cause: 'binding-outdated',
-            detail: 'The ACP binding record is malformed and cannot be used safely',
+            detail: hostText(self.hostRoot, '无法核实内核绑定。请检查原会话。', 'Cannot verify the kernel connection. Check the original chat.'),
           })
         }
         let binding: AcpBindingData | undefined = existingBinding?.status === 'ok' ? existingBinding.binding : undefined
@@ -2328,7 +2331,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               persistedRecovery.kind === 'session-lost' ||
               (persistedRecovery.kind === 'reconnect-required' && persistedRecovery.cause === 'load-failed')
                 ? unsentAfterRestoreFailure(hostLocale(self.hostRoot), persistedRecovery.kind === 'session-lost')
-                : (persistedRecovery.detail ?? 'ACP session requires recovery before another prompt'),
+                : (persistedRecovery.detail ?? hostText(self.hostRoot, '请先核对上次操作，再恢复连接。', 'Check the previous operation before reconnecting.')),
             code: 'ACP_RECOVERY_REQUIRED',
           })
         }
@@ -2342,7 +2345,7 @@ export class AcpProfileAdapter extends LlmAdapter {
             {
               kind: 'reconciliation-required',
               cause: 'cwd-changed',
-              detail: `The session working directory changed from ${runtimeCwd} to ${canonicalCwd} during ACP setup`,
+              detail: hostText(self.hostRoot, '会话工作目录已改变。请先核对原工作区。', 'Chat working directory changed. Check the original workspace.'),
             },
             binding,
           )
@@ -2354,7 +2357,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               {
                 kind: 'reconciliation-required',
                 cause: 'backend-conflict',
-                detail: 'The saved ACP binding belongs to another provider or profile',
+                detail: hostText(self.hostRoot, '原绑定属于其他服务商或配置。请核对接收方。', 'The saved connection belongs to another provider or profile. Verify the recipient.'),
               },
               binding,
             )
@@ -2367,7 +2370,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               {
                 kind: 'reconciliation-required',
                 cause: 'cwd-changed',
-                detail: 'The saved ACP session belongs to a different workspace.',
+                detail: hostText(self.hostRoot, '原会话属于其他工作区，请回到原工作区。', 'Return to the original workspace for this chat.'),
               },
               binding,
             )
@@ -2396,7 +2399,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               {
                 kind: 'reconciliation-required',
                 cause: 'cwd-changed',
-                detail: `The session working directory changed from ${binding.canonicalCwd} to ${canonicalCwd}`,
+                detail: hostText(self.hostRoot, '会话工作目录已改变。请先核对原工作区。', 'Chat working directory changed. Check the original workspace.'),
               },
               binding,
             )
@@ -2413,7 +2416,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           )
             throw LlmError.fromFailure({
               code: 'ACP_NATIVE_SESSION_IN_USE',
-              message: '其他客户端正在使用或可能仍持有原会话，请先核对占用情况。消息未发送。',
+              message: hostText(self.hostRoot, '其他客户端正在使用或可能仍持有原会话，请先核对占用情况。消息未发送。', 'Another client may still be using the original chat. Message not sent. Check the other client first.'),
             })
           const editedHistorySource =
             continuationSource !== undefined && acpCanonicalHash16(binding) === acpCanonicalHash16(continuationSource)
@@ -2423,7 +2426,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               {
                 kind: 'reconciliation-required',
                 cause: 'profile-changed',
-                detail: 'The ACP launch configuration no longer matches the saved session binding',
+                detail: hostText(self.hostRoot, '启动配置与原会话不符。请检查内核设置。', 'Launch settings differ from the original chat. Check kernel settings.'),
               },
               binding,
             )
@@ -2509,7 +2512,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                   : 'The previous Agent session cannot be restored and no authorized settled conversation is available for this request.',
               })
             if (bridgeCommand)
-              throw new AcpPromptNotDispatchedError(false, { message: '请先用普通消息确认新线程，再选择内核命令。' })
+              throw new AcpPromptNotDispatchedError(false, { message: hostText(self.hostRoot, '请先用普通消息确认新线程，再选择内核命令。', 'Confirm the new thread with a regular message before selecting a kernel command.') })
             historyNotice = await confirmContinuation(
               self.resolveQuestions?.(sessionKey),
               profileDisplayName(profile) + ' · ' + options.model,
@@ -2568,7 +2571,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                 {
                   kind: 'reconciliation-required',
                   cause: 'capability-missing',
-                  detail: 'This ACP runtime cannot restore the saved Agent session',
+                  detail: hostText(self.hostRoot, '此内核无法恢复原线程。请检查原配置。', 'The kernel cannot resume the original thread. Check the original settings.'),
                 },
                 binding,
               )
@@ -2607,7 +2610,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                 // marker so a later user request can retry session/load without
                 // creating a recovery gate or dispatching this prompt.
                 retainCancelledRuntimeForRefreshRetry = true
-                throw LlmError.fromFailure({ message: error.message, code: error.code }, { cause: error })
+                throw LlmError.fromFailure({ message: hostText(self.hostRoot, '原会话重连未完成，消息未发送。请检查连接。', 'Could not reconnect to the chat. Message not sent. Check the connection.'), code: error.code })
               }
               if (options.signal?.aborted === true && cancelledRefreshPending) {
                 retainCancelledRuntimeForRefreshRetry = true
@@ -2622,7 +2625,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               const detail =
                 (codexRestoreIssue(error instanceof Error ? error.cause : undefined) &&
                   retryableRestoreMessage(error, hostLocale(self.hostRoot), false)) ??
-                `ACP session restore failed: ${error instanceof Error ? error.message : String(error)}`
+                hostText(self.hostRoot, '无法恢复原会话。请检查连接、账号和工作区。', 'Could not resume the original chat. Check connection, account and workspace.')
               const recovery = classifyRestoreFailure(error, binding.agentSessionId)
               const retryHint =
                 recovery.kind === 'reconnect-required'
@@ -2775,7 +2778,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                         dshSessionId: sessionKey as never,
                         kind: 'outcome-unknown',
                         cause: 'fork-intent',
-                        detail: 'ACP session/fork was dispatched; its child binding is not durable yet',
+                        detail: hostText(self.hostRoot, '分支请求已发出，绑定尚未保存。请先核对原线程。', 'Branch requested. Connection still unsaved. Check the original thread first.'),
                         provider: options.provider,
                         acpSessionId: parentBinding.agentSessionId,
                         generation: parentBinding.generation,
@@ -2804,7 +2807,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                         dshSessionId: sessionKey as never,
                         kind: 'healthy',
                         cause: 'fork-not-dispatched',
-                        detail: 'The source changed before dispatch; no remote fork was sent.',
+                        detail: hostText(self.hostRoot, '原会话已变化，分支请求未发送。请重新选择。', 'Original chat changed. Branch request not sent. Choose again.'),
                         updatedAt: Date.now(),
                       })
                     } catch (cleanupError) {
@@ -2812,7 +2815,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                       throw LlmError.fromFailure(
                         {
                           message:
-                            'The undispatched fork intent could not be cleared; retry recovery before continuing.',
+                            hostText(self.hostRoot, '未发送的分支请求未能清除，请先重试恢复。', 'Cannot clear the unsent branch request. Retry recovery first.'),
                           code: 'ACP_FORK_INTENT_FAILED',
                         },
                         { cause: cleanupError },
@@ -2832,7 +2835,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                     await self.releaseRuntime(runtimeKey, runtime)
                     throw LlmError.fromFailure(
                       {
-                        message: 'ACP fork intent could not be persisted; no remote fork was sent',
+                        message: hostText(self.hostRoot, '无法保存分支请求，未提交。请检查本机存储。', 'Could not save the branch request. Nothing sent. Check local storage.'),
                         code: 'ACP_FORK_INTENT_FAILED',
                       },
                       { cause: error },
@@ -2846,7 +2849,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                         {
                           kind: 'reconciliation-required',
                           cause: 'fork-intent',
-                          detail: 'The forked Agent session did not confirm the selected history.',
+                          detail: hostText(self.hostRoot, '分支未确认所选历史。请核对原线程。', 'Branch history unconfirmed. Check the original thread.'),
                         },
                         {
                           provider: parentBinding.provider,
@@ -2860,7 +2863,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                         ),
                       )
                     }
-                    const detail = `ACP session/fork outcome is unknown: ${error instanceof Error ? error.message : String(error)}`
+                    const detail = hostText(self.hostRoot, '分支结果未确认，请先核对原生线程。', 'Branch unconfirmed. Check the original thread before retrying.')
                     await self.recovery.block(
                       sessionKey,
                       { kind: 'outcome-unknown', cause: 'load-failed', detail },
@@ -2901,7 +2904,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                 if (!id || !runtime.restore)
                   throw LlmError.fromFailure({
                     code: 'ACP_NATIVE_SESSION_UNAVAILABLE',
-                    message: '原生会话已被占用、已更改或当前内核不可用，请关闭原客户端并核对工作区。消息未发送。',
+                    message: hostText(self.hostRoot, '原生会话已被占用、已更改或当前内核不可用，请关闭原客户端并核对工作区。消息未发送。', 'Native chat busy, changed or unavailable. Message not sent. Close the other client and check the workspace.'),
                   })
                 try {
                   await runtime.restore({ agentSessionId: id, requireFreshConfig: true }, options.signal)
@@ -2914,12 +2917,12 @@ export class AcpProfileAdapter extends LlmAdapter {
                 if (runtime.acpSessionId !== id)
                   throw LlmError.fromFailure({
                     code: 'ACP_NATIVE_SESSION_MISMATCH',
-                    message: '未能确认恢复到原生会话，消息未发送。',
+                    message: hostText(self.hostRoot, '未能确认恢复到原生会话，消息未发送。请核对原生线程。', 'Could not confirm the resumed thread. Message not sent. Check the original thread.'),
                   })
                 if (await native.occupied(options.provider, id, true))
                   throw LlmError.fromFailure({
                     code: 'ACP_NATIVE_SESSION_IN_USE',
-                    message: '其他客户端已打开原会话，消息未发送。',
+                    message: hostText(self.hostRoot, '其他客户端已打开原会话，消息未发送。请先关闭原客户端。', 'Another client opened the original chat. Message not sent. Close that client first.'),
                   })
               } else {
                 await runtime.start(options.signal)
@@ -2941,7 +2944,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                 runtime.acpSessionId ??
                 (() => {
                   throw LlmError.fromFailure({
-                    message: 'ACP runtime did not return a session id',
+                    message: hostText(self.hostRoot, '内核未确认会话。请检查连接。', 'The kernel did not confirm the chat. Check the connection.'),
                     code: 'ACP_SESSION_UNAVAILABLE',
                   })
                 })(),
@@ -3012,7 +3015,7 @@ export class AcpProfileAdapter extends LlmAdapter {
             } catch (error: unknown) {
               await self.releaseRuntime(runtimeKey, runtime)
               throw LlmError.fromFailure({
-                message: `ACP binding could not be persisted; no prompt was sent (${error instanceof Error ? error.message : String(error)})`,
+                message: hostText(self.hostRoot, '内核绑定保存失败，消息未发送。请检查本机存储。', 'Could not save the kernel connection. Message not sent. Check local storage.'),
                 code: 'ACP_BINDING_PERSIST_FAILED',
               })
             }
@@ -3061,7 +3064,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               }
             }
             try {
-              await convergeConfig(runtime, options)
+              await convergeConfig(runtime, options, undefined, hostLocale(self.hostRoot))
             } finally {
               // A later effort or attachment rejection does not invalidate an acknowledged model.
               if (
@@ -3103,7 +3106,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               runtime,
               bindingOf: (peer) => self.runtimeBindings.get(peer),
               eligible: () => session?.managedModelRoute?.(options.provider) === true,
-              apply: (target) => convergeConfig(runtime, { ...options, model: acpDeclaredModelRoute(target) }),
+              apply: (target) => convergeConfig(runtime, { ...options, model: acpDeclaredModelRoute(target) }, undefined, hostLocale(self.hostRoot)),
               changed: () => self.controlsChanged?.(sessionKey),
             })
             verifyDispatchModel = managedDispatch.verify
@@ -3196,7 +3199,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           if (error instanceof LlmError) throw error
           throw LlmError.fromFailure(
             {
-              message: `ACP session configuration could not be applied: ${error instanceof Error ? error.message : String(error)}`,
+              message: hostText(self.hostRoot, '未能应用会话配置。请核对模型、推理强度和权限。', 'Could not apply chat settings. Check the model, reasoning effort and permissions.'),
               code: 'ACP_CONFIG_SYNC_FAILED',
             },
             { cause: error },
@@ -3261,7 +3264,7 @@ export class AcpProfileAdapter extends LlmAdapter {
             // A competing recovery action may already own the new state.
             throw LlmError.fromFailure(
               {
-                message: 'The ACP recovery state changed before the new message was sent.',
+                message: hostText(self.hostRoot, '恢复状态已变化。消息未发送，请核对上次操作。', 'Recovery status changed. Message not sent. Check the previous operation.'),
                 code: 'ACP_RECOVERY_REQUIRED',
               },
               { cause: error },
@@ -3275,7 +3278,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               dshSessionId: sessionKey as never,
               kind: 'outcome-unknown',
               cause: 'load-failed',
-              detail: `ACP dispatch was not started because its durable guard rejected the request: ${error instanceof Error ? error.message : String(error)}`,
+              detail: hostText(self.hostRoot, '未能记录本次请求。消息未发送，请检查本机存储。', 'Could not record the request. Message not sent. Check local storage.'),
               provider: options.provider,
               ...(runtime.acpSessionId === undefined ? {} : { acpSessionId: runtime.acpSessionId }),
               updatedAt: Date.now(),
@@ -3706,7 +3709,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           // Foreground dispatch can proceed while optional Host presentation services are unavailable.
         }
         if (bridgeCommand && historyNotice)
-          throw Object.assign(new AcpPromptNotDispatchedError(), { message: '请先完成会话交接再发送内核命令。' })
+          throw Object.assign(new AcpPromptNotDispatchedError(), { message: hostText(self.hostRoot, '请先完成会话交接再发送内核命令。', 'Complete the chat handoff before sending kernel commands.') })
         const promptResult = runtime.prompt(
           prompt,
           activities.onUpdate,
@@ -3873,7 +3876,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                 kind: canFork ? 'reconnect-required' : 'reconciliation-required',
                 cause: canFork ? 'cwd-handoff-pending' : 'cwd-changed',
                 detail: canFork
-                  ? 'The directory change is saved. Its ACP context handoff will finish when you continue.'
+                  ? hostText(self.hostRoot, '目录已更改，下次继续时将完成上下文交接。', 'Directory saved. Context will transfer when you continue.')
                   : self.directoryForkUnavailable('restoreDirectory', runtime.liveAgentCapabilities),
                 ...(canFork ? { targetCwd: changedWorkingDirectory } : {}),
                 provider: committedBinding.provider,
@@ -3885,7 +3888,7 @@ export class AcpProfileAdapter extends LlmAdapter {
             if (changedWorkingDirectory !== undefined && options.signal?.aborted !== true) {
               if (session === undefined || committedBinding === undefined)
                 throw LlmError.fromFailure({
-                  message: 'ACP directory handoff has no durable binding',
+                  message: hostText(self.hostRoot, '无法确认工作目录交接。请核对原会话。', 'Directory handoff unconfirmed. Check the original chat.'),
                   code: 'ACP_BINDING_UNAVAILABLE',
                 })
               continuationBinding = await self.forkWorkingDirectory(
@@ -3947,7 +3950,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                       presentation: delegation.label,
                       rawDetail: activityRawDetail({
                         projection: 'unavailable',
-                        reason: error instanceof Error ? error.message : String(error),
+                        reason: hostText(self.hostRoot, '子任务记录暂不可用。', 'Subtask record unavailable.'),
                         ...(delegation.sourceToolCallId === undefined
                           ? {}
                           : { sourceToolCallId: delegation.sourceToolCallId }),
@@ -4299,7 +4302,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               localSettlementFailure === undefined
                 ? LlmError.fromFailure(
                     {
-                      message: 'The ACP Agent completed, but the response could not be projected into the DSH turn.',
+                      message: hostText(self.hostRoot, '内核已完成，但无法在 DSH 显示回复。请核对原线程，勿重复执行。', 'Kernel finished but DSH could not display the reply. Check the original thread before retrying.'),
                       code: 'ACP_RESPONSE_PROJECTION_FAILED',
                     },
                     { cause: error },
@@ -4307,9 +4310,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                 : LlmError.fromFailure(
                     {
                       message:
-                        localSettlementFailure instanceof Error
-                          ? localSettlementFailure.message
-                          : 'ACP results are not saved yet; local storage will retry automatically.',
+                        hostText(self.hostRoot, '结果尚未保存，本机存储会自动重试。请不要重复发送。', 'Results are not saved yet. Local storage will retry. Avoid resending.'),
                       code: 'ACP_LOCAL_SETTLEMENT_FAILED',
                     },
                     { cause: localSettlementFailure },
@@ -4356,9 +4357,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                 failure = LlmError.fromFailure(
                   {
                     message:
-                      settlementError instanceof Error
-                        ? settlementError.message
-                        : 'ACP results are not saved yet; local storage will retry automatically.',
+                      hostText(self.hostRoot, '结果尚未保存，本机存储会自动重试。请不要重复发送。', 'Results are not saved yet. Local storage will retry. Avoid resending.'),
                     code: 'ACP_LOCAL_SETTLEMENT_FAILED',
                   },
                   { cause: settlementError },
@@ -4374,7 +4373,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               retainHealthyRuntimeAfterNotDispatched = true
               failure = LlmError.fromFailure(
                 {
-                  message: 'The ACP Agent completed, but its response could not be recovered to finish the turn.',
+                  message: hostText(self.hostRoot, '内核已完成，但未能恢复回复。请核对原线程。', 'Kernel finished but the reply could not be recovered. Check the original thread.'),
                   code: 'ACP_HOST_FEEDBACK_COMMIT_FAILED',
                 },
                 { cause: error },
@@ -4384,9 +4383,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               failure = LlmError.fromFailure(
                 {
                   message:
-                    settlementError instanceof Error
-                      ? settlementError.message
-                      : 'ACP results are not saved yet; local storage will retry automatically.',
+                    hostText(self.hostRoot, '结果尚未保存，本机存储会自动重试。请不要重复发送。', 'Results are not saved yet. Local storage will retry. Avoid resending.'),
                   code: 'ACP_LOCAL_SETTLEMENT_FAILED',
                 },
                 { cause: settlementError },
@@ -4434,9 +4431,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               failure = LlmError.fromFailure(
                 {
                   message:
-                    settlementError instanceof Error
-                      ? settlementError.message
-                      : 'ACP results are not saved yet; local storage will retry automatically.',
+                    hostText(self.hostRoot, '结果尚未保存，本机存储会自动重试。请不要重复发送。', 'Results are not saved yet. Local storage will retry. Avoid resending.'),
                   code: 'ACP_LOCAL_SETTLEMENT_FAILED',
                 },
                 { cause: settlementError },
@@ -4455,7 +4450,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               retainHealthyRuntimeAfterNotDispatched = true
               failure = LlmError.fromFailure(
                 {
-                  message: 'The ACP Agent ended its response before the DSH Host tool was dispatched',
+                  message: hostText(self.hostRoot, '内核已结束回复，DSH 工具未执行。请核对轨迹。', 'The kernel finished before DSH could dispatch the tool. Check the trace.'),
                   code: 'ACP_HOST_TOOL_NOT_DISPATCHED',
                 },
                 { cause: error },
@@ -4465,9 +4460,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               failure = LlmError.fromFailure(
                 {
                   message:
-                    settlementError instanceof Error
-                      ? settlementError.message
-                      : 'ACP results are not saved yet; local storage will retry automatically.',
+                    hostText(self.hostRoot, '结果尚未保存，本机存储会自动重试。请不要重复发送。', 'Results are not saved yet. Local storage will retry. Avoid resending.'),
                   code: 'ACP_LOCAL_SETTLEMENT_FAILED',
                 },
                 { cause: settlementError },
@@ -4518,9 +4511,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               failure = LlmError.fromFailure(
                 {
                   message:
-                    settlementError instanceof Error
-                      ? settlementError.message
-                      : 'ACP results are not saved yet; local storage will retry automatically.',
+                    hostText(self.hostRoot, '结果尚未保存，本机存储会自动重试。请不要重复发送。', 'Results are not saved yet. Local storage will retry. Avoid resending.'),
                   code: 'ACP_LOCAL_SETTLEMENT_FAILED',
                 },
                 { cause: settlementError },
@@ -4561,12 +4552,12 @@ export class AcpProfileAdapter extends LlmAdapter {
                 ? {}
                 : { acpSessionId: runtime.acpSessionId }),
             detail: authRejected
-              ? 'The Agent requested sign-in after the prompt was sent. Its execution outcome is unknown.'
+              ? hostText(self.hostRoot, '消息发送后内核要求登录。执行结果未知，请重新登录并核对原线程。', 'Sign-in required after sending. Result unknown. Sign in and check the original thread.')
               : settlementFailure?.code === 'ACP_HOST_FEEDBACK_COMMIT_FAILED'
-                ? 'The ACP tool feedback commit into the native Agent inbox could not be confirmed; inspect the Agent session before continuing.'
+                ? hostText(self.hostRoot, '无法确认内核已接收工具结果。请核对原线程。', 'Tool result delivery unconfirmed. Check the original thread.')
                 : reconciliationRequired
-                  ? 'A DSH Host tool failed inside the Host before its result was recorded, or was still executing when the ACP Agent ended its response; inspect both sides before continuing.'
-                  : 'ACP prompt ended before its remote outcome was confirmed',
+                  ? hostText(self.hostRoot, 'DSH 工具结果未确认。请先核对轨迹和原线程。', 'DSH tool outcome unconfirmed. Check the trace and original thread first.')
+                  : hostText(self.hostRoot, '内核操作结果未知。请先核对原线程和轨迹。', 'Kernel outcome unknown. Check the original thread and trace before retrying.'),
             provider: options.provider,
             updatedAt: Date.now(),
           }
@@ -4631,7 +4622,10 @@ export class AcpProfileAdapter extends LlmAdapter {
               throw LlmError.fromFailure({ message: why + advice, code: failure.code }, { cause: failure })
             }
             if (failure instanceof AcpClientError && failure.kind !== 'crash') {
-              throw LlmError.fromFailure({ message: failure.message, code: failure.code }, { cause: failure })
+              throw LlmError.fromFailure({
+                message: hostText(self.hostRoot, '内核未能确认请求。请先检查原线程和轨迹。', 'Kernel response unconfirmed. Check the original thread and trace first.'),
+                code: failure.code,
+              })
             }
             throw failure
           }
@@ -4656,17 +4650,15 @@ export class AcpProfileAdapter extends LlmAdapter {
           await self.releaseRuntime(runtimeKey, runtime)
         // Setup may fail before the prompt's structured-error boundary. The
         // native UNKNOWN fallback flattens the entire diagnostic cause chain.
-        if (error instanceof AcpClientError && error.kind === 'crash')
-          throw LlmError.fromFailure(
-            {
-              message:
-                error instanceof AcpDisconnectedError && hostLocale(self.hostRoot)?.startsWith('zh')
-                  ? 'Agent 连接已中断。'
-                  : error.message,
-              code: error.code,
-            },
-            { cause: error },
-          )
+        if (error instanceof AcpClientError) {
+          const message =
+            error.kind === 'auth_required'
+              ? hostText(self.hostRoot, '内核要求登录。请在内核设置中重新登录。', 'Sign in again through kernel settings.')
+              : error.kind === 'spawn-failure'
+                ? hostText(self.hostRoot, '无法启动内核。请检查安装和执行权限。', 'Cannot start the kernel. Check installation and execute permissions.')
+                : hostText(self.hostRoot, '内核连接异常。请检查内核设置和原线程后再继续。', 'Kernel connection failed. Check kernel settings and the original thread before continuing.')
+          throw LlmError.fromFailure({ message, code: error.code })
+        }
         throw error
       } finally {
         reconnectLifetime?.dispose()
@@ -4679,7 +4671,7 @@ export class AcpProfileAdapter extends LlmAdapter {
   private canonicalCwd(cwd: string | undefined): string {
     if (cwd === undefined || cwd.length === 0)
       throw LlmError.fromFailure({
-        message: 'ACP requires the DSH session working directory',
+        message: hostText(this.hostRoot, '请先设置会话工作目录。', 'Set the chat working directory first.'),
         code: 'ACP_SESSION_CWD_UNAVAILABLE',
       })
     try {
@@ -4776,7 +4768,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         (current?.identity ?? current) !== owner
       )
         throw LlmError.fromFailure({
-          message: 'ACP recovery stopped because its session or adapter was closed or replaced.',
+          message: hostText(this.hostRoot, '连接已关闭或更换，恢复已停止。请核对原会话。', 'Connection closed or replaced. Recovery stopped. Check the original chat.'),
           code: 'ACP_RECOVERY_REQUIRED',
         })
     }
@@ -4786,7 +4778,7 @@ export class AcpProfileAdapter extends LlmAdapter {
       if (this.continuity.settlements.status(sessionId) !== undefined)
         throw LlmError.fromFailure({
           code: 'ACP_LOCAL_SETTLEMENT_FAILED',
-          message: 'Wait for the confirmed ACP result to finish saving before choosing recovery.',
+          message: hostText(this.hostRoot, '请等待已确认结果保存完成，再选择恢复方式。', 'Wait for the confirmed result to finish saving before choosing recovery.'),
         })
       await this.sessionControls.waitForSessionControlWrite(sessionId)
       assertCurrent()
@@ -4807,7 +4799,7 @@ export class AcpProfileAdapter extends LlmAdapter {
     this.recovery.assertHostIdle(sessionId, true)
     if (this.sidecar === undefined)
       throw LlmError.fromFailure({
-        message: 'ACP sidecar is unavailable; the blank rebind cannot be made durable',
+        message: hostText(this.hostRoot, '无法保存新绑定。请检查本机存储。', 'Cannot save the new connection. Check local storage.'),
         code: 'ACP_BINDING_UNAVAILABLE',
       })
     const binding = await this.sidecar.readLatestBinding(sessionId as never)
@@ -4838,11 +4830,11 @@ export class AcpProfileAdapter extends LlmAdapter {
         ...healthyState,
         kind: 'outcome-unknown',
         cause: 'load-failed',
-        detail: 'Blank rebind did not complete durably; the previous ACP outcome still requires recovery.',
+        detail: hostText(this.hostRoot, '新绑定未确认，请先恢复并核对上次结果。', 'New connection unconfirmed. Recover and check the previous result.'),
         updatedAt: Date.now(),
       })
       throw LlmError.fromFailure(
-        { message: 'ACP blank rebind could not be completed durably', code: 'ACP_RECOVERY_STATE_UNAVAILABLE' },
+        { message: hostText(this.hostRoot, '无法确认新绑定是否已保存。请检查本机存储。', 'New connection unconfirmed. Check local storage.'), code: 'ACP_RECOVERY_STATE_UNAVAILABLE' },
         {
           cause: error,
         },
@@ -4882,7 +4874,7 @@ export class AcpProfileAdapter extends LlmAdapter {
       (!options.disconnectedDispatchKey && (await store.hasUncertainDispatch(sessionId as never)))
     )
       throw LlmError.fromFailure({
-        message: state?.detail ?? 'The previous ACP operation requires recovery.',
+        message: state?.detail ?? hostText(this.hostRoot, '请先核对上次操作，再恢复连接。', 'Check the previous operation before reconnecting.'),
         code: 'ACP_RECOVERY_REQUIRED',
       })
     if (
@@ -4897,7 +4889,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         {
           kind: 'reconciliation-required',
           cause: 'profile-changed',
-          detail: 'The original ACP session belongs to a different working directory, profile or execution target.',
+          detail: hostText(this.hostRoot, '原会话目录、配置或接收方不同。请核对原会话。', 'Directory, configuration or recipient changed. Check the original chat.'),
         },
         binding,
       )
@@ -5039,7 +5031,7 @@ export class AcpProfileAdapter extends LlmAdapter {
             {
               kind: recovery.kind,
               cause: recovery.cause,
-              detail: redactSecretText(String(error)).slice(0, 1024),
+              detail: hostText(this.hostRoot, '恢复未完成，请检查内核连接。', 'Recovery incomplete. Check the kernel connection.'),
               ...(options.disconnectedDispatchKey && {
                 disconnectedDispatchKey: options.disconnectedDispatchKey,
                 ...(state?.imDisconnect && { imDisconnect: state.imDisconnect }),
@@ -5109,14 +5101,14 @@ export class AcpProfileAdapter extends LlmAdapter {
     this.recovery.assertHostIdle(sessionId, true)
     if (this.sidecar === undefined)
       throw LlmError.fromFailure({
-        message: 'ACP sidecar is unavailable; the original binding cannot be restored',
+        message: hostText(this.hostRoot, '无法读取原绑定。请检查本机存储。', 'Cannot read the original connection. Check local storage.'),
         code: 'ACP_BINDING_UNAVAILABLE',
       })
     const bindingResult = await this.sidecar.readLatestBinding(sessionId as never)
     assertCurrent()
     if (bindingResult?.status !== 'ok')
       throw LlmError.fromFailure({
-        message: 'The original ACP binding is unavailable',
+        message: hostText(this.hostRoot, '原绑定不可用。请核对内核和账号。', 'Original connection unavailable. Check the kernel and account.'),
         code: 'ACP_BINDING_UNAVAILABLE',
       })
     const binding = bindingResult.binding
@@ -5124,7 +5116,7 @@ export class AcpProfileAdapter extends LlmAdapter {
     const session = this.sessionOf(sessionId)
     if (profile === undefined || session === undefined)
       throw LlmError.fromFailure({
-        message: 'The original ACP profile or DSH session is unavailable',
+        message: hostText(this.hostRoot, '原内核配置或会话不可用。请检查内核设置。', 'Original kernel or chat unavailable. Check kernel settings.'),
         code: 'ACP_RECONCILIATION_REQUIRED',
       })
     const cwd = this.canonicalCwd(session.workingDirectory)
@@ -5133,7 +5125,7 @@ export class AcpProfileAdapter extends LlmAdapter {
     if (!this.matchesExecutionHost(binding))
       throw launchRestoreUnavailable('The saved ACP session belongs to a different execution host.')
     if (binding.workspaceId !== undefined && binding.workspaceId !== session.transferLocation?.workspaceId)
-      throw launchRestoreUnavailable('The saved ACP session belongs to a different workspace.')
+      throw launchRestoreUnavailable(hostText(this.hostRoot, '原会话属于其他工作区，请回到原工作区。', 'Return to the original workspace for this chat.'))
     this.assertLocalWorkingDirectory(cwd)
     const priorRecovery = await this.sidecar.readRecoveryState(sessionId as never)
     assertCurrent()
@@ -5145,7 +5137,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         !this.launchRestores.has(sessionId) &&
         this.handoffs.get(sessionId)?.generation?.id !== this.launchIdentity(profile)
       )
-        throw LlmError.fromFailure({ message: 'An ACP request is still active.', code: 'ACP_RECOVERY_REQUIRED' })
+        throw LlmError.fromFailure({ message: hostText(this.hostRoot, '请求仍在进行中。请等待完成。', 'A request is still running. Wait for it to finish.'), code: 'ACP_RECOVERY_REQUIRED' })
       // A manual retry may verify the original session under a compatible
       // launcher. Record crash uncertainty first, never mark it retried until
       // the exact session, launch, binding and guard are verified together.
@@ -5168,13 +5160,13 @@ export class AcpProfileAdapter extends LlmAdapter {
     }
     if (binding.canonicalCwd !== cwd || !acpLaunchFingerprintsCompatible(binding.launchFingerprint, fingerprint)) {
       throw LlmError.fromFailure({
-        message: 'The original ACP profile and working directory must be restored before retry',
+        message: hostText(this.hostRoot, '请先恢复原内核配置和工作目录。', 'Restore the original kernel settings and working directory before retrying.'),
         code: 'ACP_RECONCILIATION_REQUIRED',
       })
     }
     const retired = retiredAgentReason(this.profileId, profile)
     if (retired !== undefined) throw LlmError.fromFailure({ message: retired, code: 'ACP_AGENT_RETIRED' })
-    if (!this.subprocess.ok) throw LlmError.fromFailure({ message: this.subprocess.message, code: 'ACP_SPAWN_FAILURE' })
+    if (!this.subprocess.ok) throw LlmError.fromFailure({ message: hostText(this.hostRoot, '无法启动内核，请检查本机执行服务。', 'Cannot start the kernel. Check local execution services.'), code: 'ACP_SPAWN_FAILURE' })
     // Retry only replaces runtimes owned by this DSH session. Other DSH
     // sessions must keep their live Agent processes untouched.
     const pendingKey = await this.sidecar.readUncertainDispatchKey(sessionId as never)
@@ -5219,7 +5211,7 @@ export class AcpProfileAdapter extends LlmAdapter {
       const detail =
         (codexRestoreIssue(error instanceof Error ? error.cause : undefined) &&
           retryableRestoreMessage(error, hostLocale(this.hostRoot), false)) ??
-        `ACP retry failed: ${error instanceof Error ? error.message : String(error)}`
+        hostText(this.hostRoot, '恢复未完成。请先核对原会话。', 'Recovery incomplete. Check the original chat first.')
       if (verifiedOriginal) throw LlmError.fromFailure({ message: detail, code: 'ACP_RECOVERY_REQUIRED' })
       const recovery = classifyRestoreFailure(error, binding.agentSessionId)
       const previous = retryableRestoreReason(error)
@@ -5267,10 +5259,10 @@ export class AcpProfileAdapter extends LlmAdapter {
     const release = () => {
       this.pendingExternalProjections.delete(completion.promise)
     }
-    void completion.promise.then(release, (error) => {
+    void completion.promise.then(release, () => {
       release()
       try {
-        this.log?.(`ACP external subagent projection did not finish: ${String(error)}`)
+        this.log?.(hostText(this.hostRoot, '子任务记录未完成。', 'Subtask record incomplete.'))
       } catch {
         /* reporting cannot outlive or reject the owned projection task */
       }
@@ -5562,7 +5554,7 @@ export class AcpProfileAdapter extends LlmAdapter {
       // An active consumer owns its outstanding pull, including late setup
       // failure. Only abandoned suspended segments need a replacement consumer.
       if (handoff.stream.suspended)
-        void handoff.stream.drain().catch((error) => this.log?.(`ACP disposed stream cleanup: ${String(error)}`))
+        void handoff.stream.drain().catch(() => this.log?.(hostText(this.hostRoot, '内核连接清理未完成。', 'Kernel connection cleanup incomplete.')))
     }
     await Promise.all(
       keys.map(async (key) => {
@@ -5638,7 +5630,7 @@ export class AcpProfileAdapter extends LlmAdapter {
   ): ConstructorParameters<typeof AcpSessionRuntime>[0] {
     const retired = retiredAgentReason(this.profileId, profile)
     if (retired !== undefined) throw LlmError.fromFailure({ message: retired, code: 'ACP_AGENT_RETIRED' })
-    if (!this.subprocess.ok) throw LlmError.fromFailure({ message: this.subprocess.message, code: 'ACP_SPAWN_FAILURE' })
+    if (!this.subprocess.ok) throw LlmError.fromFailure({ message: hostText(this.hostRoot, '无法启动内核，请检查本机执行服务。', 'Cannot start the kernel. Check local execution services.'), code: 'ACP_SPAWN_FAILURE' })
     const processSeam = this.subprocess.seam
     const runtime = effectiveRuntimeOf(this.profileId, profile)
     const bridgeProduct = profile.nativeKernel ?? profile.acpKernel ?? runtime
@@ -5718,7 +5710,7 @@ export class AcpProfileAdapter extends LlmAdapter {
         ...processSeam,
         nativeDriver: (kernel, launch, env) => processSeam.nativeDriver!(kernel, {
           ...launch,
-          zh: hostLocale(this.hostRoot)?.startsWith('zh') === true,
+          zh: () => hostLocale(this.hostRoot)?.startsWith('zh') === true,
           allowBypass: kernel === 'claude' && session?.header?.origin !== 'subagent' &&
             this.hostRoot?.get('agentBridgePermissions', false)?.bypass(sessionId, provider, cwd) === true,
         }, env),
