@@ -346,7 +346,7 @@ export function providerOption(
     disabled: !!provider.unavailable,
     label,
     detail:
-      provider.unavailable ||
+      tr.message(provider.unavailable) ||
       (models?.length ? tr('{0} 个模型 · {1}', models.length, models[0]!.name) : undefined),
     caption: isBridgeProvider(provider.id) ? '' : provider.name,
   }

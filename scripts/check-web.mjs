@@ -361,6 +361,9 @@ validation: try {
       await codex().getByText('已登录', { exact: true }).waitFor()
       await codex().getByRole('button', { name: 'Codex', exact: true }).click()
       if (languageOnly) {
+        await codex().getByText('诊断摘要', { exact: true }).click()
+        const preview = codex().locator('details[open] pre')
+        assert.match(await preview.innerText(), /Codex/)
         await button('添加自定义 ACP').click()
         const name = page.getByLabel('显示名称', { exact: true })
         await name.fill('保存')
@@ -371,6 +374,8 @@ validation: try {
         assert(await english.evaluate((field) => document.activeElement === field))
         const settings = page.locator('.sab-frame')
         assert.doesNotMatch(await settings.innerText(), /\p{Script=Han}/u)
+        assert.match(await preview.innerText(), /Codex/)
+        await button('Copy diagnostic summary').waitFor()
         const command = page.getByLabel('Launch command', { exact: true })
         await command.fill('my-tool')
         await page.getByLabel('Launch arguments', { exact: true }).fill('--secret=example')
@@ -387,7 +392,10 @@ validation: try {
         await button('Agent 内核').waitFor()
         assert.equal(await name.inputValue(), '保存')
         await settings.getByText(/请使用内核自己的凭据存储/).waitFor()
-        await settings.getByRole('form', { name: '自定义 ACP 配置' }).getByRole('button', { name: '取消' }).click()
+        await settings
+          .getByRole('form', { name: '自定义 ACP 配置' })
+          .getByRole('button', { name: '取消' })
+          .click()
         await page.getByRole('tab', { name: '历史会话' }).click()
         const search = page.getByLabel('搜索本机历史', { exact: true })
         await search.fill('管理内核')
@@ -550,6 +558,9 @@ validation: try {
         .click()
       const draft = await kernel.getAttribute('aria-label')
       assert.notEqual(saved, draft)
+      // The selected kernel loads its permission controls above diagnostics.
+      // Wait for that layout change before positioning the pointer.
+      await button('默认内核权限').waitFor()
       const diagnostic = codexRow().getByText('诊断摘要', { exact: true })
       await diagnostic.hover({ timeout: 3000 })
       await tip('诊断摘要')

@@ -153,6 +153,9 @@ export function mountTooltips(locale) {
   }
   function leave(event) {
     if (!current?.contains(event.target)) return
+    // A language or zoom change can move a focused button away from a
+    // stationary pointer. Keyboard users keep the hint until focus leaves.
+    if (event.type === 'pointerout' && document.activeElement === current) return
     if (!(event.relatedTarget instanceof Node && current.contains(event.relatedTarget))) hide()
   }
   for (const [event, fn] of Object.entries({

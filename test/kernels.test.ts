@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { forLanguage } from '../src/client/i18n.tsx'
 import {
   scanHealth,
   connectionAction,
@@ -601,4 +602,13 @@ test('shareable kernel diagnostics explain recovery without disclosing paths, cr
   const detail = diagnostics(agent).join(' ')
   assert.doesNotMatch(detail, /alice|private|secret|Authorization|initialize/)
   assert.match(detail, /重试/)
+})
+
+test('a provider keeps its given name while its unavailability notice follows the client language', () => {
+  const provider = { id: 'acp-local', name: '保存', unavailable: '请启用 Agent Bridge 并检查内核配置' }
+  const english = providerOption(provider, undefined, forLanguage('fr'))
+  assert.equal(english.label, provider.name)
+  assert.equal(english.detail, 'Enable Agent Bridge and check kernel settings.')
+  const chinese = providerOption({ ...provider, unavailable: english.detail }, undefined, forLanguage('zh'))
+  assert.equal(chinese.detail, provider.unavailable)
 })
