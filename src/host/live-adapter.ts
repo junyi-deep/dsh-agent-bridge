@@ -11,7 +11,7 @@ export type LiveProgress = 'sent' | 'queued' | 'waiting'
 export type LiveResult = { phase: 'reply' | 'unknown' | 'rejected'; text: string }
 export interface LiveAdapter {
   engine: LiveEngine
-  discover(signal: AbortSignal): Promise<LivePeer[]>
+  discover(signal: AbortSignal, reportUnavailable?: boolean): Promise<LivePeer[]>
   send(
     peer: LivePeer,
     text: string,

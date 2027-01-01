@@ -7,6 +7,8 @@ const sid = { sid: id }
 const mode = z.enum(['queue', 'steer']).optional()
 const destination = { ...sid, provider: id, model: id, from: id }
 const revision = z.string().regex(/^[a-f0-9]{64}$/)
+const branchTarget = { ...sid, provider: id, model: id, through: z.int().positive().optional() }
+const operation = z.uuid()
 export const threadsRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('revoke'), key: revision }),
   z.strictObject({ action: z.literal('abandon'), ...sid, rpcId: id }),
@@ -39,7 +41,7 @@ export const threadsRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('find'), ...sid, query: z.string().max(240) }),
   z.strictObject({ action: z.literal('timeline'), ...sid }),
   z.strictObject({ action: z.literal('native'), ...sid }),
-  z.strictObject({ action: z.literal('fork'), ...sid, through: z.int().positive() }),
+  z.strictObject({ action: z.literal('fork'), ...sid, revision, operation, through: z.int().positive() }),
   z.strictObject({
     action: z.literal('preview'),
     ...sid,
@@ -47,14 +49,22 @@ export const threadsRequest = z.discriminatedUnion('action', [
     before: z.int().positive().optional(),
     combined: z.boolean().optional(),
   }),
-  z.strictObject({ action: z.literal('reference'), ...sid, target: id }),
   z.strictObject({
-    action: z.literal('branch'),
-    empty: z.literal(true).optional(),
+    action: z.literal('reference'),
     ...sid,
+    target: id,
+    workspace: id,
     provider: id,
     model: id,
-    through: z.int().positive().optional(),
+  }),
+  z.strictObject({ action: z.literal('branch-preview'), ...branchTarget }),
+  z.strictObject({
+    action: z.literal('branch'),
+    share: z.boolean().optional(),
+    revision: revision.optional(),
+    operation: operation.optional(),
+    empty: z.literal(true).optional(),
+    ...branchTarget,
   }),
   z.strictObject({
     action: z.literal('reserve'),
@@ -96,8 +106,17 @@ export const link = z.object({
   provider: id,
   model: id,
   native: z.literal(true).optional(),
+  operation: operation.optional(),
+  revision: revision.optional(),
+  noHistory: z.literal(true).optional(),
+  scope: revision.optional(),
 })
-export const threadRow = session.extend({ workspace: z.string(), link: link.optional() })
+export const threadRow = session.extend({
+  workspace: z.string(),
+  link: link.optional(),
+  branchState: z.enum(['pending', 'ready', 'recover']).optional(),
+  crossProject: z.boolean().optional(),
+})
 const identity = z.object({
   provider: id,
   account: id,
@@ -114,6 +133,17 @@ export const threadsResult = z.object({
   grants: z.array(z.object({ key: revision, source: identity, target: identity })).optional(),
   account: z.object({ source: identity, target: identity.optional() }).optional(),
   note: z.string().optional(),
+  branch: z
+    .object({
+      revision,
+      operation,
+      through: z.int(),
+      messages: z.int(),
+      excerpt: z.string(),
+      native: z.object({ through: z.int(), revision }).optional(),
+    })
+    .optional(),
+  crossProject: z.boolean().optional(),
   branchRequired: z.literal(true).optional(),
   sid: id.optional(),
   token: z.string().optional(),
@@ -148,7 +178,13 @@ export const threadsResult = z.object({
   earlier: z.boolean().optional(),
   turns: z
     .array(
-      z.strictObject({ seq: z.int().positive(), text: z.string(), time: z.number(), latest: z.boolean() }),
+      z.strictObject({
+        revision,
+        seq: z.int().positive(),
+        text: z.string(),
+        time: z.number(),
+        latest: z.boolean(),
+      }),
     )
     .optional(),
 })

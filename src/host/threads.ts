@@ -11,7 +11,7 @@ import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage, fileHandleText, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Line, Link, ThreadRow, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
-import { mention } from '../shared/threads.ts'
+import type {} from '@deepseek-ai/dsh-session-reference'
 import { deliveryText, route, type NativeHost } from './runtime.ts'
 import {
   kernelTarget,
@@ -23,8 +23,9 @@ import {
   changed,
   restricted,
 } from './thread-delegation.ts'
-import { NativeFeed, nativeProfile } from './native-feed.ts'
+import { NativeFeed, nativeProfile, managedDirectory } from './native-feed.ts'
 import { nativeTurns, type NativeJournal } from './native-turns.ts'
+import { digest } from './history-files.ts'
 import { resumeRecord } from './history.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
@@ -82,7 +83,7 @@ function direction(source: ProfileIdentity, target: ProfileIdentity): HistoryGra
 }
 // Skip a whole message rather than copying a partial secret or a command reference.
 function transferable(line: Line, store: Context['agentBridgeKernelSwitch']) {
-  return !/(?:dsh-session:|bridge-delegate:)/i.test(line.text) && store.safeText(line.text)
+  return !/(?:dsh-session:|bridge-reference:|bridge-delegate:)/i.test(line.text) && store.safeText(line.text)
 }
 type Switch = Extract<ThreadsRequest, { action: 'switch-preview' | 'switch' }>
 declare module '@deepseek-ai/cordis' {
@@ -251,6 +252,10 @@ export class Threads {
       scope: HistoryGrant
       plan: NonNullable<ThreadsResult['switch']>
     }
+  >()
+  private references = new Map<
+    string,
+    Extract<ThreadsRequest, { action: 'reference' }> & { from: string; expires: number; label: string }
   >()
   private grants = new Map<string, Grant>()
   private retries = new Map<string, { sid: string; batch: string; key: string; workspace: string }>()
@@ -713,6 +718,24 @@ export class Threads {
       return invalid(message(error))
     }
     const account = this.account(sid, current.provider)
+    const recipientProvider = account?.target?.provider ?? current.provider
+    const history = this.ctx.get('agentBridgeHistory', false)
+    if (history?.ready && !(await history.ready(agent.session, recipientProvider, space.id)))
+      return invalid('历史、接收方或占用状态已变化，草稿已保留。请从本机历史重新核对。')
+    const link = this.links.get(sid)
+    if (link && !link.noHistory && !agent.session.requestHeader()) {
+      if (link.provider !== recipientProvider || link.model !== current.model)
+        return invalid('分支接收方已改变，请返回父会话重新选择。')
+      if (!link.native) {
+        const { segments, missing } = await this.ancestry(sid)
+        const lines = segments
+          .reverse()
+          .flatMap((s) => s.lines)
+          .map((l, index) => ({ ...l, seq: index + 1 }))
+        if (missing || link.scope !== anchor(lines))
+          return invalid('前序对话已变化或不可读，请返回父会话重新选择。')
+      }
+    }
     if (
       current.reasoningEffort &&
       route(current.provider) !== 'dsh' &&
@@ -1005,7 +1028,10 @@ export class Threads {
     const events = session.snapshotEvents()
     const turns =
       state.kind === 'healthy' && state.acpSessionId && typeof journal.registerNativeFork === 'function'
-        ? nativeTurns(events, sid, id, provider)
+        ? nativeTurns(events, sid, id, provider).map((t) => ({
+            ...t,
+            revision: digest([space.id, model, t.revision]),
+          }))
         : []
     if (input.action === 'native') {
       // Aliases and redirected profiles can still use their verified native
@@ -1015,6 +1041,7 @@ export class Threads {
         (await this.feed
           .read({
             kernel,
+            directory: managedDirectory(this.ctx, provider),
             cwd:
               session.header.cwd ??
               this.ctx.workspaceRegistry.environments.mainDirectory(space.defaultEnvironmentId),
@@ -1038,8 +1065,20 @@ export class Threads {
                 : undefined,
       }
     }
+    const retry = space.sessionIds.find((key) => this.links.get(key)?.operation === input.operation)
+    if (retry) {
+      const existing = this.links.get(retry)!
+      return existing.from === sid &&
+        existing.native &&
+        existing.revision === input.revision &&
+        existing.through === input.through &&
+        this.inWorkspace(retry, space.id)
+        ? { ok: true, sid: retry }
+        : invalid('原分支已变更，请查看时间线')
+    }
     const cut = turns.find((t) => t.seq === input.through)
-    if (!cut) return invalid('此处没有可验证的原生分支位置，请重新选择已完成的回复')
+    if (!cut || cut.revision !== input.revision)
+      return invalid('此处没有可验证的原生分支位置，请重新选择已完成的回复')
     const idle = () =>
       current() &&
       session.seq === events.length &&
@@ -1100,6 +1139,8 @@ export class Threads {
           provider,
           model,
           native: true,
+          revision: cut.revision,
+          operation: input.operation,
           created: Date.now(),
         })
       } catch {
@@ -1201,6 +1242,7 @@ export class Threads {
         ...r,
         workspace: workspaces.find((w) => w.id === r.wid)?.title ?? r.wid,
         link: this.links.get(r.id),
+        crossProject: r.wid !== current.wid,
       }))
       if (input.action === 'summarize') {
         const agent = await this.host.agent(sid)
@@ -1295,6 +1337,27 @@ export class Threads {
           }
           if (chain.size === before) break
         }
+        for (const row of rows) {
+          if (!chain.has(row.id) || !row.link) continue
+          const link = row.link
+          row.branchState =
+            !this.inWorkspace(link.from, link.workspace) || row.wid !== link.workspace
+              ? 'recover'
+              : row.blank
+                ? 'pending'
+                : 'ready'
+          if (link.native) {
+            const journal = this.ctx.get('bridgeAcp' as never, false) as NativeJournal | undefined
+            const state = await journal?.recoverySnapshot?.(row.id).catch(() => undefined)
+            row.branchState =
+              state?.kind === 'healthy' && state.acpSessionId
+                ? 'ready'
+                : row.branchState === 'recover' ||
+                    (state?.kind && state.kind !== 'healthy' && state.kind !== 'empty')
+                  ? 'recover'
+                  : 'pending'
+          }
+        }
         const { events } = await this.ctx.sessionQuery.readSurface(sid as SessionId)
         const service = this.ctx.get('agentBridgeKernelSwitch', false)
         const visible = visibleLines(events)
@@ -1326,11 +1389,28 @@ export class Threads {
         if (!row || (row.blank && (input.action === 'reference' || !input.combined || !row.link)))
           return invalid('会话已归档、为空或不可用')
         if (input.action === 'reference') {
-          if (row.id === sid || !this.ctx.get('sessionReferenceResolver' as never, false))
-            return invalid('当前宿主无法引用这条会话')
-          return { ok: true, token: mention(row.id, row.title) }
+          if (row.id === sid || !this.ctx.get('sessionReferenceResolver', false)?.prepare)
+            return invalid('无法读取处理时快照，请选择固定引文。')
+          if (
+            input.workspace !== row.wid ||
+            current.provider !== input.provider ||
+            current.model !== input.model
+          )
+            return invalid('项目或接收方已改变，请重新选择引用。')
+          const now = Date.now()
+          for (const [key, item] of this.references) if (item.expires <= now) this.references.delete(key)
+          if (this.references.size >= 256) return invalid('待处理引用过多，请稍后重试。')
+          const token = randomUUID()
+          this.references.set(token, {
+            ...input,
+            label: row.title,
+            from: current.wid,
+            expires: now + 30 * 60 * 1000,
+          })
+          return { ok: true, token: '[[bridge-reference:' + token + ']]' }
         }
-        const segments = input.combined ? (await this.ancestry(row.id, true)).reverse() : []
+        const history = input.combined ? await this.ancestry(row.id, true) : undefined
+        const segments = history?.segments.reverse() ?? []
         segments.push({ sid: row.id, lines: row.blank ? [] : await this.lines(row.id, true) })
         const lines = segments
           .flatMap((s) => s.lines.map((l) => ({ ...l, origin: s.sid, localSeq: l.seq })))
@@ -1338,11 +1418,10 @@ export class Threads {
           .filter((x) => !input.before || x.seq < input.before)
         return {
           ok: true,
-          lines: lines.slice(-20).map((l) => ({
-            ...l,
-            text: l.text.length > 4000 ? l.text.slice(0, 3980) + '…（在原会话中查看）' : l.text,
-          })),
+          lines: lines.slice(-20),
+          crossProject: row.wid !== current.wid,
           earlier: lines.length > 20,
+          ...(history?.missing ? { note: '部分前序内容不可读取，来源已归档、移动或改写。' } : {}),
         }
       }
       if (!(await this.host.models(input.provider)).includes(input.model))
@@ -1371,11 +1450,22 @@ export class Threads {
         this.grants.set(token, grant)
         return { ok: true, token: '[[bridge-delegate:' + token + ']]' }
       }
+      if (input.action === 'branch' && input.operation) {
+        const prior = rows.find((r) => r.link?.operation === input.operation)
+        if (prior)
+          return prior.link?.from === sid &&
+            prior.link.revision === input.revision &&
+            prior.link.provider === input.provider &&
+            prior.link.model === input.model &&
+            !!prior.link.noHistory === !input.share
+            ? { ok: true, sid: prior.id }
+            : invalid('分支参数已更改，请重新选择')
+      }
       if (this.busy.has(sid) || current.running || current.pending || current.blank)
         return invalid('请等原会话空闲且有可交接的消息')
       this.busy.add(sid)
       try {
-        if (input.empty) {
+        if (input.action === 'branch' && input.empty) {
           if (input.through || !this.inWorkspace(sid, current.wid)) return invalid('请重新确认工作区。')
           const child = await this.host.create({
             action: 'handoff',
@@ -1392,6 +1482,43 @@ export class Threads {
           return invalid('此处已无法接续，请重新选择消息')
         if (!this.inWorkspace(sid, current.wid)) return invalid('原会话已移动，交接已取消')
         const { provider, model } = input
+        const history = await this.ancestry(sid)
+        if (history.missing) return invalid('前序内容已变化或不可访问，请先检查时间线。')
+        const policy = this.ctx.get('agentBridgeKernelSwitch', false)
+        const permitted = lines.filter((l) => policy?.safeText && transferable(l, policy))
+        const recent = [...history.segments.reverse().flatMap((s) => s.lines), ...permitted].map(
+          (l, index) => ({ ...l, seq: index + 1 }),
+        )
+        const excerpt = packHistory(recent)
+        const scope = anchor(recent)
+        const revision = digest([sid, current.wid, current.provider, provider, model, scope, anchor(lines)])
+        if (input.action === 'branch-preview') {
+          let native: NonNullable<ThreadsResult['branch']>['native']
+          if (current.provider === provider && current.model === model && last.role === 'assistant') {
+            const response = await this.native({ action: 'native', sid }).catch(() => undefined)
+            const all = await this.lines(sid)
+            const turn = response?.turns?.find((t) => all.findLast((l) => l.seq <= t.seq)?.seq === last.seq)
+            if (turn) native = { through: turn.seq, revision: turn.revision }
+          }
+          return {
+            ok: true,
+            branch: {
+              operation: randomUUID(),
+              revision,
+              through: last.seq,
+              excerpt,
+              messages: recent.length,
+              native,
+            },
+          }
+        }
+        if (
+          !input.operation ||
+          input.revision !== revision ||
+          input.share === undefined ||
+          !this.inWorkspace(sid, current.wid)
+        )
+          return invalid('历史或接收方已改变，请重新核对分支。')
         // Independent branches need distinct titles for both the sidebar and @mentions.
         const base = current.title.replace(/ · 接续(?: [0-9]+)?$/, '').slice(0, 84) + ' · 接续'
         const names = new Set(rows.filter((r) => r.wid === current.wid).map((r) => r.title))
@@ -1408,6 +1535,9 @@ export class Threads {
           await this.links.put(child, {
             from: sid,
             through: last.seq,
+            revision,
+            operation: input.operation,
+            ...(input.share ? { scope } : { noHistory: true as const }),
             anchor: anchor(lines),
             workspace: current.wid,
             provider,
@@ -1442,16 +1572,18 @@ export class Threads {
     const segments: { sid: string; lines: Line[] }[] = []
     const policy = this.ctx.get('agentBridgeKernelSwitch', false)
     let next = this.links.get(sid)
-    if (!next || !this.inWorkspace(sid, next.workspace)) return segments
+    if (!next || next.noHistory || next.native) return { segments, missing: false }
+    if (!this.inWorkspace(sid, next.workspace)) return { segments, missing: true }
     const workspace = next.workspace
     while (
       next &&
       !next.native &&
+      !next.noHistory &&
       segments.length < maxDepth &&
       next.workspace === workspace &&
       this.inWorkspace(next.from, workspace)
     ) {
-      const lines = beforeCut(await this.lines(next.from, showProvider), next)
+      const lines = beforeCut(await this.lines(next.from, showProvider).catch(() => []), next)
       if (!lines.length) break
       // Verify the complete frozen prefix before filtering outbound text.
       const permitted = showProvider
@@ -1460,7 +1592,7 @@ export class Threads {
       segments.push({ sid: next.from, lines: permitted })
       next = this.links.get(next.from)
     }
-    return segments
+    return { segments, missing: !!next && !next.native && !next.noHistory }
   }
   async recall(sid: string, query: string, before?: number) {
     const agent = this.ctx.agents.get(sid as SessionId)
@@ -1476,13 +1608,17 @@ export class Threads {
         .some((e) => e.type === 'user/message' && e.data.source.kind === 'agent-bridge-transfer')
     )
       return '[]'
-    const segments = await this.ancestry(sid)
+    const { segments, missing } = await this.ancestry(sid)
+    if (missing) return '[]'
     const lines = segments
       .reverse()
       .flatMap((s) => s.lines)
       .map((l, index) => ({ ...l, seq: index + 1 }))
-      .filter((l) => (!before || l.seq < before) && l.text.toLowerCase().includes(query.toLowerCase()))
-    return packHistory(lines, 8000)
+    if (link.scope !== anchor(lines)) return '[]'
+    return packHistory(
+      lines.filter((l) => (!before || l.seq < before) && l.text.toLowerCase().includes(query.toLowerCase())),
+      8000,
+    )
   }
   async prepare(
     agent: Awaited<ReturnType<NativeHost['agent']>>,
@@ -1562,6 +1698,7 @@ export class Threads {
     if (
       link &&
       !link.native &&
+      !link.noHistory &&
       !agent.session
         .snapshotEvents()
         .some((e) => e.type === 'user/message' && e.data.source.kind === 'agent-bridge-transfer')
@@ -1570,12 +1707,13 @@ export class Threads {
         throw Error(
           '接续目标已改变，请切回 ' + link.provider + ' · ' + link.model + ' 或在原会话重新发起交接。',
         )
-      const history = await this.ancestry(agent.id).catch(() => [])
-      if (!history.length) throw Error('交接来源已变化或不可访问，请返回原会话确认。')
+      const { segments: history, missing } = await this.ancestry(agent.id)
+      if (missing || !history.length) throw Error('交接来源已变化或不可访问，请返回原会话确认。')
       const lines = history
         .reverse()
         .flatMap((s) => s.lines)
         .map((l, index) => ({ ...l, seq: index + 1 }))
+      if (link.scope !== anchor(lines)) throw Error('交接范围已变化，请重新预览。')
       extra.push(
         summary(
           '已接续 ' + history.length + ' 段会话 · ' + lines.length + ' 条可见消息',
@@ -1585,6 +1723,57 @@ export class Threads {
             packHistory(lines),
         ),
       )
+    }
+    const text = input.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n')
+    const marker = /\[\[bridge-reference:([a-f0-9-]{36})\]\]/g
+    const references = [...text.matchAll(marker)].map((m) => m[1]!)
+    if (references.length) {
+      const resolver = this.ctx.get('sessionReferenceResolver', false)
+      if (!resolver?.prepare || references.length > 3 || /bridge-delegate:|dsh-session:/i.test(text))
+        throw Error('请单独引用最多三条会话，或改用固定引文。')
+      const grants = references.map((key) => {
+        const item = this.references.get(key)
+        if (
+          !item ||
+          item.sid !== agent.id ||
+          item.provider !== selected.provider ||
+          item.model !== selected.model ||
+          Date.now() >= item.expires
+        )
+          throw Error('引用已失效或接收方已改变，请重新选择。')
+        return item
+      })
+      const check = () => {
+        signal.throwIfAborted()
+        if (
+          grants.some((g) => !this.inWorkspace(agent.id, g.from) || !this.inWorkspace(g.target, g.workspace))
+        )
+          throw Error('来源已移动、归档或无法读取，请改用固定引文。')
+      }
+      check()
+      for (const key of references) this.references.delete(key)
+      const content = input.content.map((c) =>
+        c.type === 'text'
+          ? {
+              ...c,
+              text: c.text.replace(
+                marker,
+                (_, key: string) =>
+                  '@' + grants[references.indexOf(key)]!.label.replace(/dsh-session:/gi, 'dsh-session：'),
+              ),
+            }
+          : c,
+      )
+      const prepared = await resolver.prepare(
+        agent,
+        content,
+        grants.map((g) => ({ sessionId: g.target as SessionId, label: g.label })),
+        selected,
+        signal,
+      )
+      check()
+      if (!prepared.additionalContext) throw Error('无法读取引用内容，请改用固定引文。')
+      return { input: { ...input, content: prepared.content }, extra: [...extra, prepared.additionalContext] }
     }
     const request = input.source.kind === 'user' && 'rpcId' in input.source ? input.source.rpcId : undefined
     if (request?.startsWith('bridge-summary-')) {

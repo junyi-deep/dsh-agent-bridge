@@ -12,10 +12,13 @@ export type HistoryFile = {
   title: string
   updated: number
   path: string
+  match?: string
+  fingerprint?: string
 }
 export type HistoryRoots = Map<string, string>
 export const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
-export const sourceKey = (agent: Kernel, nativeId: string) => digest([agent, nativeId])
+export const sourceKey = (agent: Kernel, nativeId: string, account = 'default') =>
+  digest([agent, nativeId, account])
 const maxText = 12000
 const maxLine = 2 * 1024 * 1024
 const maxFiles = 2000
@@ -65,6 +68,8 @@ export function visibleText(text: string) {
 }
 
 class Transcript {
+  match?: string
+  constructor(private query?: string) {}
   title = ''
   size = 0
   messages: Message[] = []
@@ -74,6 +79,10 @@ class Transcript {
     if (role !== 'user' && role !== 'assistant') return
     let safe = visibleText(text)
     if (!safe) return
+    if (this.query && !this.match) {
+      const i = safe.toLocaleLowerCase().indexOf(this.query)
+      if (i >= 0) this.match = safe.slice(Math.max(0, i - 24), i + 160)
+    }
     if (!this.title && role === 'user') this.title = safe.replace(/\s+/g, ' ').slice(0, 90)
     if (safe.length > maxText / 2) {
       safe = safe.slice(0, maxText / 2 - 1) + '…'
@@ -103,6 +112,7 @@ class Transcript {
       return
     return {
       path,
+      match: this.match,
       title: this.title,
       updated,
       snapshot: {
@@ -172,12 +182,18 @@ export async function* records(path: string, limit: number) {
   }
 }
 
-async function readJsonl(path: string, agent: Kernel, roots: HistoryRoots): Promise<HistoryFile | undefined> {
+async function readJsonl(
+  path: string,
+  agent: Kernel,
+  roots: HistoryRoots,
+  query?: string,
+  partial?: () => void,
+): Promise<HistoryFile | undefined> {
   const stat = await regular(path)
   if (!stat || stat.size === 0) return
   if (stat.size > 192 * 1024 * 1024) throw new Error('history file size limit')
-  const transcript = new Transcript()
-  const legacy = new Transcript()
+  const transcript = new Transcript(query)
+  const legacy = new Transcript(query)
   // Pi writes several branches to one file. The newest entry determines the
   // current leaf. Read only its ancestry, never an abandoned sibling branch.
   const tree = new Map<string, { parent: string | null; message?: Message }>()
@@ -186,6 +202,7 @@ async function readJsonl(path: string, agent: Kernel, roots: HistoryRoots): Prom
   let workspace: string | undefined
   for await (const line of records(path, stat.size)) {
     if (line === null) {
+      partial?.()
       transcript.truncated = legacy.truncated = true
       continue
     }
@@ -199,6 +216,7 @@ async function readJsonl(path: string, agent: Kernel, roots: HistoryRoots): Prom
     try {
       row = JSON.parse(line)
     } catch {
+      partial?.()
       continue
     }
     if (!object(row)) continue
@@ -277,10 +295,12 @@ async function readJsonl(path: string, agent: Kernel, roots: HistoryRoots): Prom
     }
     for (const { role, text } of active.reverse()) transcript.add(role, text)
   }
-  return (transcript.title ? transcript : legacy).file(path, agent, nativeId, workspace, stat.mtimeMs)
+  const file = (transcript.title ? transcript : legacy).file(path, agent, nativeId, workspace, stat.mtimeMs)
+  if (file) file.fingerprint = digest([path, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs])
+  return file
 }
 
-async function readOpenCode(path: string, roots: HistoryRoots, only?: string) {
+async function readOpenCode(path: string, roots: HistoryRoots, only?: string, query?: string) {
   if (!(await regular(path))) return []
   for (const suffix of ['-wal', '-shm', '-journal']) {
     const sibling = path + suffix
@@ -308,7 +328,7 @@ async function readOpenCode(path: string, roots: HistoryRoots, only?: string) {
         typeof row.time_updated !== 'number'
       )
         continue
-      const transcript = new Transcript()
+      const transcript = new Transcript(query)
       for (const m of messages.iterate(row.id)) if (typeof m.text === 'string') transcript.add(m.role, m.text)
       const file = transcript.file(path, 'opencode', row.id, workspace, row.time_updated)
       if (file) files.push(file)
@@ -319,11 +339,20 @@ async function readOpenCode(path: string, roots: HistoryRoots, only?: string) {
   }
 }
 
-export async function reread(file: HistoryFile, roots: HistoryRoots) {
+export async function reread(
+  file: { path: string; snapshot: Pick<HistorySnapshot, 'agent' | 'nativeId' | 'account'> },
+  roots: HistoryRoots,
+) {
   const { agent, nativeId } = file.snapshot
-  return agent === 'opencode'
-    ? (await readOpenCode(file.path, roots, nativeId))[0]
-    : readJsonl(file.path, agent, roots)
+  const fresh =
+    agent === 'opencode'
+      ? (await readOpenCode(file.path, roots, nativeId))[0]
+      : await readJsonl(file.path, agent, roots)
+  if (fresh && file.snapshot.account) {
+    fresh.snapshot.account = file.snapshot.account
+    fresh.snapshot.id = sourceKey(agent, fresh.snapshot.nativeId, file.snapshot.account)
+  }
+  return fresh
 }
 
 const sources = [
@@ -333,12 +362,22 @@ const sources = [
   ['codex', '.codex/archived_sessions', 0],
 ] as const
 
-export async function scanHistory(home: string, roots: HistoryRoots) {
+export async function scanHistory(
+  home: string,
+  roots: HistoryRoots,
+  options: { agent?: Kernel; account?: string; directory?: string; query?: string } = {},
+) {
   const files = new Map<string, HistoryFile>()
   const warnings = new Set<string>()
   if (!roots.size) return { files, warning: '请先在 DSH 添加工作区' }
-  const dir = await realpath(home)
+  const dir = await realpath(options.directory ?? home)
+  if (options.directory && options.directory !== dir) throw Error('Unverified directory')
   function add(file?: HistoryFile) {
+    if (file && options.account && options.account !== 'default') {
+      const s = file.snapshot
+      s.account = options.account
+      s.id = sourceKey(s.agent, s.nativeId, s.account)
+    }
     if (file && file.updated > (files.get(file.snapshot.id)?.updated ?? -1)) files.set(file.snapshot.id, file)
   }
   let remaining = maxFiles
@@ -361,13 +400,29 @@ export async function scanHistory(home: string, roots: HistoryRoots) {
         !entry.name.startsWith('agent-')
       ) {
         remaining--
-        await readJsonl(file, agent, roots).then(add, checkError)
+        await readJsonl(file, agent, roots, options.query, () =>
+          warnings.add('部分记录不完整或超出读取上限 · ' + agent),
+        ).then(add, checkError)
       }
     }
   }
-  for (const [agent, subdir, depth] of sources) await walk(join(dir, subdir), agent, depth).catch(checkError)
+  for (const [agent, subdir, depth] of sources) {
+    if (options.agent && options.agent !== agent) continue
+    remaining = maxFiles
+    const relative = options.directory ? subdir.slice(subdir.indexOf('/') + 1) : subdir
+    await walk(join(dir, relative), agent, depth).catch(checkError)
+  }
   try {
-    for (const file of await readOpenCode(join(dir, '.local/share/opencode/opencode.db'), roots)) add(file)
+    if (!options.agent || options.agent === 'opencode') {
+      const rows = await readOpenCode(
+        join(dir, '.local/share/opencode/opencode.db'),
+        roots,
+        undefined,
+        options.query,
+      )
+      if (rows.length >= maxFiles) warnings.add('OpenCode 已达到扫描上限')
+      for (const file of rows) add(file)
+    }
   } catch (e) {
     if (!object(e) || e.code !== 'ENOENT') warnings.add('OpenCode 本机数据库不可用')
   }

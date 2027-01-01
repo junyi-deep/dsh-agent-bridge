@@ -3,7 +3,7 @@ import { installPermissionMenu } from './kernel-permissions.tsx'
 import { installTrajectory } from './trajectory.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { Action } from './action.tsx'
-import { Glyph } from './glyph.tsx'
+import { Glyph, IconAction } from './glyph.tsx'
 import { marketBridge } from './market.ts'
 import { draftToken } from '../shared/native-command.ts'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -96,6 +96,7 @@ export async function apply(ctx: Context) {
   })
   ctx.inject(['remote.agentBridge'], (scope) => {
     const remote = scope.remote.agentBridge
+    let currentSession: string | undefined
     const invalidateCommands = installNativeCommands(scope, remote)
     installThreads(scope, remote)
     installLive(scope, remote)
@@ -178,6 +179,7 @@ export async function apply(ctx: Context) {
                   <div className="sab sab-home sab-dashboard">
                     {tab === 1 && (
                       <HistoryImport
+                        preferred={currentSession}
                         remote={remote}
                         open={(sid) => {
                           close()
@@ -199,6 +201,24 @@ export async function apply(ctx: Context) {
         },
       }
       child.provide('agentBridgeNavigation', navigation)
+      child.slots.inject('sidebar.workspaces.header.action', () =>
+        child.slots.register(
+          { name: 'sidebar.workspaces.header.action', id: 'agent-bridge-history', order: 30 },
+          function HistoryAction() {
+            const label = child.get('locale', false)?.getLocale().active.startsWith('zh')
+              ? '从本机历史继续'
+              : 'Continue from local history'
+            return (
+              <IconAction
+                name="history"
+                label={label}
+                onClick={() => navigation.open('history')}
+                style={{ width: 28, height: 28, display: 'grid', placeItems: 'center' }}
+              />
+            )
+          },
+        ),
+      )
       child.slots.inject('plugins.bundle.config', () =>
         child.slots.register({ name: 'plugins.bundle.config', key: bundleName }, function PluginSettings() {
           return (
@@ -272,6 +292,13 @@ export async function apply(ctx: Context) {
               const model = useComposerEntry(child, 'conversation.input.model')
               const permission = useComposerEntry(child, 'conversation.input.permission')
               const allowed = useAccess('session/selectModel')
+              useEffect(() => {
+                if (subagent || hero !== blank) return
+                currentSession = sessionId
+                return () => {
+                  if (currentSession === sessionId) currentSession = undefined
+                }
+              }, [sessionId, subagent, blank])
               if (subagent || !allowed || hero !== blank) return null
               const local = (scope.sessions as unknown as ISessions).scope(sessionId)
               return (

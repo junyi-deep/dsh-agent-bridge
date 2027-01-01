@@ -14,7 +14,7 @@ import { Glyph, IconAction } from './glyph.tsx'
 import { AgentIcon } from './icons.tsx'
 import { delegatedModelLabel } from './kernels.ts'
 
-type Props = { remote: BridgeRemote; open: (sid: string) => void }
+type Props = { preferred?: string; remote: BridgeRemote; open: (sid: string) => void }
 type Page = Extract<HistoryResult, { kind: 'list' }>
 type Preview = Extract<HistoryResult, { kind: 'preview' }>
 type Filters = Extract<HistoryRequest, { action: 'list' }>
@@ -46,10 +46,11 @@ function period(value: string) {
 }
 
 // Keep the search, page and exact matching row when inspecting similar titles.
-export function HistoryImport({ remote, open }: Props) {
-  const [filters, change] = useState<Filters>({ action: 'list' })
+export function HistoryImport({ remote, open, preferred }: Props) {
+  const [filters, change] = useState<Filters>({ action: 'list', preferred })
   const [days, setDays] = useState(all)
   const [query, write] = useState('')
+  const copy = useRef('')
   const composing = useRef(false)
   const [list, setList] = useState<Page>()
   const [preview, show] = useState<Preview>()
@@ -93,6 +94,7 @@ export function HistoryImport({ remote, open }: Props) {
           setList(v)
           break
         case 'preview':
+          copy.current = crypto.randomUUID()
           show(v)
           setModel(
             request.action === 'preview' && request.model
@@ -138,7 +140,7 @@ export function HistoryImport({ remote, open }: Props) {
   }, [preview])
 
   function inspect(row: HistoryRow) {
-    selected.current = row.id
+    selected.current = row.id + '-' + row.workspace
     void load({ action: 'preview', id: row.id, workspace: row.workspace })
   }
   function back() {
@@ -164,7 +166,8 @@ export function HistoryImport({ remote, open }: Props) {
   }
   if (preview) {
     const { row, models, snapshot, revision, direct } = preview
-    const known = !!row.sid
+    const known = !!row.sid || !!row.copies?.length
+    const account = list?.accounts.find((a) => a.id === row.account)?.label
     const source = names[row.agent]
     return (
       <section
@@ -186,31 +189,60 @@ export function HistoryImport({ remote, open }: Props) {
           </h3>
         </div>
         <p className="sab-import-meta">
-          {source} · {scope.get(row.workspace)} · {new Date(row.updated).toLocaleString('zh-CN')}
+          {source} · {account} · {scope.get(row.workspace)} · {new Date(row.updated).toLocaleString('zh-CN')}
           <br />
           来源 ID　{snapshot.nativeId}
         </p>
         <div className="sab-import-next">
-          {known ? (
+          {row.sid && (
             <p>
+              {row.boundWorkspace && row.boundWorkspace !== row.workspace && (
+                <>原线程所在工作区为 {scope.get(row.boundWorkspace)}。</>
+              )}
               {row.archived
-                ? '对应的 DSH 会话已归档，请先在侧栏恢复。'
-                : '已有关联的 DSH 会话，直接回到原对话。'}
+                ? '原线程已归档，请先在侧栏恢复。'
+                : row.parked
+                  ? '原线程绑定已暂停，打开会话不会切换内核。'
+                  : '已绑定原线程，打开不改变当前内核。'}
             </p>
-          ) : (
-            <>
-              <p>
-                {preview.native
-                  ? '续接原会话将在首次发送时恢复原生上下文。只想带走下方消息，可选择复制摘录。'
-                  : '复制下方 ' +
-                    snapshot.messages.length +
-                    ' 条可见消息到新会话。首次发送时提供给所选模型，原会话保持不变。'}
-              </p>
-              {!models.length && <p>当前内核没有可用模型，请在「内核设置」中检查连接。</p>}
-            </>
           )}
+          {known && (
+            <div className="sab-import-bar">
+              {row.sid && (
+                <Action
+                  title="打开原线程所在的 DSH 会话"
+                  disabled={loading || row.archived}
+                  onClick={() => open(row.sid!)}
+                >
+                  打开原线程
+                </Action>
+              )}
+              {row.copies?.map((entry, i) => (
+                <Action
+                  key={entry.sid}
+                  title={'打开独立副本 · ' + entry.sid.slice(-8)}
+                  disabled={loading || entry.archived}
+                  onClick={() => open(entry.sid)}
+                >
+                  {entry.archived ? '副本已归档' : i ? '打开副本 ' + (i + 1) : '打开会话'}
+                </Action>
+              ))}
+            </div>
+          )}
+          <p>
+            首次发送的接收方为 {source} · {preview.recipient}。复制只带下方 {snapshot.messages.length}{' '}
+            条可见文字{snapshot.truncated ? '（已截取）' : ''}。
+          </p>
+          {preview.native && !row.sid && (
+            <p>
+              {preview.occupied
+                ? '已有客户端占用，请只读查看、复制摘录，或通过 @ 联系活跃会话。'
+                : '续接会恢复内核原生上下文。无法排除所有外部写入，请勿同时编辑同一线程。'}
+            </p>
+          )}
+          {!models.length && <p>请在内核设置中核对登录及可用模型。</p>}
           <div className="sab-import-bar">
-            {!known && models.length > 0 && (
+            {models.length > 0 && (
               <Choice
                 label="选择续聊模型"
                 items={models.map((m) => ({ id: m, label: delegatedModelLabel(m) ?? m }))}
@@ -223,10 +255,10 @@ export function HistoryImport({ remote, open }: Props) {
               />
             )}
             <Action
-              className={preview.native && !known ? undefined : 'main'}
+              className={preview.native && !row.sid ? undefined : 'main'}
               type="button"
-              title={known ? '打开已关联的 DSH 会话' : '仅导入下方预览，等待下一条消息'}
-              disabled={loading || row.archived || (!known && !model)}
+              title={'仅复制下方文字，首次发送时交给 ' + preview.recipient}
+              disabled={loading || !model}
               onClick={() =>
                 void load({
                   action: 'import',
@@ -234,7 +266,8 @@ export function HistoryImport({ remote, open }: Props) {
                   workspace: row.workspace,
                   revision,
                   ...(direct ? { direct } : {}),
-                  model: known ? 'existing' : model,
+                  model,
+                  ...(known ? { copy: copy.current } : {}),
                 })
               }
             >
@@ -242,20 +275,21 @@ export function HistoryImport({ remote, open }: Props) {
               {loading && busy === 'import'
                 ? '正在打开…'
                 : known
-                  ? '打开会话'
+                  ? '另存摘录副本'
                   : preview.native
                     ? '复制摘录'
                     : '导入并打开'}
             </Action>
-            {preview.native && !known && (
+            {preview.native && (!row.sid || (preview.renew && !preview.occupied)) && (
               <Action
                 className="main"
                 type="button"
                 title="绑定此原生会话，首次发送时恢复原上下文"
-                disabled={loading || !model || row.archived}
+                disabled={loading || !model || preview.occupied}
                 onClick={() =>
                   void load({
                     action: 'resume',
+                    renew: preview.renew,
                     id: row.id,
                     workspace: row.workspace,
                     revision,
@@ -265,7 +299,7 @@ export function HistoryImport({ remote, open }: Props) {
                 }
               >
                 <Glyph name={loading && busy === 'resume' ? 'running' : 'history'} />
-                续接原会话
+                {preview.renew ? '核对更新并续接' : '续接原会话'}
               </Action>
             )}
           </div>
@@ -332,6 +366,12 @@ export function HistoryImport({ remote, open }: Props) {
           onChange={(id) => update({ agent: historyEngines.find((a) => a === id) })}
         />
         <Choice
+          label="筛选来源账号"
+          value={filters.account ?? all}
+          items={[{ id: all, label: '全部账号' }, ...(list?.accounts ?? [])]}
+          onChange={(id) => update({ account: id === all ? undefined : id })}
+        />
+        <Choice
           label="筛选工作区"
           value={filters.workspace ?? all}
           items={[{ id: all, label: '全部工作区' }, ...(list?.workspaces ?? [])]}
@@ -346,6 +386,21 @@ export function HistoryImport({ remote, open }: Props) {
             update(period(id))
           }}
         />
+      </div>
+      <div className="sab-import-bar sab-import-meta">
+        <span>
+          {filters.deep
+            ? '检索可读正文，预览与复制仍限近期文字'
+            : '搜索标题、ID 与近期摘录（最多 40 条、12,000 字符）'}
+        </span>
+        <Action
+          title="查找较早的可见正文，不扩大复制范围"
+          aria-pressed={!!filters.deep}
+          disabled={!filters.deep && !query.trim()}
+          onClick={() => update({ deep: !filters.deep })}
+        >
+          {filters.deep ? '仅搜近期' : '查更早正文'}
+        </Action>
       </div>
       <div className="sab-import-bar sab-import-meta">
         <span role="status">
@@ -389,9 +444,9 @@ export function HistoryImport({ remote, open }: Props) {
       <div ref={rows} aria-busy={loading} onKeyDown={shortcuts}>
         {list?.rows.map((row) => (
           <Action
-            key={row.id}
+            key={row.id + '-' + row.workspace}
             type="button"
-            data-history={row.id}
+            data-history={row.id + '-' + row.workspace}
             className="sab-row-content"
             title={'预览 ' + names[row.agent] + ' · ' + row.title}
             aria-label={names[row.agent] + ' · ' + row.title + ' · ' + scope.get(row.workspace)}
@@ -404,7 +459,8 @@ export function HistoryImport({ remote, open }: Props) {
             <span className="sab-home-copy">
               <strong>{row.title}</strong>
               <small>
-                {names[row.agent]} · {scope.get(row.workspace)} · {row.excerpt}
+                {names[row.agent]} · {list.accounts.find((a) => a.id === row.account)?.label} ·{' '}
+                {scope.get(row.workspace)} · {row.excerpt}
               </small>
             </span>
             <span className="sab-import-stamp">

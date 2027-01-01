@@ -6,6 +6,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { useEffect, useState } from 'react'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import { pending, type Delivery, type LiveTarget } from '../shared/live.ts'
+import { MenuCaption } from './choice.tsx'
 import { Action } from './action.tsx'
 import { Glyph, IconAction } from './glyph.tsx'
 import { AgentIcon } from './icons.tsx'
@@ -19,11 +20,20 @@ const phases = {
   queued: '已排队',
   waiting: '等待原会话确认',
   rejected: '未送达',
-  unknown: '回复未确认',
+  unknown: '结果未知',
   reply: '已回复',
 }
 function destination(t: LiveTarget) {
-  return names[t.engine] + ' · ' + t.name + ' · ' + t.badge
+  return (
+    (t.crossProject ? '跨项目 · ' : '') +
+    names[t.engine] +
+    ' · ' +
+    t.folder +
+    ' · ' +
+    t.name +
+    ' · ' +
+    t.badge
+  )
 }
 
 // DSH renders and persists the literal spelling, not CommandClaim.name.
@@ -76,7 +86,7 @@ export function installLive(ctx: Context, remote: BridgeRemote) {
       name: 'bridge-live',
       trigger: '@',
       order: 18,
-      showGroupTitle: false,
+      showGroupTitle: true,
       async candidates({ sessionId }, { query, position, signal }) {
         if (
           position !== 'leading' ||
@@ -87,19 +97,45 @@ export function installLive(ctx: Context, remote: BridgeRemote) {
         )
           return []
         const r = await remote.live({ action: 'find', sid: sessionId, query }, signal)
-        if (!r.ok || r.value.kind !== 'choices' || signal.aborted) return []
-        return r.value.rows.map((t) => ({
-          section: '发消息给本机活跃会话',
-          name: t.name + ' · ' + t.badge,
-          description: [names[t.engine], t.folder !== t.name && t.folder, states[t.status]]
-            .filter(Boolean)
-            .join(' · '),
-          icon: () => <AgentIcon agent={t.engine} />,
-          value: JSON.stringify({ sid: sessionId, target: t }),
-        }))
+        if (signal.aborted) return []
+        const section = '投递本条文字给活跃会话'
+        const note = !r.ok
+          ? '活跃会话暂不可用'
+          : r.value.kind === 'choices'
+            ? r.value.warning
+            : r.value.kind === 'error'
+              ? r.value.note
+              : undefined
+        const choices = r.ok && r.value.kind === 'choices' ? r.value.rows : []
+        return [
+          ...choices.map((t) => ({
+            section,
+            name: t.name + ' · ' + t.badge,
+            description: [
+              t.crossProject ? '跨项目' : '当前项目',
+              names[t.engine],
+              t.folder,
+              states[t.status],
+            ].join(' · '),
+            hint: '仅投递本条纯文本给 ' + destination(t),
+            icon: () => (
+              <MenuCaption label={t.name} hint={'仅投递本条纯文本给 ' + destination(t)}>
+                <AgentIcon agent={t.engine} />
+              </MenuCaption>
+            ),
+            value: JSON.stringify({ sid: sessionId, target: t }),
+          })),
+          ...(note && query.trim()
+            ? [{ section, name: note, description: '查看本机历史', value: 'history' }]
+            : []),
+        ]
       },
       onPick({ candidate, session, position }) {
         if (position !== 'leading' || !candidate.value) return 'handled'
+        if (candidate.value === 'history') {
+          scope.get('agentBridgeNavigation', false)?.open('history')
+          return 'handled'
+        }
         const { sid, target } = JSON.parse(candidate.value)
         if (sid !== session.sessionId || !sessions.binding(sid)) return 'handled'
         return { claim: claim(sid, target) }
@@ -135,6 +171,20 @@ export function installLive(ctx: Context, remote: BridgeRemote) {
           return (
             <Receipts
               key={sessionId}
+              quote={(text) => {
+                const local = sessions.scope(sessionId)
+                const input = local?.get('conversation')?.input.for(local)
+                if (
+                  !input?.insertQuote(
+                    text
+                      .replace(/dsh-session:/gi, 'dsh-session：')
+                      .replace(/bridge-(delegate|reference):/gi, 'bridge-$1：'),
+                  )
+                )
+                  return false
+                input.focus()
+                return true
+              }}
               remote={remote}
               sid={sessionId}
               change={refresh.sid === sessionId ? refresh : undefined}
@@ -152,12 +202,15 @@ function Receipts({
   sid,
   change,
   reload,
+  quote,
 }: {
+  quote(text: string): boolean
   remote: BridgeRemote
   sid: string
   change?: object
   reload(): void
 }) {
+  const [notice, notify] = useState('')
   const [rows, set] = useState<Delivery[]>([])
   const [picked, select] = useState('')
   const [open, expand] = useState(true)
@@ -247,7 +300,7 @@ function Receipts({
           !pending(d) && (
             <IconAction
               name="close"
-              label="关闭这条回执"
+              label="关闭回执，不会取消外部任务"
               onClick={async () => {
                 await remote.live({ action: 'dismiss', sid, pin: t.pin }).catch(() => undefined)
                 reload()
@@ -258,6 +311,8 @@ function Receipts({
       </div>
       {open && (
         <div className="sab-live-body" key={t.pin}>
+          <small>{title}</small>
+          {d.restored && <p>仅保留投递状态。请在原会话核对内容，未自动重发。</p>}
           <div className="sab-live-question">{d.question}</div>
           <div aria-live="polite" dir="auto">
             {d.text ||
@@ -267,6 +322,16 @@ function Receipts({
                   ? '请在目标会话中处理审批或待答问题。'
                   : '')}
           </div>
+          {d.truncated && <small>仅显示部分回复，请前往原会话查看完整内容。</small>}
+          {d.phase === 'reply' && d.text && (
+            <Action
+              title="将当前显示的外部回复作为固定引文插入草稿"
+              onClick={() => notify(quote(d.text) ? '已插入固定引文' : '草稿暂不可编辑')}
+            >
+              引用回复
+            </Action>
+          )}
+          {notice && <small role="status">{notice}</small>}
         </div>
       )}
     </section>

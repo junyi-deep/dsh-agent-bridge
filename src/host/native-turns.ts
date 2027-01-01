@@ -1,5 +1,6 @@
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { z } from 'zod'
+import { createHash } from 'node:crypto'
 import { visibleText } from './history-files.ts'
 import { deliveryText } from './runtime.ts'
 
@@ -40,12 +41,14 @@ export function nativeTurns(
   provider: string,
 ) {
   type Mark = z.infer<typeof marker>
-  const turns: { seq: number; time: number; text: string; proof: Mark }[] = []
+  const hash = createHash('sha256').update(JSON.stringify([sid, nativeId, provider]))
+  const turns: { revision: string; seq: number; time: number; text: string; proof: Mark }[] = []
   let proof: Mark | undefined
   let head: Mark | undefined
   let text = ''
   let open = false
   for (const e of events) {
+    hash.update(JSON.stringify(e))
     if (e.type === 'turn/start') {
       open = true
       proof = undefined
@@ -70,7 +73,8 @@ export function nativeTurns(
         .slice(0, 140)
     }
     if (e.type === 'turn/end') {
-      if (proof && e.data.reason.kind === 'completed') turns.push({ seq: e.seq, time: e.time, text, proof })
+      if (proof && e.data.reason.kind === 'completed')
+        turns.push({ revision: hash.copy().digest('hex'), seq: e.seq, time: e.time, text, proof })
       open = false
     }
   }
