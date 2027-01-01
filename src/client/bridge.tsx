@@ -1,3 +1,4 @@
+import { installPermissionMenu } from './kernel-permissions.tsx'
 import { installTrajectory } from './trajectory.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { Action } from './action.tsx'
@@ -77,6 +78,7 @@ export async function apply(ctx: Context) {
       <MainModelMenu {...props} refresh={() => ctx.get('modelDirectories', false)?.refreshCatalog?.()} />
     ),
   })
+  installPermissionMenu(ctx)
   followProfiles(ctx)
   ctx.inject(['uiConversation', 'locale'], installTrajectory)
   installAcpLocale(ctx)
@@ -154,6 +156,7 @@ export async function apply(ctx: Context) {
                   <div className="sab sab-home">
                     {tab === 0 && (
                       <Settings
+                        zh={child.get('locale', false)?.getLocale().active.startsWith('zh')}
                         form={child.get('configForms', false)?.get(bundleName)}
                         revision={revision}
                         remote={remote}

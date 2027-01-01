@@ -520,6 +520,21 @@ export class Threads {
         if (!idle() || !this.inWorkspace(child, space.id)) throw Error('Changed fork source')
         const created = await this.host.agent(child)
         await journal.registerNativeFork(child, sid, cut.seq)
+        // The fork seed includes historical DSH knob events. After provenance
+        // verification, pin the same policy as a new chat using DSH's setter.
+        const permissions = this.ctx.get('permissionPresets' as never, false) as
+          | {
+              defaultPreset: string
+              set(session: typeof created.session, preset: string): void
+              current(session: typeof created.session): string
+            }
+          | undefined
+        if (permissions) {
+          const preset = permissions.defaultPreset
+          permissions.set(created.session, preset)
+          if (permissions.current(created.session) !== preset) throw Error('Unverified fork permissions')
+        } else if (events.slice(0, cut.seq + 1).some((e) => String(e.type) === 'permission/preset'))
+          throw Error('Host permissions unavailable')
         const selected = created.model.current()
         if (selected?.provider !== provider || selected.model !== model)
           created.model.select({ provider, model })

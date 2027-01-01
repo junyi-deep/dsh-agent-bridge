@@ -303,7 +303,11 @@ for (const kernel of ['claude', 'codex'] as const) {
         assert.equal(answer, 'bridge-local-answer')
         return notices.map((n) => n.update).find((u) => u.sessionUpdate === 'cursor_update')?.cursorId
       }
+      const access = claude ? { mode: 'acceptEdits' } : { approval: 'untrusted', sandbox: 'workspaceWrite' }
+      const evidence = await agent.applyNativePermissions!(sessionId, access)
+      assert.deepEqual(evidence.actual, access)
       const cursorId = await ask(sessionId, 'first')
+      assert.deepEqual(agent.nativePermissions!(sessionId).actual, access)
       assert.ok(cursorId)
       await agent.closeSession(sessionId)
       await agent.resumeSession(sessionId, opts)

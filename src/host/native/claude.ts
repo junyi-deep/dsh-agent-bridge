@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto'
+import type { NativeAccess } from '#bridge-acp'
+import { createHash, randomUUID } from 'node:crypto'
 import type { ContentBlock, ToolCall, ToolKind } from '@agentclientprotocol/sdk/unstable'
 import { NativeSession, type Model, content, httpServers, toolOutput } from './session.ts'
 import {
@@ -49,6 +50,40 @@ export class ClaudeSession extends NativeSession {
   private visible = false
   private used?: number
 
+  override nativePermissions() {
+    return { ...super.nativePermissions(), bypassAvailable: this.launch.allowBypass === true }
+  }
+  private beforePlan?: string
+  private initialMode?: string
+  private overridden = false
+  private observeMode(mode: unknown) {
+    if (mode === 'plan' && this.actual.mode !== 'plan')
+      this.beforePlan = this.actual.mode === 'bypassPermissions' ? undefined : this.actual.mode
+    if (
+      typeof mode === 'string' &&
+      ['default', 'plan', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'].includes(mode)
+    )
+      this.actual = { mode }
+    else this.actual = {}
+  }
+  protected override async setPermissions(choice: NativeAccess) {
+    if (choice.approval || choice.sandbox) throw invalid()
+    if (!choice.mode && !this.overridden) return
+    const mode = choice.mode ?? this.initialMode
+    if (
+      !mode ||
+      !this.initialMode ||
+      !['default', 'plan', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'].includes(mode)
+    )
+      throw invalid()
+    this.overridden = true
+    if (mode !== this.actual.mode) {
+      const result = await this.pipe.control('set_permission_mode', { mode })
+      this.observeMode(result.mode)
+      if (this.actual.mode !== mode) throw failed()
+    }
+    this.overridden = !!choice.mode
+  }
   async ready() {
     const { source, fork, cursor, servers } = this.launch
     if ((source && !uuid(source)) || (cursor && !uuid(cursor))) throw invalid()
@@ -64,6 +99,9 @@ export class ClaudeSession extends NativeSession {
       '--permission-prompt-tool',
       'stdio',
     ]
+    // This opt-in only makes a subsequent explicit switch possible. The
+    // session still starts with its own settings and must confirm the mode.
+    if (this.launch.allowBypass) args.push('--allow-dangerously-skip-permissions')
     if (source) args.push('--resume', source)
     if (fork) args.push('--fork-session')
     if (cursor) args.push('--resume-session-at', cursor)
@@ -75,6 +113,12 @@ export class ClaudeSession extends NativeSession {
     )
     const init = await this.pipe.control('initialize')
     if (init.work_in_flight === true || init.work_in_flight?.busy) throw failed()
+    if (identifier(init.account?.email) && identifier(init.account?.organization))
+      this.identity = createHash('sha256')
+        .update(JSON.stringify([init.account.email, init.account.organization]))
+        .digest('hex')
+    this.observeMode(init.current_permission_mode)
+    this.initialMode = this.actual.mode
     this.models = items(init.models)
       .filter((m) => identifier(m.value))
       .map((m) => ({
@@ -186,34 +230,67 @@ export class ClaudeSession extends NativeSession {
       (owner !== this.id && ![...this.children.values()].some((c) => c.id === owner))
     )
       return denied
+    if (name === 'ExitPlanMode') {
+      if (
+        owner !== this.id ||
+        typeof input.plan !== 'string' ||
+        !input.plan.trim() ||
+        this.actual.mode !== 'plan'
+      )
+        return denied
+      const mode = this.beforePlan ?? 'default'
+      const choice = await this.decide(
+        {
+          ...tool(id, name, { ...input, afterApproval: mode }),
+          _meta: { 'dsh/manualApproval': true },
+          title: this.translate('Claude Code · 审核计划', 'Claude Code · Review plan'),
+        },
+        owner,
+        [
+          {
+            optionId: 'yes',
+            kind: 'allow_once',
+            name: this.translate('批准计划 · ', 'Approve plan · ') + mode,
+          },
+          { optionId: 'revise', kind: 'reject_once', name: this.translate('请求修改', 'Request changes') },
+          { optionId: 'no', kind: 'reject_once', name: this.translate('拒绝', 'Deny') },
+        ],
+        cancel,
+      )
+      if (choice === 'revise') {
+        const result = await this.ask(
+          owner,
+          id,
+          'Claude Code',
+          {
+            type: 'object',
+            properties: {
+              revision: {
+                type: 'string',
+                title: this.translate('修改意见', 'Requested plan changes'),
+                maxLength: 8192,
+              },
+            },
+            required: ['revision'],
+          },
+          cancel,
+        )
+        if (typeof result?.revision === 'string' && result.revision.trim())
+          return { behavior: 'deny', message: result.revision }
+      }
+      if (choice !== 'yes' || this.actual.mode !== 'plan' || cancel.aborted) return denied
+      return {
+        behavior: 'allow',
+        updatedInput: input,
+        updatedPermissions: [{ type: 'setMode', mode, destination: 'session' }],
+      }
+    }
     if (name === 'AskUserQuestion') {
       const questions = items(input.questions)
       if (!questions.length || questions.length > 16) return denied
-      const properties = Object.fromEntries(
-        questions.map((q, i) => [
-          'q' + i,
-          {
-            type: 'string',
-            title: q.question,
-            description: items(q.options)
-              .map((o) => o.label)
-              .join(' / '),
-          },
-        ]),
-      )
-      const result = await this.ask(
-        owner,
-        id,
-        'Claude Code',
-        {
-          type: 'object',
-          properties,
-          required: Object.keys(properties),
-        },
-        cancel,
-      )
-      if (!result || questions.some((_, i) => !result['q' + i])) return denied
-      const answers = Object.fromEntries(questions.map((q, i) => [q.question, result['q' + i]]))
+      const result = await this.questions(owner, id, 'Claude Code', questions, cancel)
+      if (!result) return denied
+      const answers = Object.fromEntries(questions.map((q, i) => [q.question, result[i]!.join(', ')]))
       return { behavior: 'allow', updatedInput: { ...input, answers } }
     }
     return (await this.allow(tool(id, name, input), owner, cancel))
@@ -250,6 +327,8 @@ export class ClaudeSession extends NativeSession {
     this.children.delete(key)
   }
   private system(m: Packet) {
+    if ((m.subtype === 'status' || m.subtype === 'init') && 'permissionMode' in m)
+      this.observeMode(m.permissionMode)
     switch (m.subtype) {
       case 'init':
         this.resources({
@@ -362,7 +441,7 @@ export class ClaudeSession extends NativeSession {
   private event(m: Packet) {
     if (m.type === 'control_request') return this.control(m)
     if (m.type === 'control_cancel_request') {
-      this.requests.get(m.request_id)?.abort()
+      this.requests.get(m.request_id)?.abort('withdrawn')
       this.requests.delete(m.request_id)
       return
     }

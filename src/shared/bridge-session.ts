@@ -26,6 +26,7 @@ export const sessionRequest = z.discriminatedUnion('action', [
 ])
 const names = z.array(z.string())
 export const sessionResources = z.strictObject({
+  permissionIssue: z.literal('unsupported').optional(),
   tools: z.array(toolActivity).max(64).optional(),
   skills: names.optional(),
   hooks: names.optional(),

@@ -222,3 +222,14 @@ test('an explicit tool survives preview eviction, an unanswered request and untr
   assert.equal(last.started, rows[0]!.started)
   assert.doesNotMatch(JSON.stringify(rows), /private|sk-secret/)
 })
+
+test('native grant scope and withdrawal remain distinct from one-time selection and user cancellation', async (t) => {
+  const { prompt, records } = await fixture(t)
+  const trace = prompt(3)
+  for (const decision of ['allow_turn', 'allow_session', 'withdrawn', 'expired']) {
+    const call = { toolCallId: decision, kind: 'other', name: 'request_permissions' }
+    trace.approval(call)?.(decision)
+  }
+  const actual = (await records()).map((r) => r.approval?.decision).filter((d) => d && d !== 'waiting')
+  assert.deepEqual(actual, ['allow_turn', 'allow_session', 'withdrawn', 'expired'])
+})

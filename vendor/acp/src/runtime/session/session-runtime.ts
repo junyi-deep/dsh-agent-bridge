@@ -501,6 +501,31 @@ export class AcpSessionRuntime {
   get agentInfo(): acp.Implementation | null | undefined {
     return this.connection?.agentInfo
   }
+  private nativeApprovals?: {
+    controller: AbortController
+    read: () => import('./native-driver.ts').NativeEvidence
+  }
+  nativeAccess(signal?: AbortSignal) {
+    const connection = this.connection
+    const id = this.sessionId
+    if (!id || !connection?.nativePermissions || !connection.applyNativePermissions) return
+    const approvals = new AbortController()
+    const read = () => {
+      if (!connection.isTransportAvailable || connection !== this.connection || id !== this.sessionId)
+        throw new Error('Kernel permission connection changed')
+      return connection.nativePermissions!(id)
+    }
+    return {
+      read,
+      approvals,
+      apply: async (choice: import('./native-driver.ts').NativeAccess) => {
+        read()
+        this.nativeApprovals = { controller: approvals, read }
+        await connection.applyNativePermissions!(id, choice, signal ? { signal } : {})
+        return read()
+      },
+    }
+  }
   get approvalReviewConnection() {
     const connection = this.connection
     if (!this.sessionId || !connection?.isTransportAvailable || this.connectionAbort?.signal.aborted) return undefined
@@ -1502,6 +1527,7 @@ export class AcpSessionRuntime {
     }
 
     if (this.connection === connection && this.mcpLease === lease && this.launch === launch) {
+      delete this.nativeApprovals
       this.connection = undefined
       this.verifiedReviewConnection = undefined
       this.mcpLease = undefined
@@ -1747,6 +1773,7 @@ export class AcpSessionRuntime {
                 // A conflicting target is unsafe to present as well as to approve
                 // automatically. The lease also captures forms with extra wording.
                 const captured = targetSignal !== undefined || hostToolName !== undefined
+                if (captured && this.nativeApprovals) signal = AbortSignal.any([signal, this.nativeApprovals.controller.signal])
                 if (captured && (!toolCall || !codexElicitationMatchesCall(params, toolCall)))
                   return { action: 'cancel' }
                 const decisionCurrent = () =>
@@ -1940,7 +1967,7 @@ export class AcpSessionRuntime {
         const changed = (['kind', 'name', 'title', 'rawInput', 'content', 'locations', '_meta'] as const).some(
           (key) => !isDeepStrictEqual(pending.call[key], patched[key]),
         )
-        if (changed || patched.status === 'completed' || patched.status === 'failed') pending.controller.abort()
+        if (changed || patched.status === 'completed' || patched.status === 'failed') pending.controller.abort('expired')
         else this.reviewedOperations.set(next, pending)
       }
     }
@@ -2105,13 +2132,17 @@ export class AcpSessionRuntime {
       return cancelled()
     const handler = this.options.onPermissionRequest
     if (handler === undefined) return cancelled()
-    const signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal].filter(Boolean))
+    const signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal, this.nativeApprovals?.controller.signal].filter(Boolean))
     if (isAborted(signal)) return cancelled()
     const snapshots = child?.snapshots ?? this.promptToolSnapshots
     const finishTrace = child
       ? child.trace?.approval(params.toolCall)
       : this.activeReview?.traceApproval?.(params.toolCall)
+    let invalidation: string | undefined
     const reply = await resolvePromptPermission(params, {
+      invalidated(reason) {
+        if (reason === 'expired' || reason === 'withdrawn' || reason === 'replaced') invalidation = reason
+      },
       bridgeChild: child !== undefined,
       snapshots,
       signal,
@@ -2135,7 +2166,13 @@ export class AcpSessionRuntime {
     const { outcome } = reply
     const selected = outcome.outcome === 'selected' ? params.options.filter(o => o.optionId === outcome.optionId) : []
     const kind = selected.length === 1 ? selected[0]?.kind : undefined
-    finishTrace?.(outcome.outcome === 'cancelled' || signal.aborted ? 'cancelled' : kind ?? 'unknown', permissionAnswerer(reply))
+    let decision: string = kind ?? 'unknown'
+    if (outcome.outcome === 'cancelled' || signal.aborted) decision = invalidation ?? 'cancelled'
+    else if (this.options.config?.nativeKernel === 'codex' && params.toolCall._meta?.['dsh/manualApproval'] === true) {
+      if (outcome.optionId === 'turn') decision = 'allow_turn'
+      if (outcome.optionId === 'session') decision = 'allow_session'
+    }
+    finishTrace?.(decision, permissionAnswerer(reply))
     if (child && !signal.aborted && child.snapshots === snapshots && outcome.outcome === 'selected') {
       if (kind === 'reject_once' || kind === 'reject_always') child.rejections.add(params.toolCall.toolCallId)
       else child.rejections.delete(params.toolCall.toolCallId)

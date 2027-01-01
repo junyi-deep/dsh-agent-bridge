@@ -310,7 +310,7 @@ export function redactLegacyPermissionInput(payload: Record<string, unknown>): R
   if (payload.phase === 'ai-review-started' || payload.phase === 'ai-review-result') {
     const facts: Record<string, unknown> = {}
     for (const key of reviewFactStrings) if (typeof payload[key] === 'string') facts[key] = payload[key]
-    for (const key of ['operationHashVersion', 'durationMs'])
+    for (const key of ['operationHashVersion', 'durationMs', 'requestAttempts', 'inputTokens', 'outputTokens', 'totalTokens'])
       if (typeof payload[key] === 'number' && Number.isSafeInteger(payload[key]) && payload[key] >= 0)
         facts[key] = payload[key]
     const detail = readReviewOperationDetail(payload.detail)
@@ -495,6 +495,12 @@ export type AiReviewOutcome =
   | { readonly status: 'error'; readonly failureCode?: ApprovalReviewFailureCode }
 
 /** The independent review uses the original wire operation, even if the approval UI changes its presentation. */
+export interface ReviewUsage {
+  requestAttempts: number
+  inputTokens?: number
+  outputTokens?: number
+  totalTokens?: number
+}
 export type AcpAiReviewAuditData = {
   readonly requestId: string
   readonly attemptId: string
@@ -519,7 +525,7 @@ export type AcpAiReviewAuditData = {
   readonly operationHashVersion?: 2
 } & (
   | { readonly phase: 'ai-review-started' }
-  | ({ readonly phase: 'ai-review-result'; readonly durationMs: number } & AiReviewOutcome)
+  | ({ readonly phase: 'ai-review-result'; readonly durationMs: number } & AiReviewOutcome & Partial<ReviewUsage>)
 )
 
 export interface AcpPreToolDenialAuditData {

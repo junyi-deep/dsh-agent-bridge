@@ -35,8 +35,10 @@ const id = codex ? '${id}' : arg('--session-id') ?? arg('--resume')
 const child = '${child}'
 const cursor = '${cursor}'
 const tool = { id:'tool', type:'commandExecution', command:'fixture', cwd:process.cwd() }
-let effort = 'medium', listed = 0
+let effort = 'medium', mode = 'default', listed = 0
+let approvalPolicy='on-request',sandbox={type:'readOnly',networkAccess:false}
 let input
+const questions = [{id:'q',question:'Colors?',options:[{label:'Red',description:'warm'},{label:'Blue',description:'cool'}],multiSelect:!codex}]
 const emit = packet => console.log(JSON.stringify(packet))
 const event = (method,params={}) => emit({ method, params:{threadId:id,turnId:'turn',...params} })
 const end = status => event('turn/completed',{turn:{id:'turn',status}})
@@ -53,19 +55,50 @@ for await (const line of createInterface({ input: process.stdin })) {
     if (m.method === 'thread/start' || m.method === 'thread/resume' || m.method === 'thread/fork') {
       assert.match(p.config.mcp_servers.fixture.url,/127\.0\.0\.1/)
       const fork = m.method === 'thread/fork'
-      result({thread:{id:fork?child:id,turns:fork?[{id:p.lastTurnId}]:[]},model:'m'})
+      result({approvalPolicy,sandbox,thread:{id:fork?child:id,turns:fork?[{id:p.lastTurnId}]:[]},model:'m'})
+    } else if (m.method === 'thread/settings/update') {
+      assert.equal(p.threadId,id)
+      if(p.approvalPolicy!=='never') approvalPolicy=p.approvalPolicy??approvalPolicy
+      sandbox=p.sandboxPolicy??sandbox
+      result({})
+      event('thread/settings/updated',{threadSettings:{approvalPolicy,sandboxPolicy:sandbox}})
     } else if (m.method === 'model/list') {
       if (!listed++) { emit({id:m.id,error:{code:-32603,message:'temporary inventory failure'}}); continue }
       if (p.cursor === 'more') { result({data:[{model:'extra'},{model:'ignored', hidden:true}]}); continue }
       result({nextCursor:'more',data:[{model:'m',defaultReasoningEffort:'high',supportedReasoningEfforts:[{reasoningEffort:'high'}]}]})
     } else if (m.method === 'turn/start') {
       input = p.input[0].text
+      if(input==='workspace'){
+        assert.equal(approvalPolicy,'untrusted')
+        assert.deepEqual(sandbox,{type:'workspaceWrite',writableRoots:[],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true})
+      }
       if(input==='unknown') {
         emit({id:m.id,error:{code:-32603,message:'TEST_SECRET'}})
         continue
       }
       result({turn:{id:'turn'}})
       event('turn/started',{turn:{id:'turn'}})
+      if(input==='form'){
+        emit({id:'form',method:'item/tool/requestUserInput',params:{threadId:id,turnId:'turn',itemId:'form',questions}})
+        continue
+      }
+      if(input==='withdraw') {
+        emit({id:'withdrawn',method:'item/permissions/requestApproval',params:{threadId:id,turnId:'turn',itemId:'files',cwd:process.cwd(),permissions:{network:{enabled:true},fileSystem:null}}})
+        setTimeout(()=>event('serverRequest/resolved',{requestId:'withdrawn'}),50)
+        setTimeout(()=>end('completed'),180)
+        continue
+      }
+      if(input==='grant-command'||input==='malformed-command'){
+        event('item/started',{item:tool})
+        emit({id:'command-request',method:'item/commandExecution/requestApproval',params:{
+          threadId:id,turnId:'turn',itemId:'tool',command:'fixture',availableDecisions:input==='malformed-command'?'acceptForSession':['accept','acceptForSession','decline']
+        }})
+        continue
+      }
+      if(input.startsWith('grant-')) {
+        emit({id:'grant',method:'item/permissions/requestApproval',params:{threadId:id,turnId:'turn',itemId:'files',cwd:process.cwd(),reason:'read notes',permissions:{network:null,fileSystem:{read:['/notes'],write:null},...(input==='grant-unknown'?{unsupported:true}:{})}}})
+        continue
+      }
       if (input==='novel-tools') {
         event('item/completed',{item:{id:'dynamic',type:'dynamicToolCall',tool:'vendor_custom',success:false}})
         event('item/completed',{item:{id:'novel',type:'futureToolCall',tool:'mystery'}})
@@ -83,6 +116,19 @@ for await (const line of createInterface({ input: process.stdin })) {
     } else if (m.method === 'thread/compact/start') {
       result({}); event('turn/started',{turn:{id:'turn'}})
       event('item/completed',{item:{type:'contextCompaction',id:'compact'}})
+      end('completed')
+    } else if(m.id==='form'){
+      assert.deepEqual(m.result.answers,{q:{answers:['Red']}})
+      end('completed')
+    } else if (m.id === 'withdrawn') {
+      throw Error('No answer is accepted for a withdrawn request')
+    } else if(m.id==='command-request'){
+      assert.equal(m.result.decision,input==='malformed-command'?'decline':'acceptForSession')
+      end('completed')
+    } else if (m.id === 'grant') {
+      const declined = input==='grant-unknown'||input==='grant-no'
+      assert.deepEqual(m.result.permissions,declined ? {} : {fileSystem:{read:['/notes'],write:null}})
+      assert.equal(m.result.scope,input==='grant-session'?'session':'turn')
       end('completed')
     } else if (m.id === 'question') {
       assert.equal(m.result.decision,input==='allow'?'accept':'decline')
@@ -107,20 +153,31 @@ for await (const line of createInterface({ input: process.stdin })) {
         continue
       }
       if(request.subtype==='initialize' && args.includes('--fork-session')) assert.equal(arg('--resume-session-at'),cursor)
+      if(request.subtype==='set_permission_mode' && request.mode!=='auto') mode=request.mode
       if(request.subtype==='apply_flag_settings'){
         assert.equal(request.settings.ultracode,true)
         if(request.settings.effortLevel!=='low') effort=request.settings.effortLevel
       }
       emit({type:'control_response',response:{subtype:'success',request_id:m.request_id,
-        response:{applied:{effort,ultracodeRequested:true},models:[{value:'m',supportsEffort:true,supportedEffortLevels:['medium','high','low']}],commands:[{name:'compact'}],secret:'TEST_SECRET'}}})
+        response:{mode,current_permission_mode:mode,applied:{effort,ultracodeRequested:true},models:[{value:'m',supportsEffort:true,supportedEffortLevels:['medium','high','low']}],commands:[{name:'compact'}],secret:'TEST_SECRET'}}})
       if(request.subtype==='interrupt') claude({type:'result',subtype:'error_during_execution',is_error:true})
     } else if (m.type === 'user') {
       input = m.message.content[0].text
+      if(input.startsWith('expect-')) assert.equal(mode,input.slice(7))
       if(input==='unknown') process.exit(17)
       if(input==='/compact') {
         claude({type:'system',subtype:'status',status:'compacting'})
         claude({type:'system',subtype:'compact_boundary'})
         claude({type:'result',subtype:'success'}); continue
+      }
+      if(input==='form'){
+        emit({type:'control_request',request_id:'form',request:{subtype:'can_use_tool',tool_use_id:'form',tool_name:'AskUserQuestion',input:{questions}}})
+        continue
+      }
+      if(input==='exit-plan') {
+        emit({type:'control_request', request_id:'plan',request:{subtype:'can_use_tool',
+          tool_use_id:'plan-id',tool_name:'ExitPlanMode',input:{plan:'First line\nLast line'}}})
+        continue
       }
       if(input==='unknown-child') {
         emit({type:'control_request', request_id:'permission',request:{subtype:'can_use_tool',
@@ -131,6 +188,17 @@ for await (const line of createInterface({ input: process.stdin })) {
       emit({type:'control_request',request_id:'permission',
         request:{subtype:'can_use_tool',tool_name:'Bash',tool_use_id:'tool',input:{command:'fixture'}}})
     } else if(m.type==='control_response') {
+      if(input==='form'){
+        assert.deepEqual(m.response.response.updatedInput.answers,{'Colors?':'Red, Blue'})
+        claude({type:'result',subtype:'success'})
+        continue
+      }
+      if(input==='exit-plan') {
+        assert.equal(m.response.response.behavior,'allow')
+        assert.deepEqual(m.response.response.updatedPermissions,[{type:'setMode',mode:'acceptEdits',destination:'session'}])
+        claude({type:'result',subtype:'success'})
+        continue
+      }
       if(input==='unknown-child') {
         assert.equal(m.response.response.behavior,'deny')
         claude({type:'result',subtype:'success',result:'denied'})
@@ -159,6 +227,8 @@ async function launch(t: TestContext, kernel: 'claude' | 'codex', peer = fixture
   if (process.platform === 'win32') await writeFile(cli, '@node "%~dp0fixture.mjs" %*\r\n')
   const notices: AcpSessionNotification[] = []
   const requests: RequestPermissionRequest[] = []
+  const reasons: unknown[] = []
+  const forms: unknown[] = []
   let answer = 'no'
   const asked = Promise.withResolvers<void>()
   const agent = openKernelConnection(nativeSpec(kernel, cli, cwd, nativeDriver), {
@@ -167,10 +237,27 @@ async function launch(t: TestContext, kernel: 'claude' | 'codex', peer = fixture
     onSessionUpdate(params) {
       notices.push(params)
     },
-    onPermissionRequest(params) {
+    async onElicitationRequest(params) {
+      forms.push('requestedSchema' in params && params.requestedSchema)
+      return { action: 'accept', content: { q0: kernel === 'claude' ? ['Red', 'Blue'] : 'Red' } }
+    },
+    async onPermissionRequest(params, signal) {
+      if (answer === 'withdraw' && signal) {
+        await new Promise<void>((resolve) =>
+          signal.addEventListener(
+            'abort',
+            () => {
+              reasons.push(signal.reason)
+              resolve()
+            },
+            { once: true },
+          ),
+        )
+      }
       requests.push(params)
       if (answer === 'cancel') asked.resolve()
-      return { outcome: { outcome: 'selected', optionId: answer === 'yes' ? 'yes' : 'no' } }
+      const optionId = answer.startsWith('grant-') ? answer.slice(6) : answer === 'yes' ? 'yes' : 'no'
+      return { outcome: { outcome: 'selected', optionId } }
     },
   })
   t.after(async () => {
@@ -186,10 +273,11 @@ async function launch(t: TestContext, kernel: 'claude' | 'codex', peer = fixture
   const session = await agent.newSession(options)
   const sessionId = session.sessionId
   const prompt = (text: string) => {
-    answer = text === 'allow' ? 'yes' : text === 'cancel' ? 'cancel' : 'no'
+    answer = text === 'allow' || text === 'exit-plan' ? 'yes' : text
+    if (text === 'grant-command') answer = 'grant-session'
     return agent.prompt(sessionId, [{ type: 'text', text }])
   }
-  return { agent, sessionId, prompt, options, notices, requests, asked, session }
+  return { agent, sessionId, prompt, options, notices, requests, asked, reasons, forms, session }
 }
 
 for (const kernel of ['claude', 'codex'] as const) {
@@ -299,6 +387,143 @@ test('Claude effort changes preserve the workflow and require CLI confirmation',
   await assert.rejects(agent.setConfigOption(sessionId, 'reasoning_effort', 'low'))
 })
 
+test('Claude mode must be acknowledged before the first message and follow restores the kernel default', async (t) => {
+  const { agent, sessionId, prompt } = await launch(t, 'claude')
+  assert.equal(agent.nativePermissions?.(sessionId).actual.mode, 'default')
+  const apply = (mode?: string) => agent.applyNativePermissions!(sessionId, mode ? { mode } : {})
+  assert.equal((await apply('plan')).actual.mode, 'plan')
+  await prompt('expect-plan')
+  await assert.rejects(apply('auto'))
+  assert.equal(agent.nativePermissions?.(sessionId).actual.mode, 'plan')
+  assert.equal((await apply()).actual.mode, 'default')
+  await prompt('expect-default')
+})
+
+test('Codex verifies independent approval and file access choices using the thread receipt before turn/start', async (t) => {
+  const { agent, sessionId, prompt } = await launch(t, 'codex')
+  assert.deepEqual(agent.nativePermissions?.(sessionId).actual, {
+    approval: 'on-request',
+    sandbox: 'readOnly',
+  })
+  const apply = (approval?: string, sandbox?: string) =>
+    agent.applyNativePermissions!(sessionId, { approval, sandbox })
+  assert.deepEqual((await apply('untrusted', 'workspaceWrite')).actual, {
+    approval: 'untrusted',
+    sandbox: 'workspaceWrite',
+  })
+  await prompt('workspace')
+  await assert.rejects(apply('never', 'readOnly'))
+  assert.deepEqual(agent.nativePermissions?.(sessionId).actual, {
+    approval: 'untrusted',
+    sandbox: 'readOnly',
+  })
+  assert.deepEqual((await apply()).actual, { approval: 'on-request', sandbox: 'readOnly' })
+})
+
+test('a rejected or superseded restriction blocks dispatch, unknown identity cannot reuse high permission', async (t) => {
+  const { KernelPermissions } = await import('../src/host/kernel-permissions.ts')
+  const rows = new Map()
+  const permissions = new KernelPermissions({
+    get: (key) => rows.get(key),
+    put: async (key, value) => {
+      rows.set(key, value)
+    },
+  })
+  const scope = {
+    sid: 's',
+    provider: 'acp-claude',
+    kernel: 'claude',
+    account: 'a',
+    workspace: 'work',
+    environment: 'local',
+    cwd: '/work',
+  } as const
+  const { agent, sessionId, prompt } = await launch(t, 'claude')
+  const prepare = () =>
+    permissions.prepare(scope, {
+      read: () => agent.nativePermissions!(sessionId),
+      apply: (choice) => agent.applyNativePermissions!(sessionId, choice),
+    })
+  const save = (mode: 'plan' | 'auto' | 'bypassPermissions') =>
+    permissions.set(scope, {
+      choice: { mode },
+      scope: 'session',
+      revision: permissions.read(scope).revision,
+      confirm: true,
+    })
+  await save('plan')
+  const verify = await prepare()
+  assert.equal(verify(), true)
+  await prompt('expect-plan')
+  await save('auto')
+  assert.equal(verify(), false)
+  await assert.rejects(prepare())
+  assert.equal(permissions.read(scope).state, 'rejected')
+  assert.deepEqual(permissions.read(scope).actual, { mode: 'plan' })
+  await save('bypassPermissions')
+  assert.equal((await prepare())(), true)
+  await assert.rejects(prepare())
+  assert.equal(permissions.read(scope).state, 'confirm')
+})
+
+test('Codex only grants requested resources for the chosen turn or session, declines unsupported scopes', async (t) => {
+  const { prompt, requests, notices } = await launch(t, 'codex')
+  for (const level of ['turn', 'session', 'no', 'unknown'])
+    assert.equal((await prompt('grant-' + level)).stopReason, 'end_turn')
+  assert.equal(requests.length, 3)
+  assert.match(JSON.stringify(notices), /permissionIssue.*unsupported/)
+  assert.match(JSON.stringify(requests[0]?.toolCall.rawInput), /read notes.*\/notes/)
+  assert.deepEqual(
+    requests[0]?.options.map((o) => o.optionId),
+    ['turn', 'session', 'no'],
+  )
+})
+
+test('Claude plan approval shows the entire plan, offers revision and restores the last non-elevated mode', async (t) => {
+  const { agent, sessionId, prompt, requests } = await launch(t, 'claude')
+  await agent.applyNativePermissions!(sessionId, { mode: 'acceptEdits' })
+  await agent.applyNativePermissions!(sessionId, { mode: 'plan' })
+  await prompt('exit-plan')
+  assert.deepEqual(requests[0]?.toolCall.rawInput, {
+    plan: 'First line\nLast line',
+    afterApproval: 'acceptEdits',
+  })
+  assert.deepEqual(
+    requests[0]?.options.map((o) => o.optionId),
+    ['yes', 'revise', 'no'],
+  )
+})
+
+test('Codex withdraws the exact pending permission before ending the turn and receives no stale reply', async (t) => {
+  const { prompt, reasons } = await launch(t, 'codex')
+  assert.equal((await prompt('withdraw')).stopReason, 'end_turn')
+  assert.deepEqual(reasons, ['withdrawn'])
+})
+
+for (const kernel of ['claude', 'codex'] as const)
+  test(kernel + ' passes through titled native choices and returns typed answers', async (t) => {
+    const { prompt, forms, requests } = await launch(t, kernel)
+    assert.equal((await prompt('form')).stopReason, 'end_turn')
+    const choices = [
+      { const: 'Red', title: 'Red', description: 'warm' },
+      { const: 'Blue', title: 'Blue', description: 'cool' },
+    ]
+    const field =
+      kernel === 'codex'
+        ? { type: 'string', oneOf: choices }
+        : { type: 'array', items: { type: 'string', anyOf: choices }, minItems: 1 }
+    assert.deepEqual(forms, [
+      {
+        type: 'object',
+        required: kernel === 'claude' ? [] : ['q0'],
+        properties: {
+          q0: { title: 'Colors?', ...field },
+          ...(kernel === 'claude' && { q0_custom: { type: 'string' } }),
+        },
+      },
+    ])
+    assert.equal(requests.length, 0)
+  })
 test('Codex explicit tool items preserve failure and missing outcomes, unrelated items stay out', async (t) => {
   const { prompt, notices } = await launch(t, 'codex')
   await prompt('novel-tools')
@@ -330,4 +555,20 @@ test('a partial Codex inventory marks the current model unverified', async (t) =
   assert(config?.type === 'select')
   assert.equal(config.currentValue, 'm')
   assert.equal(config.description, 'Incomplete model list')
+})
+
+test('Codex command offers the exact native per-session decision only when advertised', async (t) => {
+  const { prompt, requests } = await launch(t, 'codex')
+  await prompt('allow')
+  assert.deepEqual(
+    requests.at(-1)?.options.map((o) => o.optionId),
+    ['yes', 'no'],
+  )
+  await prompt('malformed-command')
+  assert.equal(requests.length, 1)
+  await prompt('grant-command')
+  assert.deepEqual(
+    requests.at(-1)?.options.map((o) => o.optionId),
+    ['yes', 'session', 'no'],
+  )
 })
