@@ -1,3 +1,4 @@
+import { Lifecycle } from './lifecycle.tsx'
 import { installPermissionMenu } from './kernel-permissions.tsx'
 import { installTrajectory } from './trajectory.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
@@ -37,7 +38,7 @@ import { Navigation, SettingsTip } from './navigation.tsx'
 import { AgentIcon } from './icons.tsx'
 import { HistoryImport } from './history.tsx'
 import { Settings } from './settings.tsx'
-import { clientValue, optionalClient } from './client-state.ts'
+import { clientValue, optionalClient, useComposerEntry } from './client-state.ts'
 import { agentModelLabel, kernelName, type Adapter } from './kernels.ts'
 
 // DSH unmounts row.leading whenever the row has a status. The trailing slot
@@ -231,6 +232,7 @@ export async function apply(ctx: Context) {
                 <Glyph name="设置" />
                 打开 Agent 内核
               </Action>
+              <Lifecycle remote={remote} locale={child.get('locale', false)} />
             </div>
           )
         }),
@@ -249,7 +251,7 @@ export async function apply(ctx: Context) {
           name: 'conversation.session.panel.section',
           id: 'bridge-claude-usage',
           order: 30,
-          label: () => 'Token 用量 · Claude Code',
+          label: () => 'Claude Code · Agent Bridge',
         },
         function Usage({
           sessionId,
@@ -287,6 +289,8 @@ export async function apply(ctx: Context) {
                 (s: SessionSnapshot) =>
                   s.removed || s.running || s.awaitingFirstTurn || s.pendingSubmissions.length > 0,
               )
+              const model = useComposerEntry(child, 'conversation.input.model')
+              const permission = useComposerEntry(child, 'conversation.input.permission')
               const allowed = useAccess('session/selectModel')
               useEffect(() => {
                 if (subagent || hero !== blank) return
@@ -300,6 +304,8 @@ export async function apply(ctx: Context) {
               return (
                 <KernelPicker
                   key={sessionId}
+                  hasModelEntry={!!model}
+                  fallbackPermissions={permission?.registrant !== 'acp-native-permission'}
                   settings={() => scope.get('agentBridgeNavigation', false)?.open('settings')}
                   sid={sessionId}
                   session={(scope.sessions as unknown as ISessions).binding(sessionId)?.session}

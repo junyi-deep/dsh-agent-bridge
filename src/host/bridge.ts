@@ -1,3 +1,5 @@
+import { setTimeout as pause } from 'node:timers/promises'
+import { lifecycle } from './lifecycle.ts'
 import { permissionService, savedAccess } from './kernel-permissions.ts'
 import type { PermissionRequest } from '../shared/kernel-permissions.ts'
 import { ContextBudgets } from './context-budget.ts'
@@ -62,6 +64,7 @@ export const inject = [
 // Read once at module load so replacing files on disk cannot masquerade as a restarted host.
 const pluginVersion = createRequire(import.meta.url)('../../package.json').version as string
 class BridgeService extends TypertRemoteService {
+  private readonly activity: ReturnType<typeof lifecycle>
   constructor(
     ctx: Context,
     private host: NativeHost,
@@ -73,6 +76,7 @@ class BridgeService extends TypertRemoteService {
     private config: BridgeConfig,
   ) {
     super(ctx, serviceKey, { namespace })
+    this.activity = lifecycle(ctx, manager)
   }
   private owner() {
     const peer = this.ctx.invocation?.peer
@@ -144,6 +148,7 @@ class BridgeService extends TypertRemoteService {
   }
   async manage(request: Manage): Promise<ManagerView> {
     this.owner()
+    if (request.action === 'activity') return this.activity(request.stop)
     if (request.action === 'toggleCustom') {
       try {
         await this.manager.toggleCustom(request.id, request.enabled)
@@ -158,7 +163,6 @@ class BridgeService extends TypertRemoteService {
       request.action === 'deleteAccount' ||
       request.action === 'uninstall' ||
       request.action === 'rollback' ||
-      request.action === 'update' ||
       'profileId' in request
     ) {
       if (
@@ -290,7 +294,13 @@ declare module '@deepseek-ai/cordis' {
 export function hasActiveKernel(ctx: Context, kernel: KernelId, profileId?: string) {
   const local = ctx.get('bridgeProfiles', false)
   return ctx.agents.list().some((agent) => {
-    if (agent.status === 'idle' && !agent.inbox.nextTurn.length && !agent.inbox.nextStep.length) return false
+    if (
+      agent.status === 'idle' &&
+      !agent.inbox.nextTurn.length &&
+      !agent.inbox.nextStep.length &&
+      !ctx.get('agentBridgeChildren', false)?.activeCount?.(agent.id)
+    )
+      return false
     const provider = agent.model.current()?.provider
     if (!provider?.startsWith('acp-')) return false
     const id = provider.slice(4)
@@ -314,6 +324,9 @@ export async function apply(ctx: Context, config: BridgeConfig) {
   const profiles = createProfiles(ctx, config)
   ctx.provide('bridgeProfiles', profiles)
   const manager = profiles.manager
+  manager.waitForIdle = async (kernel, signal) => {
+    while (hasActiveKernel(ctx, kernel)) await pause(1000, undefined, { signal })
+  }
   manager.beforePublish = (kernel) => {
     if (hasActiveKernel(ctx, kernel)) throw Error('Kernel in use')
   }
@@ -330,9 +343,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
       tables: { choices: domainTable<string, typeof savedAccess._output>(savedAccess) },
     }),
   )
-  ctx.effect(() => () => {
-    void accessStore.close()
-  })
+  ctx.effect(() => () => accessStore.close())
   ctx.provide('agentBridgePermissions', permissionService(ctx, accessStore.table('choices')))
   ctx.provide('agentBridgeResources', new BridgeResources(ctx))
   ctx.inject(['subprocess', 'dshHomePath', 'attachments'] as never[], async (scope) => {
@@ -347,9 +358,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
       tables: { thresholds: domainTable<string, number>(budgetThreshold) },
     }),
   )
-  ctx.effect(() => () => {
-    void budgetStore.close()
-  })
+  ctx.effect(() => () => budgetStore.close())
   const budgets = new ContextBudgets(ctx, budgetStore.table('thresholds'), abort.signal)
   const children = new NativeChildren(ctx, abort.signal)
   const host = new NativeHost(ctx, abort.signal)
@@ -384,9 +393,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
       },
     }),
   )
-  ctx.effect(() => () => {
-    void links.close()
-  })
+  ctx.effect(() => () => links.close())
   const threads = new Threads(ctx, host, abort.signal, links.table('links'))
   const mailbox = new LiveMailbox(
     [claudeLive(), codexLive()],

@@ -578,6 +578,9 @@ async function profileStreams(
     custom?: boolean
     outcomes?: boolean
     children?: boolean
+    onPrompt?(): Promise<void>
+    reportTurnEnd?: boolean
+    resumable?: boolean
   },
 ) {
   const { plugin, events, activity } = eventObserver()
@@ -597,6 +600,7 @@ async function profileStreams(
   const { AcpSessionRuntime } = await mod('runtime/session/session-runtime.js')
   const { ChildSessions } = await mod('host/subagent/bridge-children.mjs')
   const calls: string[] = []
+  const exited = new Set<string>()
   const a = { provider: 'acp-' + (first?.id ?? 'nova'), model: 'dsh-acp:current-config' }
   const b = { provider: 'acp-ember', model: 'dsh-acp:current-config' }
   let proof = { turn: 1, step: 1, startSeq: 0, messageIds: [] as string[] }
@@ -610,7 +614,12 @@ async function profileStreams(
       return f.session.seq
     },
     get facts() {
-      return { openSteps: [proof], turnOpen: true, acpReplaySeen: true, soleRequestProvider: '' }
+      return {
+        openSteps: [proof],
+        turnOpen: !first?.reportTurnEnd || f.events.at(-1)?.type !== 'turn/end',
+        acpReplaySeen: true,
+        soleRequestProvider: '',
+      }
     },
   }
   const store = f.store
@@ -629,6 +638,7 @@ async function profileStreams(
           stderr = new PassThrough()
         const completion = Promise.withResolvers<{ exitCode: number; signal: null }>()
         const close = () => {
+          exited.add(id)
           stdout.end()
           completion.resolve({ exitCode: 0, signal: null })
         }
@@ -673,7 +683,7 @@ async function profileStreams(
             if (params.clientCapabilities.plan) calls.push('plan:' + id)
             respond({
               protocolVersion: 1,
-              agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } },
+              agentCapabilities: { loadSession: first?.resumable ?? true, mcpCapabilities: { http: true } },
               agentInfo: { name: peer === 'codex' ? '@agentclientprotocol/codex-acp' : id, version: '1' },
             })
           } else if (method === 'session/new') {
@@ -696,6 +706,7 @@ async function profileStreams(
           } else if (method === 'session/prompt') {
             assert.doesNotMatch(JSON.stringify(params.prompt), /hidden-prior-message/)
             calls.push('prompt:' + params.sessionId)
+            await first?.onPrompt?.()
             if (first?.children) {
               const child = 'private-child'
               const update = (sessionId: string, update: object) =>
@@ -810,8 +821,10 @@ async function profileStreams(
   }
   let turn = 1
   async function send(target: Target) {
-    const switched = await f.change(target)
-    assert.equal(switched.ok, true, switched.note)
+    if (f.model.current()?.provider !== target.provider) {
+      const switched = await f.change(target)
+      assert.equal(switched.ok, true, switched.note)
+    }
     await f.guard(target)
     const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'test' }] })
     const prior = createUserMessage({
@@ -837,7 +850,7 @@ async function profileStreams(
     assert.equal(end.reason.kind, 'stop', JSON.stringify(end.reason))
     f.session.append('turn/end', { reason: { kind: 'completed' } })
   }
-  return { a, b, send, calls, activity, events, store, session }
+  return { a, b, send, calls, activity, events, store, session, exited }
 }
 
 test(
@@ -1601,4 +1614,88 @@ test('main sessions restore each model effort, reject withdrawn choices before a
   assert.equal((await admit()).ok, true)
   assert.ok((await choose('opus')).ok)
   assert.equal(f.model.current()?.reasoningEffort, 'auto')
+})
+
+for (const resumable of [true, false]) {
+  test(
+    resumable
+      ? 'DSH idle maintenance preserves queued work and children, then releases a restorable peer without replay'
+      : 'DSH keeps the original process for a peer unable to restore its thread',
+    async (t) => {
+      const f = await fixture(t)
+      const { a, send, calls, exited } = await profileStreams(t, f, undefined, {
+        id: 'nova',
+        kernel: 'claude',
+        custom: true,
+        reportTurnEnd: true,
+        resumable,
+      })
+      const { installIdleRelease } = await mod('host/composition/installed-profile-registry.js')
+      await send(a)
+      const plugin = f.ctx.plugin({
+        apply(ctx: Context) {
+          installIdleRelease(ctx, f.profiles)
+        },
+      })
+      await plugin
+      t.after(() => plugin.dispose())
+      let last: Promise<void> | undefined
+      Object.assign(f.agent, {
+        runMaintenance(task: (signal: AbortSignal) => Promise<void>) {
+          return (last = task(signal))
+        },
+      })
+      t.mock.timers.enable({ apis: ['setTimeout'] })
+      const idle = async () => {
+        f.ctx.emit('agent/status', { agent: f.agent, status: 'idle' })
+        t.mock.timers.tick(16 * 60_000)
+        await last
+      }
+      f.inbox.nextTurn.push({})
+      await idle()
+      assert.ok(!exited.has('nova'))
+      f.inbox.nextTurn.pop()
+      f.children.push({ kind: 'child', activity: 'running' })
+      await idle()
+      assert.ok(!exited.has('nova'))
+      f.children.pop()
+      await idle()
+      t.mock.timers.reset()
+      assert.equal(exited.has('nova'), resumable)
+      assert.deepEqual(calls, ['new:nova', 'prompt:native-nova'])
+      await send(a)
+      assert.deepEqual(
+        calls.slice(2),
+        resumable ? ['load:native-nova', 'prompt:native-nova'] : ['prompt:native-nova'],
+      )
+    },
+  )
+}
+
+test('retiring a configuration drains the in-flight reply before the owned process exits', async (t) => {
+  const f = await fixture(t)
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const { a, send, calls, exited } = await profileStreams(t, f, undefined, {
+    id: 'nova',
+    kernel: 'claude',
+    custom: true,
+    onPrompt() {
+      started.resolve()
+      return finish.promise
+    },
+  })
+  const turn = send(a)
+  await started.promise
+  const retirement = f.profiles.get('nova').retire(AbortSignal.timeout(4000))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(!exited.has('nova'))
+  finish.resolve()
+  await turn
+  await retirement
+  assert.ok(exited.has('nova'))
+  assert.deepEqual(
+    calls.filter((call) => call.startsWith('prompt:')),
+    ['prompt:native-nova'],
+  )
 })

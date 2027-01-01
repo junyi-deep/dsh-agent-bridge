@@ -327,6 +327,17 @@ test('managed install verifies, rolls back failed updates, protects owned metada
   assert.match(state.detail!, /自动注册/)
   const original = kernelRuntime(kernel, root).executable!
   assert.ok(existsSync(original))
+  let waiting = false
+  manager.waitForIdle = async (_kernel, signal) => {
+    waiting = true
+    await pause(10000, undefined, { signal })
+  }
+  await issue(manager, { action: 'update', kernel })
+  assert.equal(waiting, true)
+  assert.equal(kernelRuntime(kernel, root).executable, original)
+  await issue(manager, { action: 'cancel', kernel })
+  assert.match((await settled(kernel)).detail!, /取消/)
+  manager.waitForIdle = undefined
   env.FAIL = '1'
   assert.match((await perform('update')).detail!, /版本/)
   assert.equal(kernelRuntime(kernel, root).executable, original)
@@ -1220,4 +1231,55 @@ test('custom program status returns only valid disabled IDs and omits launch fie
   await assert.rejects(manager.toggleCustom('lab', true))
   await manager.toggleCustom('lab', false)
   assert.deepEqual((config.read().agents as Record<string, unknown>).lab, hidden)
+})
+
+test('shutdown waits for the owned login process to exit before another activation', async (t) => {
+  const { dir, manager } = fixture(t)
+  const kernel = 'codex'
+  const file = join(dir, 'login-pid')
+  command(
+    join(dir, binary(kernel)),
+    `
+    if (process.argv.includes('--version')) console.log('codex-cli 1.0.0')
+    else if (process.argv.includes('status')) console.log('Logged in using ChatGPT')
+    else {
+      require('node:fs').writeFileSync(${JSON.stringify(file)}, String(process.pid))
+      setTimeout(() => {}, 15000)
+    }
+  `,
+  )
+  await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
+  await issue(manager, { action: 'login', kernel })
+  for (let i = 0; i < 200 && !existsSync(file); i++) await pause(20)
+  const pid = Number(readFileSync(file, 'utf8'))
+  assert.ok(pid > 0)
+  await manager.dispose()
+  assert.equal(row(await manager.request({ action: 'list' }), kernel).busy, undefined)
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
+})
+
+test('shutdown also settles a launched login helper sharing the job pipes', async (t) => {
+  const { dir, manager } = fixture(t)
+  const kernel = 'codex'
+  const file = join(dir, 'helper-pid')
+  command(
+    join(dir, binary(kernel)),
+    `
+    if (process.argv.includes('--version')) console.log('codex-cli 1.0.0')
+    else if (process.argv.includes('status')) console.log('Logged in using ChatGPT')
+    else {
+      const helper = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{},6500)'], { stdio: 'inherit' })
+      require('node:fs').writeFileSync(${JSON.stringify(file)}, String(helper.pid))
+    }
+  `,
+  )
+  await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
+  await issue(manager, { action: 'login', kernel })
+  for (let i = 0; i < 200 && !existsSync(file); i++) await pause(20)
+  const pid = Number(readFileSync(file, 'utf8'))
+  assert.ok(pid > 0)
+  const start = Date.now()
+  await manager.dispose()
+  assert.ok(Date.now() - start < 5000, 'shutdown must interrupt the helper before its normal exit')
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
 })

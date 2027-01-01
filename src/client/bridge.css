@@ -1,9 +1,3 @@
-/* Scope decorations to Bridge sessions. */
-[data-session-panel]:has(.sab-claude-usage) [data-session-panel-section='claude-style-tokens'],
-[data-session-panel]:has([data-session-panel-section='dsh-context'])
-  [data-session-panel-section='claude-style-context']:has(.dsh-claude-panel-context[aria-hidden='true']) {
-  display: none !important;
-}
 .sab-claude-usage {
   color: var(--dsw-alias-label-secondary, inherit);
   font-size: 13px;
