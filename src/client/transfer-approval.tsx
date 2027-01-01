@@ -68,6 +68,7 @@ function useSubmissionApproval(
       (rpcId) => {
         void remote.threads({ action: 'abandon', sid, rpcId }).catch(() => {})
       },
+      onError,
     )
     return () => {
       lifetime.abort()

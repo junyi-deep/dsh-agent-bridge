@@ -3,15 +3,21 @@ import type { ISession, SubmissionHandle } from '@deepseek-ai/dsh-api-session-co
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 
 type Admit = (signal?: AbortSignal, rpcId?: string, tokens?: string[]) => Promise<string | undefined>
-const guarded = new WeakMap<ISession, { views: Map<Admit, (id: string) => void>; restore(): void }>()
+type View = { abandon: (id: string) => void; notify?: (reason: string) => void }
+const guarded = new WeakMap<ISession, { views: Map<Admit, View>; restore(): void }>()
 
 // DSH 0.4 accepts and clears the draft before agent/pre-step. Decorate only
 // the retained Session's public submission pair while its picker is mounted.
 // Keep DSH's own attachment admission, echo, request ID and queue semantics.
-export function guardSubmissions(session: ISession, admit: Admit, abandon: (id: string) => void = () => {}) {
+export function guardSubmissions(
+  session: ISession,
+  admit: Admit,
+  abandon: (id: string) => void = () => {},
+  notify?: View['notify'],
+) {
   let guard = guarded.get(session)
   if (!guard) {
-    const views = new Map<Admit, (id: string) => void>()
+    const views = new Map<Admit, View>()
     const pending = new Map<string, SubmissionHandle>()
     const { beginSubmission, prompt } = session
     const begin: ISession['beginSubmission'] = (input) => {
@@ -31,10 +37,11 @@ export function guardSubmissions(session: ISession, admit: Admit, abandon: (id: 
       const current = [...views].at(-1)
       const check = current?.[0]
       const invalidate = () => {
-        if (id && current) current[1](id)
+        if (id && current) current[1].abandon(id)
       }
       const task = delegationInput(content, mode === 'steer')
       const blocked = task?.error
+      if (blocked) current?.[1].notify?.(blocked)
       if (check && (blocked || (mode === 'queue' && content.length))) {
         const note =
           blocked || (await check(signal, id, task?.tokens).catch(() => '未能核对账号，请检查连接。'))
@@ -65,7 +72,7 @@ export function guardSubmissions(session: ISession, admit: Admit, abandon: (id: 
     }
     guarded.set(session, guard)
   }
-  guard.views.set(admit, abandon)
+  guard.views.set(admit, { abandon, notify })
   return () => {
     if (!guard.views.delete(admit) || guard.views.size) return
     guard.restore()

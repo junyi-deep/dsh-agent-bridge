@@ -3,7 +3,6 @@ import type { Receipt } from '../shared/delegation-history.ts'
 import { cleanReport } from './delegations.ts'
 import { delegationInput } from '../shared/delegation-input.ts'
 import { createHash } from 'node:crypto'
-import type { ProfileIdentity } from '../shared/profiles.ts'
 import { names } from '../shared/schema.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -24,11 +23,10 @@ export type Grant = {
 }
 
 type Choice = Pick<Grant, 'provider' | 'model'>
-type Identity = ProfileIdentity & { label?: string }
 export const changed = '委派目标、账号或工作区已变化，请重新选择模型。'
 export function recipient(ctx: Context, { provider, model }: Choice, workspace: string) {
   const directory = ctx.get('bridgeProfiles', false)
-  const profile: Identity | undefined = directory?.lookup?.(provider)
+  const profile = directory?.lookup?.(provider)
   const custom =
     !profile && provider.startsWith('acp-') ? directory?.agents?.get()[provider.slice(4)] : undefined
   const identity = profile ? [profile.kernel, profile.accountProvider, profile.account] : [provider]
@@ -60,11 +58,7 @@ export async function verify(ctx: Context, host: Pick<NativeHost, 'models'>, gra
     )
       throw Error(restricted)
   }
-  const manager = directory?.manager as
-    { verifyRecipient?(provider: string): Promise<Identity | undefined> } | undefined
-  const verified = manager?.verifyRecipient
-    ? await manager.verifyRecipient(provider)
-    : directory?.lookup?.(provider)
+  const verified = await directory?.manager?.verifyRecipient?.(provider)
   if (
     !workspace ||
     !ctx.workspaceRegistry

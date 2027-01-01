@@ -110,7 +110,13 @@ test('manual delegations keep the draft for attachments, slash commands, referen
       return { ok: true }
     },
   } as unknown as ISession
-  const release = guardSubmissions(session, async () => undefined)
+  const warnings: string[] = []
+  const release = guardSubmissions(
+    session,
+    async () => undefined,
+    undefined,
+    (warning) => warnings.push(warning),
+  )
   const chip = '[[bridge-delegate:' + crypto.randomUUID() + ']]'
   const submit = (text: string, attachment = false, mode = 'queue') =>
     session.prompt(
@@ -127,6 +133,8 @@ test('manual delegations keep the draft for attachments, slash commands, referen
     await submit(' do', false, 'steer'),
   ])
     assert.equal(response.ok, false)
+  assert.equal(warnings.length, 5)
+  assert.match(warnings[0]!, /纯文本/)
   assert.equal(abandoned, 5)
   assert.equal(sent, 0)
   assert.equal((await submit(' review')).ok, true)
