@@ -12,7 +12,9 @@ export async function verifyLifecycle(bridge) {
   const registry = ctx.plugin(TypertRegistry)
   await registry
   const providers = new Set(['acp-lab'])
+  let preference = 'zh-CN'
   const services = {
+    settings: { describe: () => [{ ns: 'locale', value: { preference } }] },
     sessionProjections: {
       register() {
         return () => {}
@@ -50,12 +52,13 @@ export async function verifyLifecycle(bridge) {
   Object.assign(process.env, { HOME: root, USERPROFILE: root, LOCALAPPDATA: root, PATH: '' })
   try {
     for (let n = 0; n < 2; n++) {
+      preference = n === 0 ? 'zh-CN' : 'en'
       const fiber = ctx.plugin(bridge, {
         kernels: { pi: { active: 'missing-account' } },
         agents: {
           'p-5c2abfba-4b51-46b6-8db7-1e5812236323': { name: 'Pi', command: 'pi-acp' },
           lab: { name: 'Conflicting', command: 'custom' },
-          invalid: { name: 'broken', command: 42, env: { TOKEN: 'never-log-me' } },
+          brokenEntry: { name: 'broken', command: 42, env: { TOKEN: 'never-log-me' } },
           backup: { name: 'Other', command: 'custom' },
         },
       })
@@ -66,10 +69,17 @@ export async function verifyLifecycle(bridge) {
         assert.ok(ctx.typert.local.get('agentBridge/manage'))
         assert.ok(ctx.typert.local.get('bridgeAcp/health'))
         const status = await ctx.agentBridgeRemote.manage({ action: 'list' })
-        assert.match(status.rows.find((row) => row.kernel === 'pi').detail, /配置异常/)
-        assert.match(status.error, /Conflicting.*占用/)
-        assert.match(status.error, /配置无效/)
-        assert.doesNotMatch(status.error, /never-log-me|acp-lab|invalid/)
+        const detail = status.rows.find((row) => row.kernel === 'pi').detail
+        if (preference === 'zh-CN') {
+          assert.match(detail, /配置异常/)
+          assert.match(status.error, /Conflicting.*占用/)
+          assert.match(status.error, /配置无效/)
+        } else {
+          assert.match(detail, /Invalid kernel account settings/)
+          assert.match(status.error, /Conflicting.*already in use/)
+          assert.match(status.error, /1 invalid configuration paused/)
+        }
+        assert.doesNotMatch(status.error, /never-log-me|acp-lab|brokenEntry/i)
       } finally {
         await fiber.dispose()
       }
