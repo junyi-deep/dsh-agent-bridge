@@ -1,3 +1,4 @@
+import { saveDefaultModel, readModelCatalog } from './settings-actions.ts'
 import { ReviewSettings } from './review-settings.tsx'
 import { PermissionDefaults } from './kernel-permissions.tsx'
 import type { AgentForm } from './custom-agents.tsx'
@@ -41,9 +42,19 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
   const [data, setData] = useState<ModelCatalog>()
   const [agents, setAgents] = useState<Health[]>()
   const [version, setVersion] = useState('—')
-  const [draft, setDraft] = useState<DefaultModel>()
-  const [activity, setActivity] = useState<'loading' | 'saving' | null>('loading')
-  const busy = activity === 'saving' || (activity === 'loading' && !data)
+  const [edit, editDraft] = useState<DefaultModel>()
+  const draft = edit ?? data?.default
+  const [loading, setLoading] = useState(true)
+  const [status, report] = useState<'saved' | 'different' | 'unknown' | 'saving'>()
+  const saving = status === 'saving'
+  const busy = saving || (loading && !data)
+  const write = useRef({ revision: 0, pending: false })
+  const setDraft = (next: DefaultModel) => {
+    if (status !== 'unknown') report(undefined)
+    editDraft(
+      next.provider === data?.default.provider && next.model === data.default.model ? undefined : next,
+    )
+  }
   const [note, setNote] = useState('')
   const [changes, reload] = useState(0)
   const generation = useRef(0)
@@ -52,15 +63,18 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
   const [target, setTarget] = useState<string>()
   async function load(id?: string | true) {
     const token = ++generation.current
-    setActivity('loading')
+    setLoading(true)
     setTarget(typeof id === 'string' ? id : undefined)
     setNote('')
     try {
       const readCatalog = async () => {
-        const models = await catalog().catch(() => undefined)
-        if (generation.current !== token || !models?.ok) return false
-        setData(models.value)
-        if (!dirty) setDraft(models.value.default)
+        const stamp = write.current.revision
+        const models = await readModelCatalog(catalog)
+        if (generation.current !== token || !models) return false
+        // Reads spanning or starting during a write may predate its receipt.
+        if (stamp !== write.current.revision || write.current.pending) return true
+        setData(models)
+        report((old) => (old === 'unknown' ? undefined : old))
         return true
       }
       const active = () => generation.current === token
@@ -120,7 +134,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
               latest = await scanHealth(acp, scan)
               show(latest.agents)
               if (!latest.agents.some((a) => a.checking)) {
-                if (active()) setNote('连接检查完成。')
+                if (active() && id) setNote('连接检查完成。')
                 return
               }
             }
@@ -128,7 +142,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
           })().catch(() => {
             if (active()) setNote('无法刷新内核状态，请重新扫描。')
           })
-        } else if (health.agents.some((a) => a.checking)) {
+        } else if (id && health.agents.some((a) => a.checking)) {
           health.note = '连接检查完成。'
         }
       }
@@ -136,12 +150,12 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
       if (!acp) setNote('正在等待内核服务，请检查插件是否已启用。')
       else if (!health) setNote('无法读取内核状态，请检查宿主连接和设置权限。')
       else if (!catalogOk) setNote('无法读取模型目录，请重新扫描。')
-      else setNote(health.note ?? '')
+      else setNote(id ? (health.note ?? '') : '')
     } catch {
       if (generation.current === token) setNote('无法连接宿主，请重新扫描。')
     } finally {
       if (generation.current === token) {
-        setActivity(null)
+        setLoading(false)
         setTarget(undefined)
       }
     }
@@ -153,18 +167,21 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
     }
   }, [acp, revision])
   async function save() {
-    if (!data || !draft) return
-    setActivity('saving')
-    setNote('')
+    if (!data || !draft || !valid || !dirty || write.current.pending || status === 'unknown') return
+    write.current.pending = true
+    report('saving')
     try {
-      const { provider, model } = draft
-      const reply = await remote.setDefault({ provider, model })
-      setNote(reply.ok ? reply.value.note : reply.error.message)
-      if (reply.ok && reply.value.ok) setData({ ...data, default: draft })
+      const result = await saveDefaultModel(draft, remote, catalog)
+      report(result.status)
+      if (result.catalog) setData(result.catalog)
+      if (result.status === 'saved') {
+        editDraft(undefined)
+        if (!result.catalog) setData({ ...data, default: draft })
+      }
     } catch {
-      setNote('保存失败，请检查连接并重试')
+      report('unknown')
     } finally {
-      setActivity(null)
+      write.current = { revision: write.current.revision + 1, pending: false }
     }
   }
   const known = profiles.useValue()
@@ -217,14 +234,39 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
         <Action
           title="将选中的内核和模型设为 DSH 新会话默认值"
           className="main"
-          aria-busy={activity === 'saving'}
-          disabled={busy || !dirty || !valid}
+          aria-busy={saving}
+          disabled={busy || !dirty || !valid || status === 'unknown'}
+          disabledReason={
+            status === 'unknown'
+              ? '请先重新读取新会话默认值'
+              : busy
+                ? '正在读取或保存，请稍候'
+                : !valid
+                  ? '请选择可用的内核和模型'
+                  : '没有未保存的更改'
+          }
           onClick={() => void save()}
         >
-          <Glyph name={activity === 'saving' ? 'running' : 'check'} />
-          {activity === 'saving' ? '保存中…' : '保存'}
+          <Glyph name={saving ? 'running' : 'check'} />
+          {saving ? '保存中…' : '保存'}
         </Action>
       </div>
+      {status === 'unknown' ? (
+        <div role="alert" className="sab-inline">
+          新会话默认值保存结果未知。请先核对，暂勿重复保存。
+          <Action title="只读取当前设置，不会重复保存" disabled={loading} onClick={() => void load()}>
+            重新读取
+          </Action>
+        </div>
+      ) : status === 'different' && dirty ? (
+        <p role="alert">新会话默认值与所选不同。请核对模型可用性和设置权限后重试。</p>
+      ) : dirty ? (
+        <span role="status" className="sab-unsaved">
+          未保存
+        </span>
+      ) : status === 'saved' ? (
+        <p role="status">已保存新会话默认内核和模型</p>
+      ) : null}
       {group && ['claude', 'codex'].includes(engine(group.id)) && (
         <PermissionDefaults remote={remote} provider={group.id} zh={zh} />
       )}
@@ -232,7 +274,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
       <div className="sab-health-heading">
         <h3>内核管理</h3>
         <Action
-          aria-busy={activity === 'loading' && !target}
+          aria-busy={loading && !target}
           title="重新检测本机命令和内核连接"
           disabled={busy}
           onClick={() => {
@@ -241,7 +283,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
           }}
         >
           <Glyph name={busy && !target ? 'running' : 'refresh'} />
-          {activity === 'loading' && !target ? '扫描中…' : '重新扫描'}
+          {loading && !target ? '扫描中…' : '重新扫描'}
         </Action>
       </div>
       <div role="status" className="sab-settings-note">
@@ -271,7 +313,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
               {details?.length ? (
                 <Action
                   className="sab-health-name"
-                  title={(open ? '收起' : '查看') + row.name + ' 的命令路径与诊断'}
+                  title={(open ? '收起' : '查看') + row.name + ' 的连接诊断'}
                   aria-expanded={open}
                   onClick={() => expand(open ? undefined : row.id)}
                 >

@@ -254,6 +254,7 @@ function Editor({
           type="button"
           className="main"
           disabled={busy || (high && !confirmed)}
+          disabledReason={!busy ? t('请先确认高权限范围', 'Confirm elevated access first') : undefined}
           title={label(scope) + ' · ' + (summary(choice) || follow)}
           onClick={() => void save()}
         >

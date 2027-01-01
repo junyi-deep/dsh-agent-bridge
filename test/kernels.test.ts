@@ -558,3 +558,17 @@ test('recovery, team and model selection guidance stays transport-free in both l
     }
   }
 })
+
+test('shareable kernel diagnostics explain recovery without disclosing paths, credentials or raw errors', () => {
+  const agent: Health = {
+    name: 'Editor',
+    id: 'custom-private',
+    version: null,
+    state: 'unavailable',
+    local: { id: 'custom-private', cli: 'codex', found: true, path: '/Users/alice/bin/codex' },
+    probe: { phase: 'initialize', failureKind: 'private', message: 'Authorization: Bearer secret' },
+  }
+  const detail = diagnostics(agent).join(' ')
+  assert.doesNotMatch(detail, /alice|private|secret|Authorization|initialize/)
+  assert.match(detail, /重试/)
+})

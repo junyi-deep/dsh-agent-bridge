@@ -1,3 +1,4 @@
+import { useCompositionGuard } from './composition.ts'
 import type { ModelSelectInjected } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { useEffect, useLayoutEffect, useMemo } from 'react'
 import type { MainModelMenuProps } from '../../vendor/acp/src/client/ui/main-model-menu.ts'
@@ -45,6 +46,7 @@ export function MainModelMenu({
 }: MainModelMenuProps & {
   refresh(): Promise<void> | undefined
 }) {
+  const composition = useCompositionGuard()
   const menu = menuFor(picker.directory)
   useLayoutEffect(() => {
     menu.mounted.publish(menu.mounted.read() + 1)
@@ -141,9 +143,11 @@ export function MainModelMenu({
   return (
     <span
       style={{ display: 'contents' }}
+      {...composition}
       onClickCapture={(e) => pin(e.target)}
       onKeyDownCapture={(e) => {
-        if (!e.nativeEvent.isComposing) pin(e.target, e.key, e.shiftKey)
+        composition.onKeyDownCapture?.(e)
+        if (!e.isPropagationStopped()) pin(e.target, e.key, e.shiftKey)
       }}
     >
       {control}

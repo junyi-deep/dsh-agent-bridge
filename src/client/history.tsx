@@ -175,10 +175,15 @@ export function HistoryImport({ remote, open, preferred }: Props) {
         onKeyDown={(e) => {
           if (
             e.key === 'Escape' &&
+            !e.nativeEvent.isComposing &&
+            e.keyCode !== 229 &&
             !e.defaultPrevented &&
             !e.currentTarget.querySelector('[aria-expanded="true"]')
-          )
-            back()
+          ) {
+            e.preventDefault()
+            e.stopPropagation()
+            if (!e.repeat) back()
+          }
         }}
       >
         <div className="sab-import-bar">
@@ -212,6 +217,7 @@ export function HistoryImport({ remote, open, preferred }: Props) {
                 <Action
                   title="打开原线程所在的 DSH 会话"
                   disabled={loading || row.archived}
+                  disabledReason={row.archived ? '请先在侧栏恢复已归档会话' : undefined}
                   onClick={() => open(row.sid!)}
                 >
                   打开原线程
@@ -222,6 +228,7 @@ export function HistoryImport({ remote, open, preferred }: Props) {
                   key={entry.sid}
                   title={'打开独立副本 · ' + entry.sid.slice(-8)}
                   disabled={loading || entry.archived}
+                  disabledReason={entry.archived ? '请先在侧栏恢复已归档会话' : undefined}
                   onClick={() => open(entry.sid)}
                 >
                   {entry.archived ? '副本已归档' : i ? '打开副本 ' + (i + 1) : '打开会话'}
@@ -259,6 +266,7 @@ export function HistoryImport({ remote, open, preferred }: Props) {
               type="button"
               title={'仅复制下方文字，首次发送时交给 ' + preview.recipient}
               disabled={loading || !model}
+              disabledReason={!model ? '请先选择模型' : undefined}
               onClick={() =>
                 void load({
                   action: 'import',
@@ -286,6 +294,7 @@ export function HistoryImport({ remote, open, preferred }: Props) {
                 type="button"
                 title="绑定此原生会话，首次发送时恢复原上下文"
                 disabled={loading || !model || preview.occupied}
+                disabledReason={preview.occupied ? '线程正在使用中' : !model ? '请先选择模型' : undefined}
                 onClick={() =>
                   void load({
                     action: 'resume',
@@ -397,6 +406,7 @@ export function HistoryImport({ remote, open, preferred }: Props) {
           title="查找较早的可见正文，不扩大复制范围"
           aria-pressed={!!filters.deep}
           disabled={!filters.deep && !query.trim()}
+          disabledReason={'请先输入搜索内容'}
           onClick={() => update({ deep: !filters.deep })}
         >
           {filters.deep ? '仅搜近期' : '查更早正文'}
@@ -418,6 +428,7 @@ export function HistoryImport({ remote, open, preferred }: Props) {
               label="上一页"
               name="back"
               disabled={loading || offset === 0}
+              disabledReason={!offset ? '已经是第一页' : undefined}
               onClick={() => update({ offset: offset - historyPage })}
             />
             <span>
@@ -427,6 +438,7 @@ export function HistoryImport({ remote, open, preferred }: Props) {
               label="下一页"
               name="arrow"
               disabled={loading || offset + historyPage >= list.total}
+              disabledReason={!loading ? '已经是最后一页' : undefined}
               onClick={() => update({ offset: offset + historyPage })}
             />
           </>

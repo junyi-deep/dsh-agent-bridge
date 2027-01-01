@@ -1,3 +1,5 @@
+import { manageKernel } from './settings-actions.ts'
+import { DiagnosticSummary } from './diagnostic-summary.tsx'
 import type { ThreadsResult } from '../shared/threads.ts'
 import { CustomAgents, type AgentForm } from './custom-agents.tsx'
 import { useEffect, useRef, useState } from 'react'
@@ -202,6 +204,7 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
                       className="danger"
                       title="删除此账号的所有配置"
                       disabled={!!row.busy || active === account.id}
+                      disabledReason={active === account.id ? '请先切换默认账号' : undefined}
                       onClick={async () => {
                         if (await run({ action: 'deleteAccount', kernel, id: account.id })) confirm(undefined)
                       }}
@@ -502,11 +505,17 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
   const inFlight = useRef<'reading' | 'writing' | null>(null)
   const epoch = useRef(0)
   const pendingRefresh = useRef(false)
+  const needsRead = useRef(new Set<string>())
   const last = useRef<ManagerRow[]>([])
   const refreshRef = useRef(refresh)
   refreshRef.current = refresh
   async function run(request: Manage) {
     const writing = request.action !== 'list'
+    const key = 'kernel' in request ? request.kernel : 'custom'
+    if (writing && needsRead.current.has(key)) {
+      report('上次更改结果未知，请先重新获取管理状态。')
+      return false
+    }
     if (inFlight.current === 'writing' || (!writing && inFlight.current)) {
       if (request.action === 'list' && request.accounts === 'refresh') pendingRefresh.current = true
       if (writing) report('上一项操作正在提交，请稍后重试。')
@@ -522,14 +531,20 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
     const current = ++epoch.current
     inFlight.current = writing ? 'writing' : 'reading'
     try {
-      const response = await remote.manage(request)
+      const { view, unconfirmed } = await manageKernel(request, remote)
       if (current !== epoch.current) return false
-      if (!response.ok) throw Error()
-      const { rows: next, error: failure } = response.value
-      report(failure ?? '')
-      setDiscovering(!!response.value.discovering)
-      setDisabledCustom(response.value.disabledCustom ?? [])
-      if (discovering && !response.value.discovering) refreshRef.current()
+      if (unconfirmed) needsRead.current.add(key)
+      if (!view) throw Error()
+      const { rows: next, error: failure } = view
+      if (!failure && next.length && (unconfirmed || !writing)) {
+        for (const row of next) needsRead.current.delete(row.kernel)
+        if (view.disabledCustom) needsRead.current.delete('custom')
+      }
+      const subject = 'kernel' in request ? names[request.kernel] : '自定义程序'
+      report(unconfirmed ? subject + ' · 未收到操作回执，请核对当前状态后再操作。' : (failure ?? ''))
+      setDiscovering(!!view.discovering)
+      setDisabledCustom(view.disabledCustom ?? [])
+      if (discovering && !view.discovering) refreshRef.current()
       if (next.length) {
         const finished = next.filter(
           (r) =>
@@ -572,13 +587,25 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
         )
       )
         refreshRef.current()
-      if (!failure && 'kernel' in request && ['route', 'add', 'attach'].includes(request.action)) {
+      if (
+        !unconfirmed &&
+        !failure &&
+        'kernel' in request &&
+        ['route', 'add', 'attach'].includes(request.action)
+      ) {
         const row = next.find((r) => r.kernel === request.kernel)
         refreshRef.current(row && row.installation !== 'missing' ? profileId(row) : undefined)
       }
-      return !failure
+      return !failure && !unconfirmed
     } catch {
-      if (current === epoch.current) report('管理服务未连接，请检查宿主版本与所有者权限。')
+      if (current === epoch.current) {
+        if (writing) needsRead.current.add(key)
+        report(
+          needsRead.current.size
+            ? '上次更改结果未知，请先重新获取管理状态。'
+            : '管理服务未连接，请检查宿主版本与所有者权限。',
+        )
+      }
       return false
     } finally {
       if (current === epoch.current) {
@@ -609,7 +636,13 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
       epoch.current++
       inFlight.current = null
     }
-  }, [remote, revision])
+  }, [remote])
+  const lastRevision = useRef(revision)
+  useEffect(() => {
+    if (revision === lastRevision.current) return
+    lastRevision.current = revision
+    void run({ action: 'list', accounts: 'refresh' })
+  }, [revision])
   const polling = discovering || rows.some((row) => row.busy || row.checkingAccount)
   useEffect(() => {
     if (!polling) return
@@ -801,18 +834,24 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
                       (busy === 'login' ? '请在本机完成登录。' : busy ? actionLabel[busy] + '…' : '')}
                 </div>
                 <ProfileActions row={row} run={run} />
-                {snapshot &&
-                  (login ? (
-                    <p>
-                      {account?.provider === 'isolated'
-                        ? '请用本页登录按钮修复独立账号。'
-                        : account?.provider === 'cc-switch'
-                          ? '请在 CC Switch 核对服务商。'
-                          : '修复后请重新检查连接。'}
-                    </p>
-                  ) : (
-                    diagnostics(snapshot).map((d, i) => <p key={i}>{d}</p>)
-                  ))}
+                {login && (
+                  <p>
+                    {account?.provider === 'isolated'
+                      ? '请用本页登录按钮修复独立账号。'
+                      : account?.provider === 'cc-switch'
+                        ? '请在 CC Switch 核对服务商。'
+                        : '修复后请重新检查连接。'}
+                  </p>
+                )}
+                <DiagnosticSummary
+                  lines={[
+                    name,
+                    state,
+                    row.ownershipUnknown ? '无法核实安装凭据' : installationLabel[installation],
+                    row.network === 'ok' ? '网络可达' : row.network === 'failed' ? '网络异常' : '网络未检测',
+                    ...(!login && snapshot ? diagnostics(snapshot) : []),
+                  ]}
+                />
                 {!row.externalPending &&
                   (!missing || row.accounts.length > 1) &&
                   (kernel === 'claude' || kernel === 'codex') && <Accounts row={row} run={run} />}
