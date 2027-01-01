@@ -1,5 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import { resolvedProfile, scanProfiles } from './managed-profiles.ts'
+import { selected } from './kernel-config.ts'
 import { KernelManager } from './manager.ts'
 import type { ManagerRow } from '../shared/manager.ts'
 import { probeQueue } from '../shared/probes.ts'
@@ -36,6 +37,7 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
   return {
     manager,
     lookup: manager.lookup.bind(manager),
+    preferred: (kernel: ManagerRow['kernel']) => selected(read(), kernel).route,
     target(...args: Parameters<typeof manager.target>) {
       const target = manager.target(...args)
       return target && owns(target.provider) ? target : undefined

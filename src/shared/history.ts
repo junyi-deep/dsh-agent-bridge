@@ -17,7 +17,7 @@ export const historyRequest = z.discriminatedUnion('action', [
     offset: z.int().nonnegative().optional(),
     refresh: z.boolean().optional(),
   }),
-  z.strictObject({ action: z.literal('preview'), ...choice }),
+  z.strictObject({ action: z.literal('preview'), ...choice, model: id.optional() }),
   z.strictObject({ action: z.literal('import'), ...choice, revision: token, model: id }),
   z.strictObject({ action: z.literal('resume'), ...choice, revision: token, model: id }),
 ])

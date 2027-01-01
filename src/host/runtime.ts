@@ -1,3 +1,4 @@
+import { incompleteModel } from '../shared/model-catalog.ts'
 import { workspaceDirectories } from './workspace-directories.ts'
 import type {} from '@deepseek-ai/dsh-user-approval/types'
 import type { Context } from '@deepseek-ai/cordis'
@@ -234,7 +235,7 @@ export class NativeHost {
     }
   }
   async models(provider: string) {
-    return (await this.ctx.llm.listModels(provider)).map((m) => m.id)
+    return (await this.ctx.llm.listModels(provider)).filter((m) => !incompleteModel(m)).map((m) => m.id)
   }
   async create(q: Command) {
     const ctrl = this.ctx.sessionController
@@ -251,7 +252,7 @@ export class NativeHost {
         ? this.resolveSelection(provider, await this.models(provider), q.model)
         : q.model || (await this.models(provider))[0]
     if (provider) {
-      need(model, '此内核没有可用模型，请检查 ACP 连接和登录状态')
+      need(model, '此内核没有可用模型，请检查内核连接和登录状态')
       await this.ctx.llm.resolveCallConfig({ provider, model: need(model) })
     }
     if (external) need(this.bridge()?.describe(provider), '外部内核已断开，请重新连接')

@@ -28,13 +28,17 @@ for await (const line of createInterface({ input: process.stdin })) {
   const result = (value) => emit({ id, result: value })
   if (method === 'thread/start' || method === 'thread/resume')
     result({ thread: { id: params.threadId || randomUUID(), turns: [] }, model })
-  else if (method === 'model/list') result({ data: [{ model }] })
+  else if (method === 'model/list')
+    result({ data: [{ model }, { model: 'web-large' }, { model: 'web-fast' }, { model: 'web-small' }] })
   else if (method === 'turn/start') {
     const { threadId, input } = params
     const turnId = randomUUID()
     const item = { id: 'reused-shell', type: 'commandExecution', command: 'fixture', cwd: process.cwd() }
     const text = 'Web-reply-' + turnId
-    appendFileSync(log, JSON.stringify({ account: process.env.CODEX_HOME, threadId, input, text }) + '\n')
+    appendFileSync(
+      log,
+      JSON.stringify({ account: process.env.CODEX_HOME, threadId, model: params.model, input, text }) + '\n',
+    )
     const event = (method, data) => emit({ method, params: { turnId, threadId, ...data } })
     result({ turn: { id: turnId } })
     event('turn/started', { turn: { id: turnId } })

@@ -1,12 +1,12 @@
 /** Shared by the Host's fork refusals and the client's fork audit. */
 export const acpForkUnsupportedReason = {
-  zh: '当前 Agent 的 ACP 接口未声明会话分叉能力（session/fork）。',
-  en: 'This Agent’s ACP interface does not advertise session forking (session/fork).',
+  zh: '当前内核未提供会话分叉功能。',
+  en: 'This kernel does not offer session forking.',
 } as const
 
 export const acpWorktreeUnsupported = {
-  zh: '当前 Agent 未声明 session/fork，无法在本会话切换工作树。请在目标工作树中新建会话。',
-  en: 'This Agent cannot switch worktrees in this chat (no session/fork). Start a new chat in the target checkout.',
+  zh: '当前内核未提供会话分叉功能，无法在本会话切换工作树。请在目标工作树中新建会话。',
+  en: 'This Agent cannot switch worktrees in this chat. Start a new chat in the target checkout.',
 } as const
 
 type ForkCopy = { readonly en: string; readonly zh: string }
@@ -47,16 +47,16 @@ const forkCopy = {
     en: 'The working directory cannot change while this chat is idle. Ask the Agent to switch worktrees in the chat.',
   },
   directoryRouteUnavailable: {
-    zh: '此会话的 ACP Agent 当前不可用。工作目录保持原样。',
-    en: 'The ACP Agent for this chat is unavailable. The working directory was not changed.',
+    zh: '此会话的内核 当前不可用。工作目录保持原样。',
+    en: 'The kernel for this chat is unavailable. The working directory was not changed.',
   },
   directoryOwnerChanged: {
     zh: '处理请求期间，负责此会话的 Agent 已改变。工作目录保持原样。',
     en: 'The Agent handling this chat changed during the request. The working directory was not changed.',
   },
   directoryStateUnavailable: {
-    zh: '暂时无法读取 ACP 会话状态。工作目录保持原样，请稍后重试。',
-    en: 'The ACP conversation state could not be read. The working directory was not changed. Try again later.',
+    zh: '暂时无法读取内核会话状态。工作目录保持原样，请稍后重试。',
+    en: 'The external conversation state could not be read. The working directory was not changed. Try again later.',
   },
   source: {
     zh: '无法核实这个分支的来源。请从原对话最近完成的回复下方重新创建分支。',

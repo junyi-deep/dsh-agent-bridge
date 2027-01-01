@@ -1,3 +1,4 @@
+import { followBlankModel } from './session-submission.ts'
 import { pressureOf } from './context-meter.ts'
 import { acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
 import { profileID } from '../shared/manager.ts'
@@ -9,12 +10,21 @@ import { ThreadPicker, type Route, type ThreadActions } from './threads.tsx'
 import { useModelMenu } from './model-menu.tsx'
 import { Choice } from './choice.tsx'
 import { IconAction } from './glyph.tsx'
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ModelDirectory, ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
+import type { ThreadsResult } from '../shared/threads.ts'
 import type { Adapter } from './kernels.ts'
-import { agentModelLabel, kernelChoices, kernelName, needsHandoff, routeFor } from './kernels.ts'
+import {
+  agentModelLabel,
+  kernelChoices,
+  kernelName,
+  needsHandoff,
+  resumeChoices,
+  routeFor,
+} from './kernels.ts'
 
 type Props = {
+  input?: Parameters<typeof followBlankModel>[0]
   session?: ISession
   settings: () => void
   actions: ThreadActions
@@ -25,28 +35,77 @@ type Props = {
   locked: boolean
 }
 
-export function KernelPicker({ session, directory, sid, blank, locked, adapter, actions, settings }: Props) {
+export function KernelPicker({
+  input,
+  session,
+  directory,
+  sid,
+  blank,
+  locked,
+  adapter,
+  actions,
+  settings,
+}: Props) {
   const state = useSyncExternalStore<ModelDirectoryState>(
     (fn) => directory.store.subscribe(fn),
     () => directory.store.getSnapshot(),
   )
   const [destination, setDestination] = useState<Route>()
+  const [alternatives, setAlternatives] = useState<ThreadsResult['kernels']>()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const current = state.current?.provider ?? ''
   const known = profiles.useValue()
-  const native = useModelMenu(directory.store, async (target, select) => {
+  useLayoutEffect(() => {
+    if (!blank || !session || !input || !isBridgeProvider(current) || state.status !== 'ready') return
+    return followBlankModel(input, () => {
+      const choice = session.projections.faceOf('modelSelection').getSnapshot() as
+        { next?: unknown } | undefined
+      const target = directory.store.getSnapshot().current
+      if (choice && !choice.next && target && !locked && !pending) void changeRoute(target)
+    })
+  }, [input, session, blank, current, state.status])
+  async function requestRoute(target: Route) {
+    const profile = known?.get(target.provider)
+    const candidates = profile?.account
+      ? state.groups.filter((group) => {
+          const other = known?.get(group.id)
+          return other?.account === profile.account && other?.engine === profile.engine && !other?.inactive
+        })
+      : []
+    if (candidates.length > 1) {
+      setPending(true)
+      try {
+        const result = await actions.remote.threads({ action: 'timeline', sid })
+        if (!result.ok || !result.value.ok || directory.store.getSnapshot().current?.provider !== current)
+          throw Error()
+        const matches = resumeChoices(candidates, target, result.value.kernels ?? [])
+        if (matches.length > 1) setAlternatives(matches)
+        if (matches.length === 1) target = { ...target, provider: matches[0]!.provider }
+      } catch {
+        setError('无法核对已有线程，请重试。')
+        return
+      } finally {
+        setPending(false)
+      }
+    }
+    setDestination(target)
+  }
+  const native = useModelMenu(directory.store, !blank, async (target, select) => {
     if (pending || locked) return
     if (!selectable(target.provider)) {
       setError('默认账号已更改，请重新选择模型。')
       return
     }
     setError('')
-    if (blank && (isBridgeProvider(target.provider) || needsHandoff(current, target.provider))) {
+    if (
+      (blank && needsHandoff(current, target.provider)) ||
+      (isBridgeProvider(target.provider) && (blank || current === target.provider))
+    ) {
       if (!(await changeRoute(target))) return
     } else if (!blank && needsHandoff(current, target.provider)) {
       // Delay the write until the existing handoff flow confirms the switch.
-      setDestination({ provider: target.provider, model: target.model })
+      await requestRoute({ provider: target.provider, model: target.model })
     } else return select(target)
     return { ok: true, value: undefined }
   })
@@ -76,7 +135,7 @@ export function KernelPicker({ session, directory, sid, blank, locked, adapter, 
     })
     if (!target || pending || locked) return
     if (!blank && needsHandoff(current, choice.provider)) {
-      setDestination({ provider: choice.provider, model: choice.model })
+      await requestRoute({ provider: choice.provider, model: choice.model })
       return
     }
     await changeRoute(target)
@@ -85,11 +144,22 @@ export function KernelPicker({ session, directory, sid, blank, locked, adapter, 
     setPending(true)
     setError('')
     try {
+      if (!blank && isBridgeProvider(target.provider)) {
+        const result = await actions.remote.threads({ action: 'select-model', sid, ...target })
+        if (result.ok && result.value.branchRequired) {
+          setDestination({ provider: target.provider, model: target.model })
+          return true
+        }
+        if (!result.ok || !result.value.ok) {
+          setError((result.ok && result.value.note) || '请检查当前会话和内核连接。')
+          return false
+        }
+        return true
+      }
       const acp = adapter()
-      // The adapter can change a blank session without rewriting the profile.
-      // Cross-provider changes above use owner-confirmed, session-only writes.
-      const reply =
-        blank && acp ? await acp.selectBlankSessionModel(sid, target) : await directory.select(target)
+      const managed = isBridgeProvider(target.provider) || isBridgeProvider(current)
+      if (managed && !acp) throw Error()
+      const reply = managed ? await acp!.selectBlankSessionModel(sid, target) : await directory.select(target)
       if (!reply.ok) setError(reply.error?.message || '切换失败，请检查内核连接')
       return reply.ok
     } catch {
@@ -144,8 +214,15 @@ export function KernelPicker({ session, directory, sid, blank, locked, adapter, 
         providerName={(id) => kernelName(id, state.groups.find((g) => g.id === id)?.name)}
         current={{ provider: current, model: state.current?.model ?? '' }}
         destination={destination}
-        requestSwitch={setDestination}
-        reset={() => setDestination(undefined)}
+        alternatives={alternatives}
+        requestSwitch={(target) => {
+          setAlternatives(undefined)
+          setDestination(target)
+        }}
+        reset={() => {
+          setAlternatives(undefined)
+          setDestination(undefined)
+        }}
       />
       {!blank && isBridgeProvider(current) && (
         <NativeSession

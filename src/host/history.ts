@@ -463,9 +463,14 @@ export class SessionHistory {
       ])
       if (key !== directoryKey()) return stale()
       if (!row.sid && request.direct && !directModels.length) return stale()
+      const models = [...new Set([...baseModels, ...directModels])]
+      if (request.model && !models.includes(request.model)) return stale()
+      const preferred = this.ctx.get('bridgeProfiles', false)?.preferred?.(file.snapshot.agent)
+      const usable = (list: string[]) => (request.model ? list.includes(request.model) : list.length > 0)
       const direct =
-        !row.sid && (request.direct || (!baseModels.length && directModels.length)) ? true : undefined
-      const models = direct ? directModels : baseModels
+        !row.sid && usable(directModels) && (request.direct || !usable(baseModels) || preferred === 'native')
+          ? true
+          : undefined
       const provider = direct ? directProvider : base
       const kernel = provider && nativeProfile(this.ctx, provider)
       const cwd = spaces.find((w) => w.id === row.workspace)?.path

@@ -1,3 +1,4 @@
+import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { ProfileIdentity } from '../shared/profiles.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-session-query'
@@ -48,6 +49,11 @@ declare module '@deepseek-ai/cordis' {
         sid: string,
         pending: { entered: number; scope: HistoryGrant; from: number; digest: string },
       ): void
+      selectModel(
+        agent: Agent,
+        workspace: string,
+        target: Target & { reasoningEffort?: string },
+      ): boolean | 'branch'
       gate(agent: Agent, target: Target): 'none' | 'blocked' | 'new' | 'resume' | 'current'
       active(sid: string):
         | {
@@ -59,7 +65,7 @@ declare module '@deepseek-ai/cordis' {
             entered_at: number
           }
         | undefined
-      parked(sid: string): Array<Target & { nativeId: string | null }>
+      parked(sid: string): Array<Target & { nativeId: string | null; entered: number; left: number }>
       preview(
         agent: Agent,
         workspace: string,
@@ -235,6 +241,16 @@ export class Threads {
     if (!store || !target) return invalid('默认账号不可用，请在「设置 → Agent 内核」中登录或更换账号。')
     if (input.decision === 'once' && !input.rpcId) return invalid('请重新提交消息以确认本次授权。')
     if (target.provider === current.provider) {
+      const models = await this.host.models(current.provider).catch(() => [])
+      if (!this.host.resolveSelection(current.provider, models, current.model))
+        return invalid('所选模型暂不可用，草稿已保留。请改选模型或检查登录。')
+      const latest = agent.model.current()
+      if (
+        latest?.provider !== current.provider ||
+        latest.model !== current.model ||
+        this.account(sid, current.provider)?.target?.provider !== current.provider
+      )
+        return invalid('账号或模型已经变化，请重新确认。')
       const pending = this.singleUse.get(sid)
       if (!pending || pending.entered !== store.active(sid)?.entered_at)
         return input.decision ? invalid('默认账号已变化，请重新核对。') : { ok: true, account }
@@ -322,20 +338,11 @@ export class Threads {
       if (!current() || source?.provider !== input.from || route(input.from) === route(provider))
         return invalid('请在会话空闲时重新选择目标内核。')
       const target = { provider, model }
-      let plan = store.preview(agent, space.id, target)
+      const plan = store.preview(agent, space.id, target)
       const external = route(provider) !== 'dsh'
-      let available: string[] | undefined
-      if (admission && !plan.resume) {
-        // A fresh account may have a disjoint catalog. A verified thread,
-        // however, keeps its saved model even when it cannot be used today.
-        available = await this.host.models(provider)
-        if (!this.host.resolveSelection(provider, available, model)) {
-          const fallback = this.host.resolveSelection(provider, available)
-          if (!fallback) return invalid('目标账号暂无可用模型，请检查登录和连接。')
-          target.model = fallback
-          plan = store.preview(agent, space.id, target)
-        }
-      }
+      const available = admission ? await this.host.models(provider) : undefined
+      if (available && !this.host.resolveSelection(provider, available, plan.model))
+        return invalid('目标账号无法使用已选模型，草稿已保留。请改选模型或检查登录。')
       // A remembered direction never authorizes earlier providers' segments.
       const from = admission ? Math.max(plan.from, store.active(sid)?.entered_at ?? 0) : plan.from
       const context = external
@@ -560,6 +567,36 @@ export class Threads {
         if (input.action === 'revoke') store.revoke(input.key)
         return { ok: true, grants: store.grants() }
       }
+      if (input.action === 'select-model') {
+        const { sid, provider, model, reasoningEffort } = input
+        const service = this.ctx.get('agentBridgeKernelSwitch', false)
+        const space = this.ctx.workspaceRegistry.list().find((w) => w.sessionIds.includes(sid as SessionId))
+        if (!space || !service || this.busy.has(sid)) return invalid('请等待主会话空闲。')
+        const agent = await this.host.agent(sid)
+        const seq = agent.session.seq
+        const target = {
+          provider,
+          model,
+          ...(reasoningEffort === undefined ? {} : { reasoningEffort: ReasoningEffortId(reasoningEffort) }),
+        }
+        if (agent.model.current()?.provider !== provider || route(provider) === 'dsh')
+          return invalid('请先确认目标内核。')
+        if (!(await this.host.models(provider)).includes(model)) return invalid('模型已不可用，请改选模型。')
+        await this.ctx.llm.resolveCallConfig(target)
+        if (
+          this.signal.aborted ||
+          agent.session.seq !== seq ||
+          this.busy.has(sid) ||
+          !this.inWorkspace(sid, space.id)
+        )
+          return invalid('会话已变更。请重新选择。')
+        const selection = service.selectModel(agent, space.id, target)
+        if (selection === 'branch') return { ok: false, branchRequired: true, note: '此模型需要另开会话。' }
+        if (!selection) return invalid('此会话暂时无法切换模型。请检查任务状态或另开分支。')
+        if (!(await this.ctx.sessions.flush(agent.session)))
+          return invalid('保存未确认，请检查会话当前的模型。')
+        return { ok: true }
+      }
       if (input.action === 'admit') return await this.accountRequest(input)
       if (input.action === 'switch-preview' || input.action === 'switch')
         return await this.changeKernel(input)
@@ -608,9 +645,12 @@ export class Threads {
           }
           if (chain.size === before) break
         }
+        const { events } = await this.ctx.sessionQuery.readSurface(sid as SessionId)
+        const service = this.ctx.get('agentBridgeKernelSwitch', false)
+        const visible = visibleLines(events)
         return {
           ok: true,
-          transfers: (await this.ctx.sessionQuery.readSurface(sid as SessionId)).events.flatMap((e) =>
+          transfers: events.flatMap((e) =>
             e.type === 'user/message' && e.data.source.kind === 'bridge-switch'
               ? [{ seq: e.seq, time: e.time, summary: e.data.source.summary }]
               : [],
@@ -619,7 +659,12 @@ export class Threads {
             .get('agentBridgeKernelSwitch', false)
             ?.parked?.(sid)
             .filter((r) => r.nativeId || route(r.provider) === 'dsh')
-            .map(({ provider, model }) => ({ provider, model })),
+            .map(({ provider, model, entered, left }) => {
+              const last = visible.findLast((l) => l.role === 'user' && l.seq >= entered && l.seq < left)
+              const excerpt =
+                last && service && transferable(last, service) ? last.text.slice(0, 64) : undefined
+              return { provider, model, time: last?.time, excerpt }
+            }),
           rows: rows
             .filter((r) => chain.has(r.id) && r.wid === current.wid)
             .sort((a, b) => (a.link?.created ?? 0) - (b.link?.created ?? 0)),
@@ -669,6 +714,17 @@ export class Threads {
         return invalid('请等原会话空闲且有可交接的消息')
       this.busy.add(sid)
       try {
+        if (input.empty) {
+          if (input.through || !this.inWorkspace(sid, current.wid)) return invalid('请重新确认工作区。')
+          const child = await this.host.create({
+            action: 'handoff',
+            provider: input.provider,
+            model: input.model,
+            workspace: current.wid,
+            title: '',
+          })
+          return { ok: true, sid: child }
+        }
         const lines = (await this.lines(sid)).filter((x) => !input.through || x.seq <= input.through)
         const last = lines.at(-1)
         if (!last || (input.through && last.seq !== input.through))

@@ -16,6 +16,13 @@ export const threadsRequest = z.discriminatedUnion('action', [
     revision: revision.optional(),
     decision: z.enum(['none', 'once', 'remember']).optional(),
   }),
+  z.strictObject({
+    action: z.literal('select-model'),
+    ...sid,
+    provider: id,
+    model: id,
+    reasoningEffort: id.optional(),
+  }),
   z.strictObject({ action: z.literal('switch-preview'), ...destination }),
   z.strictObject({ action: z.literal('switch'), ...destination, revision, share: z.boolean() }),
   z.strictObject({ action: z.literal('find'), ...sid, query: z.string().max(240) }),
@@ -32,6 +39,7 @@ export const threadsRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('reference'), ...sid, target: id }),
   z.strictObject({
     action: z.literal('branch'),
+    empty: z.literal(true).optional(),
     ...sid,
     provider: id,
     model: id,
@@ -72,11 +80,21 @@ export const threadsResult = z.object({
   grants: z.array(z.object({ key: revision, source: identity, target: identity })).optional(),
   account: z.object({ source: identity, target: identity.optional() }).optional(),
   note: z.string().optional(),
+  branchRequired: z.literal(true).optional(),
   sid: id.optional(),
   token: z.string().optional(),
   transfers: z.array(z.object({ seq: z.int(), time: z.number(), summary: id })).optional(),
   rows: z.array(threadRow).optional(),
-  kernels: z.array(z.strictObject({ provider: id, model: id })).optional(),
+  kernels: z
+    .array(
+      z.strictObject({
+        provider: id,
+        model: id,
+        excerpt: z.string().optional(),
+        time: z.number().optional(),
+      }),
+    )
+    .optional(),
   switch: z
     .strictObject({ model: id, resume: z.boolean(), revision, messages: z.int().nonnegative() })
     .optional(),
