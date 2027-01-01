@@ -10,6 +10,7 @@ import { engine } from './profile-directory.ts'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import type { ThreadRow, Line, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import { AgentIcon } from './icons.tsx'
+import { MenuCaption } from './choice.tsx'
 import { Action } from './action.tsx'
 import { IconAction } from './glyph.tsx'
 import { agentModelLabel, kernelName, modelChoices } from './kernels.ts'
@@ -110,19 +111,29 @@ export function installThreads(ctx: Context, remote: BridgeRemote) {
                   .replace('外部内核', 'External kernel')) +
             (collision ? ' · ' + target.key.slice(0, 6) : '') +
             (copies > 1 ? ' × ' + copies : '')
+          const description = zh
+            ? '只发本条纯文本，共享工作区，结果回传主模型。按序执行，每份额外消耗。' +
+              (copies === 1 ? '重复合并，@2x 可指定两份。' : '已指定 ' + copies + ' 份。')
+            : 'Only this text. Shared workspace. Results go to the parent. Runs in sequence. Each copy costs extra.' +
+              (copies === 1 ? ' Duplicates merge. Use @2x for two copies.' : '')
+          const hint =
+            label +
+            ' · ' +
+            description +
+            (zh
+              ? '不含历史和单次授权，不隔离外部进程或内核内部并发。'
+              : ' No history or one-time grants. Kernel tasks and external processes can run concurrently.')
           return [
             {
               name: label,
               section: zh ? '委派模型 · 发送后启动 DSH 子代理' : 'Delegate · Start a DSH subagent on send',
-              icon: () => <AgentIcon agent={engine(c.provider)} />,
-              description: zh
-                ? '只发本条纯文本，共享工作区，结果回传主模型。按序执行，每份额外消耗。' +
-                  (copies === 1 ? '重复合并，@2x 可指定两份。' : '已指定 ' + copies + ' 份。')
-                : 'Only this text. Shared workspace. Results go to the parent. Runs in sequence. Each copy costs extra.' +
-                  (copies === 1 ? ' Duplicates merge. Use @2x for two copies.' : ''),
-              hint: zh
-                ? '不含历史和单次授权，不隔离外部进程或内核内部并发。'
-                : 'No history or one-time grants. Kernel tasks and external processes can run concurrently.',
+              icon: () => (
+                <MenuCaption label={label} hint={hint}>
+                  <AgentIcon agent={engine(c.provider)} />
+                </MenuCaption>
+              ),
+              description,
+              hint,
               value: JSON.stringify({
                 sid: sessionId,
                 target: c.provider,

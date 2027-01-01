@@ -14,6 +14,7 @@ import {
   kernelTarget,
   type Grant,
   redeem,
+  reserve,
   recipient,
   verify,
   changed,
@@ -587,7 +588,17 @@ export class Threads {
 
   async run(input: ThreadsRequest): Promise<ThreadsResult> {
     try {
+      if (input.action === 'reserve') {
+        try {
+          reserve(input.sid, input.tokens, this.grants, input.rpcId)
+          return { ok: true }
+        } catch (error) {
+          return invalid(error instanceof Error ? error.message : changed)
+        }
+      }
       if (input.action === 'abandon') {
+        for (const [key, grant] of this.grants)
+          if (grant.sid === input.sid && grant.rpcId === input.rpcId) this.grants.delete(key)
         const pending = this.singleUse.get(input.sid)
         if (pending?.rpcId === input.rpcId) pending.rpcId = undefined
         return { ok: true }

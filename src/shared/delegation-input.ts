@@ -15,5 +15,5 @@ export function delegationInput(content: readonly { type: string; text?: string 
     return { error: '委派仅接收本条纯文本任务，请移除附件、会话引用或命令，单独排队发送。' }
   if (markers.length > 4 || new Set(markers).size !== markers.length)
     return { error: '请重新选择，一次最多委派四份任务。' }
-  return { original, prompt }
+  return { original, prompt, tokens: markers.map((marker) => marker.slice('[[bridge-delegate:'.length, -2)) }
 }

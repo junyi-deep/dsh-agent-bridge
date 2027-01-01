@@ -1,5 +1,6 @@
 // Local ACP peer for integration tests. No network, tools or model calls.
 import { createInterface } from 'node:readline'
+import { appendFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 const send = (value) => console.log(JSON.stringify({ jsonrpc: '2.0', ...value }))
 const smoke = process.argv.find((arg) => /^--smoke-(one|two)$/.test(arg))?.slice(8)
@@ -44,6 +45,20 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
   if (method === 'session/new') result = { sessionId: randomUUID() }
   if (method === 'session/prompt') {
+    // The isolated Web peer observes the actual delivery, independent of
+    // Bridge's timeline. Retain only synthetic flags in the temporary profile.
+    if (process.argv.some((arg) => arg.startsWith('--smoke-'))) {
+      const task = JSON.stringify(params.prompt)
+      if (task.includes('shared review'))
+        appendFileSync(
+          new URL('delegation.jsonl', import.meta.url),
+          JSON.stringify({
+            receiver: smoke ?? 'three',
+            history: task.includes('hello 1') || task.includes('BRIDGE_PERMISSION'),
+            childAnswer: task.includes('Reply-two-'),
+          }) + '\n',
+        )
+    }
     if (smoke) {
       const emit = (update) =>
         send({ method: 'session/update', params: { sessionId: params.sessionId, update } })

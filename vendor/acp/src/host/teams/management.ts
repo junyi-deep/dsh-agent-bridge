@@ -45,6 +45,25 @@ export function createTeamManagement(
   }
   const liveProvider = (agent: Agent | undefined) =>
     agent?.model.current()?.provider ?? agent?.session.requestHeader()?.config.provider ?? agent?.options.provider
+  async function settlement(row: SubagentDescendantListEntry, session: Agent['session'] | undefined) {
+    // Inactive does not identify the outcome. Observe the existing session
+    // only after the full path passed its read checks. Never acquire a member.
+    const log = session
+      ? undefined
+      : await ctx
+          .get('sessionQuery', false)
+          ?.readSession(row.id)
+          .catch(() => undefined)
+    const header = session?.header ?? log?.session
+    if (header?.id !== row.id || header.origin !== 'subagent' || header.parentSession !== row.parentId)
+      return 'unknown' as const
+    const last = (session?.snapshotEvents() ?? log?.events)?.findLast(
+      (event) => event.type === 'turn/start' || event.type === 'turn/end',
+    )
+    if (last?.type !== 'turn/end') return 'unknown' as const
+    const kind = last.data.reason.kind
+    return kind === 'completed' || kind === 'aborted' || kind === 'error' ? kind : ('unknown' as const)
+  }
   const resolveMember = async (leadId: string, memberId: string) => {
     const tree = await resolveLead(leadId)
     if (tree === undefined) throw new Error('ACP_TEAM_MEMBER_REQUIRED')
@@ -116,6 +135,7 @@ export function createTeamManagement(
           liveProvider(child) ?? session?.requestHeader()?.config.provider ?? (await readBindingProvider(row.id))
         if (provider === undefined || !owns(provider)) continue
         const facts = await models?.facts(row.id, provider)
+        const outcome = child?.status === 'running' ? undefined : await settlement(row, session)
         if (!tree.current() || ctx.get('agents', false)?.get(row.id) !== child)
           throw new Error('ACP_TEAM_LEAD_UNAVAILABLE')
         owners.push({ id: row.id, agent: child, provider })
@@ -125,6 +145,7 @@ export function createTeamManagement(
           sessionId: row.id,
           name: row.path ?? row.id,
           status: child?.status === 'running' ? ('running' as const) : ('inactive' as const),
+          ...(child?.status !== 'running' && outcome ? { settlement: outcome } : {}),
           description: member.row.label ?? null,
           model: facts?.currentModel ?? session?.requestHeader()?.config.model ?? child?.options.model ?? null,
           pendingModel: facts?.pendingModel ?? null,

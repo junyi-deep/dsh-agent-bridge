@@ -2,7 +2,7 @@ import { delegationInput } from '../shared/delegation-input.ts'
 import type { ISession, SubmissionHandle } from '@deepseek-ai/dsh-api-session-controller/client'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 
-type Admit = (signal?: AbortSignal, rpcId?: string) => Promise<string | undefined>
+type Admit = (signal?: AbortSignal, rpcId?: string, tokens?: string[]) => Promise<string | undefined>
 const guarded = new WeakMap<ISession, { views: Map<Admit, (id: string) => void>; restore(): void }>()
 
 // DSH 0.4 accepts and clears the draft before agent/pre-step. Decorate only
@@ -33,9 +33,11 @@ export function guardSubmissions(session: ISession, admit: Admit, abandon: (id: 
       const invalidate = () => {
         if (id && current) current[1](id)
       }
-      const blocked = delegationInput(content, mode === 'steer')?.error
+      const task = delegationInput(content, mode === 'steer')
+      const blocked = task?.error
       if (check && (blocked || (mode === 'queue' && content.length))) {
-        const note = blocked || (await check(signal, id).catch(() => '未能核对账号，请检查连接。'))
+        const note =
+          blocked || (await check(signal, id, task?.tokens).catch(() => '未能核对账号，请检查连接。'))
         if (note || signal?.aborted || !views.size) {
           invalidate()
           if (handle) handle.abandon()

@@ -20,6 +20,7 @@ export type Grant = {
   label?: string
   workspace?: string
   copies?: number
+  rpcId?: string
 }
 
 type Choice = Pick<Grant, 'provider' | 'model'>
@@ -87,13 +88,31 @@ export function kernelTarget(ctx: Context) {
 
 // Only owner-issued, session-bound single-use chips authorize starting a child.
 // Seeing a model name, an old transcript, or an @mention in a tool result cannot launch one.
-export function takeGrants(sid: string, text: string, grants: Map<string, Grant>) {
+export function takeGrants(sid: string, text: string, grants: Map<string, Grant>, rpcId?: string) {
   const keys = Array.from(text.matchAll(/\[\[bridge-delegate:([a-f0-9-]{36})\]\]/g), (m) => m[1]!)
+  const unique = choices(sid, keys, grants, rpcId)
+  for (const k of keys) grants.delete(k)
+  return unique
+}
+
+export function reserve(sid: string, keys: string[], grants: Map<string, Grant>, rpcId?: string) {
+  choices(sid, keys, grants, rpcId)
+  if (!rpcId) return
+  // Waiting in the DSH queue may outlive chip serialization. Only the
+  // already admitted request may use this extension. Verify again at spawn.
+  for (const key of keys) {
+    const grant = grants.get(key)!
+    grant.rpcId = rpcId
+    grant.expires = Date.now() + 24 * 60 * 60_000
+  }
+}
+
+function choices(sid: string, keys: string[], grants: Map<string, Grant>, rpcId?: string) {
   if (!keys.length) return []
   if (new Set(keys).size !== keys.length || keys.length > 4) throw Error('一次最多委派四个模型，请重新选择。')
   const chosen = keys.map((k) => {
     const grant = grants.get(k)
-    if (!grant || grant.sid !== sid || grant.expires <= Date.now())
+    if (!grant || grant.sid !== sid || (grant.rpcId && grant.rpcId !== rpcId) || grant.expires <= Date.now())
       throw Error('委派已过期，请重新选择模型。')
     return grant
   })
@@ -104,7 +123,6 @@ export function takeGrants(sid: string, text: string, grants: Map<string, Grant>
   }
   const unique = [...seen.values()].flatMap((grant) => Array<Grant>(grant.copies ?? 1).fill(grant))
   if (unique.length > 4) throw Error('一次最多委派四份任务，请重新选择。')
-  for (const k of keys) grants.delete(k)
   return unique
 }
 export async function redeem(
@@ -121,7 +139,8 @@ export async function redeem(
   const { prompt, original } = task
   const provider = kernelTarget(ctx)
   if (!provider || agent.session.header.origin === 'subagent') throw Error('无法从此会话发起委派。')
-  const chosen = takeGrants(agent.id, original, grants)
+  const rpcId = input.source.kind === 'user' && 'rpcId' in input.source ? input.source.rpcId : undefined
+  const chosen = takeGrants(agent.id, original, grants, rpcId)
   const batch = beginBatch(agent)
   const outputs: Receipt[] = chosen.map((g) => ({
     name: g.label || g.provider + ' · ' + g.model,

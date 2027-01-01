@@ -12,23 +12,23 @@ import { engine } from './profile-directory.ts'
 import { Action, Disclosure } from './action.tsx'
 import { Glyph, IconAction } from './glyph.tsx'
 
-const activity = {
-  running: '运行中',
-  waiting: '等待处理',
-  cancelling: '正在停止',
-  completed: '已完成',
-  failed: '失败',
-  cancelled: '已取消',
-  interrupted: '状态未确认',
+const activity: Record<BridgeChild['state'], [string, string]> = {
+  running: ['运行中', 'Running'],
+  waiting: ['等待处理', 'Waiting'],
+  cancelling: ['正在停止', 'Stopping'],
+  completed: ['已完成', 'Completed'],
+  failed: ['失败', 'Failed'],
+  cancelled: ['已取消', 'Cancelled'],
+  interrupted: ['状态未确认', 'Unconfirmed'],
 }
-const toolState: Record<string, string> = {
-  pending: '等待中',
-  rejected: '已拒绝',
-  unknown: '结果未知',
-  in_progress: '运行中',
-  completed: '已完成',
-  cancelled: '已取消',
-  failed: '失败',
+const toolState: Record<string, [string, string]> = {
+  pending: ['等待中', 'Pending'],
+  rejected: ['已拒绝', 'Refused'],
+  unknown: ['结果未知', 'Unknown'],
+  in_progress: activity.running,
+  completed: activity.completed,
+  cancelled: activity.cancelled,
+  failed: activity.failed,
 }
 const mcpState: Record<string, string> = {
   connected: '已连接',
@@ -120,7 +120,7 @@ function ChildRows({
   }
   for (const row of items) if (!row.parentId || !tree.has(row.parentId)) visit(row)
   for (const row of items) visit(row)
-  if (!items.length) return <p>还没有收到原生子代理活动。</p>
+  if (!items.length) return <p>{zh ? '还没有收到原生子代理活动。' : 'No native child activity yet.'}</p>
   return (
     <>
       {items.some((row) => row.historyLimited) && (
@@ -135,8 +135,8 @@ function ChildRows({
         const { id, state, sessionId } = row
         const visible = expanded === id
         const parent = row.parentId ? tree.get(row.parentId)?.sessionId : sid
-        const status = activity[state]
-        const title = row.title || row.task || '子代理'
+        const status = activity[state][zh ? 0 : 1]
+        const title = row.title || row.task || (zh ? '子代理' : 'Subagent')
         const icon =
           state === 'completed'
             ? 'check'
@@ -158,7 +158,13 @@ function ChildRows({
             >
               <Action
                 type="button"
-                title={(visible ? '收起' : '查看') + '子代理消息与工具 · ' + title}
+                title={
+                  (zh
+                    ? (visible ? '收起' : '查看') + '子代理消息与工具'
+                    : (visible ? 'Hide' : 'Show') + ' child messages and tools') +
+                  ' · ' +
+                  title
+                }
                 aria-expanded={visible}
                 onClick={() => setExpanded(visible ? undefined : id)}
               >
@@ -170,7 +176,7 @@ function ChildRows({
               {row.canCancel && (
                 <IconAction
                   name="cancelled"
-                  label="请求内核停止此子代理"
+                  label={zh ? '请求内核停止此子代理' : 'Ask the kernel to stop this child'}
                   disabled={busy || state === 'cancelling'}
                   onClick={() => cancel(id)}
                 />
@@ -178,7 +184,7 @@ function ChildRows({
               {sessionId && parent && (
                 <IconAction
                   name="jump"
-                  label="在 DSH 打开原生子代理记录"
+                  label={zh ? '在 DSH 打开原生子代理记录' : 'Open the native child record in DSH'}
                   onClick={() => openChild(parent, sessionId)}
                 />
               )}
@@ -205,8 +211,18 @@ function ChildRows({
                 {row.messages.map((m, i) => (
                   <div key={i}>
                     <small>
-                      {m.role === 'assistant' ? '子代理' : m.role === 'tool' ? '工具' : '指令'}{' '}
-                      {m.status && toolState[m.status]}
+                      {m.role === 'assistant'
+                        ? zh
+                          ? '子代理'
+                          : 'Subagent'
+                        : m.role === 'tool'
+                          ? zh
+                            ? '工具'
+                            : 'Tool'
+                          : zh
+                            ? '指令'
+                            : 'Task'}{' '}
+                      {m.status && toolState[m.status]?.[zh ? 0 : 1]}
                     </small>
                     <p dir="auto">{m.text}</p>
                   </div>
@@ -248,10 +264,18 @@ function ChildRows({
                         : 'Delivery unconfirmed'}
                   </small>
                 )}
-                <small>更新于 {stamp(row.updatedAt)}</small>
+                <small>
+                  {zh ? '更新于' : 'Updated'} {stamp(row.updatedAt)}
+                </small>
                 <Action
                   type="button"
-                  title={depth ? '展开上一级子代理并返回' : '收起子代理并返回父任务'}
+                  title={
+                    zh
+                      ? depth
+                        ? '展开上一级子代理并返回'
+                        : '收起子代理并返回父任务'
+                      : 'Return to the parent task'
+                  }
                   onClick={() => {
                     const target = row.parentId && tree.has(row.parentId) ? row.parentId : undefined
                     setExpanded(target)
@@ -261,7 +285,7 @@ function ChildRows({
                       ?.focus()
                   }}
                 >
-                  返回父任务
+                  {zh ? '返回父任务' : 'Back to parent'}
                 </Action>
               </div>
             )}

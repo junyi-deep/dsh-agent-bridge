@@ -14,5 +14,5 @@ export const delegation = z.object({
   id: z.uuid(),
   time: z.number(),
   items: z.array(item.omit({ text: true })),
-  summary: z.enum(['unsent', 'submitted', 'completed', 'failed', 'cancelled']),
+  summary: z.enum(['unsent', 'submitted', 'empty', 'completed', 'failed', 'cancelled']),
 })

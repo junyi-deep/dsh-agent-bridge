@@ -51,9 +51,10 @@ export function batches(agent: Agent) {
       id: string
       time: number
       items: Receipt[]
-      summary: 'unsent' | 'submitted' | 'completed' | 'failed' | 'cancelled'
+      summary: 'unsent' | 'submitted' | 'empty' | 'completed' | 'failed' | 'cancelled'
     }
   >()
+  let visible = false
   let pending: ReturnType<typeof found.get>
   for (const event of agent.session.snapshotEvents()) {
     const entry = pluginRecordOf(event)
@@ -74,12 +75,22 @@ export function batches(agent: Agent) {
       event.data.source.kind === 'agent-bridge-transfer' &&
       event.data.source.batch
     ) {
+      visible = false
       pending = found.get(event.data.source.batch)
       if (pending) pending.summary = 'submitted'
     }
+    if (pending && event.type === 'assistant/message')
+      visible = event.data.message.content.some((block) => block.type === 'text' && !!block.text.trim())
     if (event.type === 'turn/end' && pending) {
       const reason = event.data.reason.kind
-      pending.summary = reason === 'completed' ? 'completed' : reason === 'aborted' ? 'cancelled' : 'failed'
+      pending.summary =
+        reason === 'completed'
+          ? visible
+            ? 'completed'
+            : 'empty'
+          : reason === 'aborted'
+            ? 'cancelled'
+            : 'failed'
       pending = undefined
     }
   }

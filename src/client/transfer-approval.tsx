@@ -27,7 +27,7 @@ function useSubmissionApproval(
     const lifetime = new AbortController()
     const stop = guardSubmissions(
       session,
-      async (signal, rpcId) => {
+      async (signal, rpcId, tokens) => {
         const abort = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal
         const call = async (input: ThreadsRequest) => {
           const r = await remote.threads(input, abort)
@@ -35,6 +35,7 @@ function useSubmissionApproval(
           return r.value
         }
         try {
+          if (tokens) await call({ action: 'reserve', sid, rpcId, tokens })
           const next = await call({ action: 'admit', sid, rpcId })
           if (!next.switch) return
           if (choose.current || abort.aborted) return '已取消发送。'

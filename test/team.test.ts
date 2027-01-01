@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { freshSession } from './fixtures/session.ts'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { UserMessage } from '@deepseek-ai/dsh-llm'
+import { createAssistantMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { Threads } from '../src/host/threads.ts'
 import type { NativeHost } from '../src/host/runtime.ts'
 import { threadsRequest, threadsResult } from '../src/shared/threads.ts'
@@ -278,4 +278,151 @@ test('explicit parent limits block handoff to an unverified writable kernel', as
     assert.match(selected.note ?? '', /只读|规划/)
   }
   assert.equal(fixture.calls.length, 0)
+})
+
+test('a released subagent still needs its exact log, provider, binding and permission audit before delivery', async () => {
+  const { registerBridgeCapabilities } = await import('../src/host/bridge-capabilities.ts')
+  let provider = route.provider
+  let owner = 'child'
+  let origin = 'subagent'
+  let allowed = true
+  let service!: Context['agentBridgeV1']
+  const ctx = {
+    inject: (_: unknown, install: (scope: Context) => void) => install(ctx),
+    effect: () => {},
+    provide: (_: string, instance: typeof service) => {
+      service = instance
+    },
+    sessions: { get: () => undefined },
+    llm: { listProviders: () => [{ id: route.provider }] },
+    sessionQuery: {
+      readSession: async () => ({
+        session: { id: owner, origin },
+        events: [
+          { type: 'user/message', time: 10, data: { id: 'start' } },
+          { type: 'request/header', time: 11, data: { header: { config: { provider } } } },
+          { type: 'turn/end', time: 20 },
+        ],
+      }),
+    },
+    get: (key: string) =>
+      key === 'bridgeAcp'
+        ? {
+            backendOf: async () => ({ state: 'established', provider: route.provider, acpBinding: true }),
+            recoverySnapshot: async () => ({ dshSessionId: 'child', kind: 'healthy' }),
+            auditTimeline: async () => ({
+              sessionId: 'child',
+              entries: allowed ? [] : [{ kind: 'permission', status: 'reject_once', time: 15 }],
+              snapshotHead: 1,
+              hasMore: false,
+            }),
+          }
+        : undefined,
+  } as unknown as Context
+  registerBridgeCapabilities(ctx, { sync: async () => {} })
+  const verify = () => service.verifyTurn('child', 'start', route.provider)
+  assert.equal(await verify(), 'verified')
+  allowed = false
+  assert.equal(await verify(), 'failed')
+  allowed = true
+  origin = 'user'
+  assert.equal(await verify(), 'unknown')
+  origin = 'subagent'
+  owner = 'sibling'
+  assert.equal(await verify(), 'unknown')
+  owner = 'child'
+  provider = 'other'
+  assert.equal(await verify(), 'unknown')
+})
+
+test('team management distinguishes a natural completion, an interrupted member and an unreadable outcome', async () => {
+  const { createTeamManagement } = await import(
+    new URL('../lib/acp/lib/host/teams/management.js', import.meta.url).href
+  )
+  const lead = { id: 'parent' }
+  const reads: string[] = []
+  const services: Record<string, unknown> = {
+    agents: { get: (id: string) => (id === lead.id ? lead : undefined) },
+    subagents: {
+      rootOf: () => lead,
+      listDescendants: async () =>
+        ['completed', 'aborted', 'unavailable', 'denied'].map((id) => ({
+          id,
+          kind: 'child',
+          mode: 'continuable',
+          parentId: lead.id,
+        })),
+    },
+    sessionQuery: {
+      readSession: async (id: string) => {
+        reads.push(id)
+        if (id === 'unavailable') throw Error()
+        return {
+          session: { id, origin: 'subagent', parentSession: lead.id },
+          events: [{ type: 'turn/end', data: { reason: { kind: id } } }],
+        }
+      },
+    },
+  }
+  const service = createTeamManagement(
+    { get: (key: string) => services[key] },
+    () => true,
+    async () => route.provider,
+  )
+  const members = await service.members(lead.id, (id: string) => id !== 'denied')
+  assert.deepEqual(
+    members.map((m: { settlement: string }) => m.settlement),
+    ['completed', 'aborted', 'unknown'],
+  )
+  assert.deepEqual(reads, ['completed', 'aborted', 'unavailable'])
+})
+
+test('admission checks the combined copy count and binds a queued delegation to one DSH request', async (t) => {
+  const fixture = team()
+  const reserve = (tokens: string[], rpcId = 'queue-one') =>
+    fixture.request({
+      action: 'reserve',
+      rpcId,
+      tokens: tokens.map((s) => s.slice('[[bridge-delegate:'.length, -2)),
+    })
+  const four = await fixture.pick('alpha', route.provider, { copies: 4 })
+  const other = await fixture.pick('beta')
+  assert.equal((await reserve([four, other])).ok, false)
+  assert.equal((await reserve([other])).ok, true)
+  await assert.rejects(fixture.send(other, 'queue-two'))
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  t.mock.timers.tick(31 * 60_000)
+  await fixture.send(other, 'queue-one')
+  assert.equal(fixture.calls.length, 1)
+  await assert.rejects(fixture.send(other, 'queue-one'))
+})
+
+test('a completed parent turn without a visible reply can retry the summary only', async (t) => {
+  const session = await freshSession(t, new Context(), 'root')
+  const fixture = team(session)
+  const first = await fixture.send(await fixture.pick())
+  session.append('user/message', first.extra[0]!, { surfaceOp: 'append' })
+  session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  const batch = (await fixture.request({ action: 'delegations' })).delegations![0]!
+  assert.equal(batch.summary, 'empty')
+  const retry = await fixture.request({ action: 'summarize', batch: batch.id })
+  assert.ok(retry.token)
+  const again = await fixture.send('', retry.token)
+  session.append('user/message', again.extra[0]!, { surfaceOp: 'append' })
+  session.append(
+    'assistant/message',
+    {
+      turn: 2,
+      step: 1,
+      stream: [],
+      message: createAssistantMessage({
+        source: route,
+        content: [{ type: 'text', text: 'Here is the answer' }],
+      }),
+    },
+    { surfaceOp: 'append' },
+  )
+  session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+  assert.equal((await fixture.request({ action: 'delegations' })).delegations?.[0]?.summary, 'completed')
+  assert.equal(fixture.calls.length, 1)
 })

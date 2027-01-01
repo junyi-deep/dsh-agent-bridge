@@ -768,11 +768,14 @@ validation: try {
       .getByText(/委派模型 · 发送后启动 DSH 子代理/)
       .first()
       .waitFor()
-    await page
-      .getByText(/^Lab two · /)
-      .first()
-      .click()
+    const target = page.getByText(/^Lab two · /).first()
+    await target.hover()
+    await tip('共享工作区')
+    await target.click()
     await page.locator('[data-composer-chip="bridge-thread"]').first().waitFor()
+    await page.keyboard.insertText(' @two')
+    await target.click()
+    await page.locator('[data-composer-chip="bridge-thread"]').nth(1).waitFor()
     await page.keyboard.insertText(' shared review')
     await page.keyboard.press('Enter')
     await page
@@ -790,10 +793,24 @@ validation: try {
       .getByText(/执行 完成 · 结果核验 完成/)
       .first()
       .waitFor()
+    const deliveries = readFileSync(join(root, 'delegation.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    assert.equal(deliveries.length, 2)
+    assert.deepEqual(deliveries[0], { receiver: 'two', history: false, childAnswer: false })
+    assert.equal(deliveries[1].receiver, teamOnly ? 'one' : 'three')
+    assert.equal(deliveries[1].childAnswer, true)
     await button('查看委派子会话').hover()
     await tip('查看委派子会话')
-    await button('关闭会话面板').click()
-    console.log('Manual DSH delegation returned a verified result. Parent summary and child link visible.')
+    await button('查看委派子会话').click()
+    await page
+      .getByText(/^Reply-two-[a-f0-9-]+$/)
+      .first()
+      .waitFor()
+    console.log(
+      'Two matching chips launched one isolated task. Parent received its verified reply and the original child opened.',
+    )
   }
   await pick('one')
   if (teamOnly) {

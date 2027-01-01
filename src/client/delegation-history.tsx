@@ -48,7 +48,12 @@ export function DelegationHistory({
       if (ctrl.signal.aborted) return
       if (reply?.ok && reply.value.ok) setView(reply.value)
       else setError(zh ? '暂时无法读取委派回执。' : 'Cannot load delegation receipts.')
-      if (locked) timer = setTimeout(read, 1500)
+      if (
+        locked ||
+        (reply?.ok &&
+          reply.value.delegations?.some((batch) => batch.items.some((item) => item.execution === 'running')))
+      )
+        timer = setTimeout(read, 1500)
     }
     void read()
     return () => {
@@ -78,6 +83,13 @@ export function DelegationHistory({
           {name}
         </p>
       ))}
+      {!!view?.delegations?.length && (
+        <small>
+          {zh
+            ? '停止主回合会请求停止当前委派，后代和独立后台工作可能继续。'
+            : 'Stopping this turn requests a stop for its current delegation. Descendants and independent work may continue.'}
+        </small>
+      )}
       {view?.delegations?.map((batch) => (
         <article key={batch.id}>
           <b>
@@ -88,7 +100,11 @@ export function DelegationHistory({
               ? zh
                 ? '主模型汇总已完成'
                 : 'Parent summary completed'
-              : label(batch.summary)}
+              : batch.summary === 'empty'
+                ? zh
+                  ? '主模型未返回汇总正文'
+                  : 'No summary text received'
+                : label(batch.summary)}
           </p>
           {batch.items.map((item, i) => (
             <div key={i}>

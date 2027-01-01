@@ -46,6 +46,12 @@ export const threadsRequest = z.discriminatedUnion('action', [
     model: id,
     through: z.int().positive().optional(),
   }),
+  z.strictObject({
+    action: z.literal('reserve'),
+    ...sid,
+    rpcId: id.optional(),
+    tokens: z.array(z.uuid()).min(1).max(4),
+  }),
   z.strictObject({ action: z.literal('summarize'), ...sid, batch: z.uuid() }),
   z.strictObject({ action: z.literal('delegations'), ...sid }),
   z.strictObject({

@@ -289,13 +289,21 @@ function MemberActions({
         member.model?.startsWith('dsh-acp:') ? '' : member.model,
         ' · ',
         t(
-          !member.runtimeKnown
-            ? 'teamNoConfirmation'
-            : member.status === 'inactive'
-              ? 'teamNotRunning'
-              : interruptAccess.allows(member.sessionId)
-                ? 'teamRunning'
-                : 'teamNoAccess',
+          member.status === 'inactive' && member.settlement === 'completed'
+            ? 'teamCompleted'
+            : member.status === 'inactive' && member.settlement === 'aborted'
+              ? 'teamAborted'
+              : member.status === 'inactive' && member.settlement === 'error'
+                ? 'teamError'
+                : !member.runtimeKnown
+                  ? 'teamNoConfirmation'
+                  : member.status === 'inactive'
+                    ? 'teamNotRunning'
+                    : interruptAccess.allows(member.sessionId)
+                      ? interrupting
+                        ? 'teamInterrupting'
+                        : 'teamRunning'
+                      : 'teamNoAccess',
         ),
       ),
     ),
