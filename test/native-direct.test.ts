@@ -751,6 +751,29 @@ test('Claude counts only disjoint complete parent messages, excluding repeated b
   assert.ok(notices.some((n) => (n.update._meta?.['dsh/resources'] as any)?.consumption?.turn === 25))
 })
 
+test('Codex rechecks one startup account notification only for a stable recipient', async (t) => {
+  const peer = (mode: string) =>
+    fixture.replace(
+      "if (m.method === 'model/list')",
+      `if (m.method === 'account/read') {
+        const mode = ${JSON.stringify(mode)}
+        const first = !globalThis.readAccount
+        globalThis.readAccount = true
+        if (first || mode === 'repeat') event('account/updated', {})
+        result(mode === 'unknown' ? {} : {
+          userId: 'test', workspaceRouting: {
+            chatgptAccountId: !first && mode === 'changed' ? 'other' : 'org',
+            backendOrigin: 'https://chatgpt.com'
+          }
+        })
+      } else if (m.method === 'model/list')`,
+    )
+  const { agent, sessionId, prompt } = await launch(t, 'codex', peer('stable'))
+  assert.ok(agent.nativePermissions!(sessionId).identity)
+  assert.equal((await prompt('allow')).stopReason, 'end_turn')
+  for (const mode of ['changed', 'unknown', 'repeat']) await assert.rejects(launch(t, 'codex', peer(mode)))
+})
+
 test('an account update expires the open card and rejects new grants on the old Codex turn', async (t) => {
   const peer = fixture
     .replace("        continue\n      }\n      if(input.startsWith('grant-'))", `

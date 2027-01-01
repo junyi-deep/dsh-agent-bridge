@@ -16,6 +16,14 @@ import {
   type Packet,
 } from './transport.ts'
 
+function accountIdentity(account?: Packet) {
+  const routing = account?.workspaceRouting
+  if (!identifier(account?.userId) || !identifier(routing?.chatgptAccountId)) return
+  return createHash('sha256')
+    .update(JSON.stringify([account.userId, routing.chatgptAccountId, routing.backendOrigin]))
+    .digest('hex')
+}
+
 function tool(item: Packet): ToolCall | undefined {
   const id = item.id
   if (!identifier(id)) return
@@ -259,18 +267,18 @@ export class CodexSession extends NativeSession {
     this.baseline = { approvalPolicy: response.approvalPolicy, sandboxPolicy: response.sandbox }
     this.observeSettings(this.baseline)
     this.accountChanged = false
-    const identity = await this.pipe.rpc('account/read', { refreshToken: false }).catch(() => undefined)
-    if (this.accountChanged) throw failed()
-    if (identifier(identity?.userId) && identifier(identity?.workspaceRouting?.chatgptAccountId))
-      this.identity = createHash('sha256')
-        .update(
-          JSON.stringify([
-            identity.userId,
-            identity.workspaceRouting.chatgptAccountId,
-            identity.workspaceRouting.backendOrigin,
-          ]),
-        )
-        .digest('hex')
+    const readAccount = () => this.pipe.rpc('account/read', { refreshToken: false })
+    const identity = await readAccount().catch(() => undefined)
+    const recipient = accountIdentity(identity)
+    // Codex can announce the initial account while the first read is pending.
+    // Before accepting work, require a second, uninterrupted read of the same recipient.
+    if (this.accountChanged) {
+      if (!recipient || !identifier(identity?.workspaceRouting?.backendOrigin)) throw failed()
+      this.accountChanged = false
+      const verified = await readAccount()
+      if (this.accountChanged || accountIdentity(verified) !== recipient) throw failed()
+    }
+    this.identity = recipient
     this.accountMatches =
       response.modelProvider === 'openai' &&
       identity?.workspaceRouting?.backendOrigin === 'https://chatgpt.com'
