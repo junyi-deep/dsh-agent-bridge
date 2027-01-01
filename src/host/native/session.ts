@@ -53,6 +53,7 @@ export abstract class NativeSession {
   protected turn?: Turn
   private busy = false
   private closed = false
+  protected incompleteCatalog = false
   protected models: Model[] = []
   protected model = ''
   protected effort?: string
@@ -75,6 +76,7 @@ export abstract class NativeSession {
         id: 'model',
         name: 'Model',
         currentValue: this.model,
+        ...(this.incompleteCatalog && { description: 'Incomplete model list' }),
         options: this.models.map(({ name, value }) => ({ name, value })),
       },
     ]

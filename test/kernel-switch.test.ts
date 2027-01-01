@@ -1057,22 +1057,18 @@ test('only kernel defaults can route a submission and an unavailable default kee
   assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
 })
 
-test('an unbound account follows its own available model when the source model is missing', async (t) => {
+test('a missing explicit model stops admission without changing the selected recipient or binding', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
-  a.select(second)
   f.host.models = async () => ['kimi-k2']
-  const review = await a.request('admit')
-  assert.equal(review.switch?.model, 'kimi-k2')
-  const sent = await a.request('admit', { decision: 'none', revision: review.switch!.revision })
-  assert.ok(sent.ok, sent.note)
-  assert.deepEqual(f.model.current(), { provider: second.provider, model: 'kimi-k2' })
-  f.accept({ ...second, model: 'kimi-k2' }, 'continue')
-  await f.bind(second, 'native-second')
-  a.select(claude)
-  const resume = await a.request('admit')
-  assert.equal(resume.switch?.model, claude.model)
-  assert.equal((await a.request('admit', { decision: 'none', revision: resume.switch!.revision })).ok, false)
+  for (const target of [claude, second]) {
+    a.select(target)
+    const review = await a.request('admit')
+    assert.equal(review.ok, false)
+    assert.match(review.note!, /改选/)
+    assert.deepEqual(f.model.current(), claude)
+    assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+  }
 })
 
 test('a removed source cannot block a fresh target, but uncertainty still prevents switching', async (t) => {
@@ -1369,4 +1365,74 @@ test('a custom launch named codex does not opt into Codex discovery writes or pl
   await f.profiles.get('codex').listModels(a.provider)
   await send(a)
   assert.deepEqual(calls, ['new:codex', 'new:codex', 'prompt:native-codex'])
+})
+
+test('a switchable parked thread resumes directly on the chosen model even after the old one leaves the catalog', async (t) => {
+  const f = await fixture(t)
+  assert.equal((await f.change(codex)).ok, true)
+  f.accept(codex, 'back soon')
+  await f.bind(codex, 'native-codex')
+  f.ctx.provide('agentPresets', { presetForSession: () => 'standard' } as never)
+  f.profiles.get('claude').supportsNamedModelSwitch = () => true
+  f.host.models = async () => ['opus']
+  const target = { ...claude, model: 'opus' }
+  const preview = await f.preview(target)
+  assert.equal(preview.switch?.model, 'opus')
+  assert.equal(preview.switch?.resume, true)
+  const result = await f.change(target, false, preview.switch?.revision)
+  assert.equal(result.ok, true, result.note)
+  assert.deepEqual(f.model.current(), target)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+  await f.guard(target)
+})
+
+test('a chat-only effort selection appends to the idle main session and rejects a different recipient', async (t) => {
+  const f = await fixture(t)
+  const select = (provider: string) =>
+    f.threads.run(
+      threadsRequest.parse({
+        action: 'select-model',
+        sid,
+        provider,
+        model: claude.model,
+        reasoningEffort: 'high',
+      }),
+    )
+  assert.equal((await select(codex.provider)).ok, false)
+  f.inbox.nextTurn.push({})
+  assert.equal((await select(claude.provider)).ok, false)
+  f.inbox.nextTurn.length = 0
+  assert.equal((await select(claude.provider)).ok, true)
+  assert.deepEqual(f.model.current(), { ...claude, reasoningEffort: 'high' })
+  assert.equal(f.events.at(-1)?.type, 'model/selection')
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+})
+
+test('the timeline distinguishes parked threads by their last user line and time without serializing native IDs', async (t) => {
+  const f = await fixture(t)
+  assert((await f.change(codex)).ok)
+  f.accept(codex, 'second conversation')
+  await f.bind(codex, 'native-codex')
+  assert((await f.change(second)).ok)
+  const timeline = await f.threads.run({ action: 'timeline', sid })
+  assert.deepEqual(
+    timeline.kernels?.map((k) => k.excerpt),
+    ['second conversation', 'original'],
+  )
+  assert(timeline.kernels?.every((k) => k.time && k.time > 0))
+  assert.doesNotMatch(JSON.stringify(timeline.kernels), /native-claude|native-codex|private/)
+})
+
+test('a bound model that cannot switch in place offers a branch without updating the active selection', async (t) => {
+  const f = await fixture(t)
+  f.host.models = async () => ['opus']
+  const result = await f.threads.run({
+    action: 'select-model',
+    sid,
+    provider: claude.provider,
+    model: 'opus',
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.branchRequired, true)
+  assert.deepEqual(f.model.current(), claude)
 })

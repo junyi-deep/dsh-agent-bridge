@@ -253,3 +253,14 @@ test('cancel targets only the actual activation and a refused child never return
   await assert.rejects(active)
   assert.equal(stopped, 1)
 })
+
+test('the empty conversation alternative shares no parent excerpt or future context', async () => {
+  const { threads, logs, links } = setup()
+  const result = await threads.run(
+    threadsRequest.parse({ action: 'branch', sid: 'A', ...route, empty: true }),
+  )
+  assert(result.ok && result.sid)
+  assert.deepEqual(logs.get(result.sid), [])
+  assert.equal(links.has(result.sid), false)
+  assert.equal(logs.get('A')?.length, 4)
+})

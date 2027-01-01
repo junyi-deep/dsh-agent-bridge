@@ -306,7 +306,7 @@ function fakeHost(cwd: string, home: string, bound: boolean | string = false, pa
     assert.deepEqual(decision.messages.at(-1), input)
     return decision.messages
   }
-  return { sessions, archived, selected, run, prepare, send, verifier, profiles }
+  return { sessions, archived, selected, run, prepare, send, verifier, profiles, host }
 }
 
 test('native continuation is idempotent, rechecks the writer and never injects a history excerpt', async (t) => {
@@ -560,4 +560,32 @@ test('Pi history follows the active branch instead of disclosing abandoned sibli
     [...files.values()][0]?.snapshot.messages.map((m) => m.text),
     ['问题', '当前回答'],
   )
+})
+
+test('history offers every model once and binds a model-specific preview to its real owner', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  const sessionId = '00112233-4455-4677-8899-aabbccddeeff'
+  await write('.claude/projects/' + cwd.replace(/[^a-zA-Z0-9]/g, '-') + '/' + sessionId + '.jsonl', {
+    ...claude,
+    sessionId,
+  })
+  const { host, run, prepare, selected } = fakeHost(cwd, home)
+  host.models = async (provider) =>
+    provider === 'acp-claude-native' ? ['shared', 'fast'] : ['shared', 'plus']
+  const { id, workspace, revision } = await prepare()
+  const preview = await run({ action: 'preview', id, workspace, model: 'fast' })
+  assert(preview.kind === 'preview')
+  assert.deepEqual(preview.models.sort(), ['fast', 'plus', 'shared'])
+  assert(preview.direct)
+  assert.notEqual(preview.revision, revision)
+  const result = await run({
+    action: 'import',
+    id,
+    workspace,
+    model: 'fast',
+    revision: preview.revision,
+    direct: preview.direct,
+  })
+  assert.equal(result.kind, 'opened')
+  assert.deepEqual(selected, [{ provider: 'acp-claude-native', model: 'fast' }])
 })

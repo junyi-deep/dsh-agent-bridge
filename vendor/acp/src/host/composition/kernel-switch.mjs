@@ -1,6 +1,7 @@
 // Only the bundled adapter installs this service. The DSH event log, permission audit,
 // activities and child projections keep the original session ID throughout a switch.
 // The mutable single-owner ACP rows move as a unit, under the adapter's own DB lock.
+import { isAcpSessionModelSwitch } from '../../contract/model-transition.js'
 import { redactSecretText } from '../../contract/redaction.js'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -227,7 +228,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
           config &&
             profile.matchesExecutionHost(binding) &&
             hooks.compatible(binding.launchFingerprint, profile.launchFingerprint(config)),
-          '内核启动配置已改变，请先恢复原来的账号、协议和路径。',
+          '内核启动配置已改变，请先恢复原来的账号和启动配置。',
         )
     }
     if (expectedId !== undefined) check((binding?.agentSessionId ?? null) === expectedId)
@@ -297,7 +298,11 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
     check(!prior || prior.workspace === workspace)
     const restoreRows = prior && !prior.retired ? JSON.parse(prior.payload) : {}
     const restoring = validate(sid, workspace, target.provider, restoreRows, prior?.retired ? null : prior?.native_id)
-    const selection = restoring
+    const applyChoice = restoring && isAcpSessionModelSwitch(
+      prior, target, ctx.get('agentPresets', false)?.presetForSession(agent.session),
+      profiles.get(restoring.profileId)?.supportsNamedModelSwitch?.(target.provider) === true,
+    )
+    const selection = restoring && !applyChoice
       ? {
           provider: prior.provider,
           model: prior.model,
@@ -324,6 +329,7 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
         saved,
         target.provider,
         target.model,
+        selection,
         rows.bindings,
         rows.recovery_states,
         rows.dispatch_ledger,
@@ -451,6 +457,22 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
       })
     },
     gate,
+    selectModel(agent, workspace, target) {
+      const current = agent.model.current()
+      if (!owner(agent, workspace) || !hooks.ownsProvider(target.provider) ||
+          agent.session.header.origin !== undefined || current?.provider !== target.provider ||
+          agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length ||
+          gate(agent, current) === 'blocked') return false
+      assertIdle(agent.id)
+      const prior = agent.session.requestHeader()?.config
+      if (current.model !== target.model && prior && !isAcpSessionModelSwitch(
+        current, target, ctx.get('agentPresets', false)?.presetForSession(agent.session),
+        profiles.get(target.provider.slice(4))?.supportsNamedModelSwitch?.(target.provider) === true,
+      )) return 'branch'
+      if (gate(agent, current) === 'resume' && current.model !== target.model) return 'branch'
+      hooks.select(agent, target)
+      return true
+    },
     active,
     count(provider) {
       const db = sidecar.openIfExists()
@@ -473,7 +495,9 @@ export function createKernelSwitch(ctx, sidecar, profiles, hooks) {
             .map((row) => row.provider)
         : []
     },
-    parked: (sid) => parked(sid).map(({ provider, model, native_id }) => ({ provider, model, nativeId: native_id })),
+    parked: (sid) => parked(sid).map(({ provider, model, native_id, entered_at, left_at }) => ({
+      provider, model, nativeId: native_id, entered: entered_at, left: left_at,
+    })),
     preview(agent, workspace, target) {
       check(!switching.has(agent.id), busy)
       const p = plan(agent, workspace, target)

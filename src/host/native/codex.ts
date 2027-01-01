@@ -118,8 +118,26 @@ export class CodexSession extends NativeSession {
     // unverified fork or truncate the original thread as a fallback.
     if (cursor && history.at(-1)?.id !== cursor) throw failed()
     this.model = response.model
-    const list = await this.pipe.rpc('model/list', {}).catch(() => ({}) as Packet)
-    this.models = items(list.data)
+    this.incompleteCatalog = true
+    const inventory = new Map<string, Packet>()
+    const cursors = new Set<string>()
+    let cursorId: string | undefined
+    for (;;) {
+      const page = () => this.pipe.rpc('model/list', cursorId ? { cursor: cursorId } : {})
+      const list = await page()
+        .catch(page)
+        .catch(() => undefined)
+      if (!list || !Array.isArray(list.data)) break
+      for (const item of items(list.data)) if (identifier(item.model)) inventory.set(item.model, item)
+      if (list.nextCursor == null) {
+        this.incompleteCatalog = !inventory.size
+        break
+      }
+      if (!identifier(list.nextCursor) || cursors.has(list.nextCursor) || cursors.size >= 63) break
+      cursorId = list.nextCursor
+      cursors.add(cursorId)
+    }
+    this.models = [...inventory.values()]
       .filter((m) => identifier(m.model) && !m.hidden)
       .map((m) => ({
         value: m.model,

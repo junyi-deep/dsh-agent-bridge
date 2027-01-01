@@ -92,6 +92,7 @@ export interface AcpProbeCacheEntry {
   readonly result:
     | {
         readonly kind: 'ok'
+        readonly partial?: boolean
         readonly models: readonly LlmModelInfo[]
         readonly authMethods: readonly acp.AuthMethod[]
         readonly agentInfo: acp.Implementation | null | undefined
@@ -165,6 +166,12 @@ export function probeModels(provider: string, configOptions: AcpProbeResult['con
   return disambiguateModelLabels(models)
 }
 
+function unverified(models: readonly LlmModelInfo[]): LlmModelInfo[] {
+  return models.map(model => ({
+    ...model, badge: { tone: 'warning', text: { en: 'Incomplete model list', zh: '目录不完整' } },
+  }))
+}
+
 /** A missing model is conclusive only for a fresh catalog from the actual reviewer's verified launch. */
 export function checkedReviewModels(
   agent: CliReviewer,
@@ -199,6 +206,7 @@ export function supportsNamedModelSwitch(
     result.agentCapabilities?.loadSession === true &&
     supportsAgentManagedModels(result.agentInfo?.name, profile) &&
     option !== undefined &&
+    option.description !== 'Incomplete model list' &&
     option.options.some((entry) =>
       'options' in entry
         ? entry.options.some((item) => item.value === option.currentValue)
@@ -390,7 +398,7 @@ export class AcpStubAdapter extends LlmAdapter {
     if (cached !== undefined && acpProbeFresh(cached, key, Date.now())) {
       if (cached.result.kind === 'ok') return cached.result.models
       const catalog = this.lastGoodCatalog.get(provider)
-      if (catalog?.key === key) return catalog.models
+      if (catalog?.key === key) return unverified(catalog.models)
       throw cached.result.error
     }
     const pending = this.inflight.get(provider)
@@ -441,7 +449,7 @@ export class AcpStubAdapter extends LlmAdapter {
     })
   }
 
-  /** Drop probe outcomes and retained catalogs so an explicit re-check starts fresh. */
+  /** Drop the probe. Single-route retries keep that generation's last verified display copy. */
   invalidateProbe(provider?: string): void {
     if (provider === undefined) {
       for (const item of this.inflight.values()) item.abort.abort()
@@ -455,7 +463,7 @@ export class AcpStubAdapter extends LlmAdapter {
     this.inflight.delete(provider)
     this.preferred.delete(provider)
     this.cache.delete(provider)
-    this.lastGoodCatalog.delete(provider)
+    // Keep only a matching generation for display if this refresh fails.
   }
 
   /** A saved profile can replace a running launch under the same route. */
@@ -498,12 +506,17 @@ export class AcpStubAdapter extends LlmAdapter {
   ): Promise<readonly LlmModelInfo[]> {
     const publish = (probe: AcpProbeResult | Omit<AcpProbeResult, 'cleanup'>) => {
       signal.throwIfAborted()
-      const models = probeModels(provider, probe.configOptions)
+      const partial = config.nativeKernel === 'codex' &&
+        acpModelConfigOption(probe.configOptions)?.description === 'Incomplete model list'
+      const previous = partial && this.currentCatalog(provider)
+      const discovered = probeModels(provider, probe.configOptions)
+      const models = partial ? unverified(previous ? previous.models : discovered) : discovered
       const entry = {
         key,
         at: Date.now(),
         result: {
           kind: 'ok',
+          ...(partial && { partial: true }),
           models,
           authMethods: probe.authMethods,
           agentInfo: probe.agentInfo,
@@ -526,6 +539,7 @@ export class AcpStubAdapter extends LlmAdapter {
         },
       } satisfies AcpProbeCacheEntry
       this.cache.set(provider, entry)
+      if (partial) return models
       const probed =
         probe.agentInfo?.name === 'OpenCode' && entry.result.modelConfigOptions === undefined
           ? acpModelConfigOption(entry.result.configOptions)?.currentValue
@@ -588,7 +602,7 @@ export class AcpStubAdapter extends LlmAdapter {
           },
           onPreferredModelOptions: (model, options) => {
             const current = this.cache.get(provider)
-            if (signal.aborted || current?.key !== key || current.result.kind !== 'ok') return
+            if (signal.aborted || current?.key !== key || current.result.kind !== 'ok' || current.result.partial) return
             const result = current.result
             const modelConfigOptions = {
               ...result.modelConfigOptions,
@@ -623,7 +637,7 @@ export class AcpStubAdapter extends LlmAdapter {
         warn(
           `probe refresh failed for "${provider}" (${failure.error.message}); preserving previous verified model catalog`,
         )
-        return catalog.models
+        return unverified(catalog.models)
       }
       throw failure.error
     } finally {
