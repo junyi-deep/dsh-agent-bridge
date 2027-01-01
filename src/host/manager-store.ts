@@ -17,11 +17,14 @@ export function managerRoot() {
   return join(local && isAbsolute(local) ? local : join(homedir(), '.local', 'share'), 'dsh-agent-bridge')
 }
 
+const generation = z
+  .strictObject({ id: z.uuid(), version: z.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,10}$/) })
+  .optional()
 const stateSchema = z.strictObject({
   revision: z.uuid().optional(),
-  installed: z
-    .strictObject({ id: z.uuid(), version: z.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,10}$/) })
-    .optional(),
+  installed: generation,
+  rollback: generation,
+  externalPending: z.boolean().optional(),
 })
 export type State = z.infer<typeof stateSchema>
 

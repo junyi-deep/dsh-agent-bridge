@@ -201,17 +201,17 @@ export async function firstRoute(
   cwd: string,
   host: NodeJS.ProcessEnv,
   signal: AbortSignal,
-): Promise<'acp' | 'native'> {
+): Promise<{ route: 'acp' | 'native'; version: string }> {
   const env = childEnvironment(host)
   const version = await run(bin, ['--version'], cwd, env, signal)
-  if (version.code !== 0 || !/\b\d+\.\d+\.\d+\b/.test(version.text))
-    throw new ManagerError('CLI 版本检查失败。')
-  if (kernel !== 'codex' && kernel !== 'claude') return 'acp'
+  const number = /\b\d{1,5}\.\d{1,5}\.\d{1,10}\b/.exec(version.text)?.[0]
+  if (version.code !== 0 || !number) throw new ManagerError('CLI 版本检查失败。')
+  if (kernel !== 'codex' && kernel !== 'claude') return { route: 'acp', version: number }
   const stable =
     kernel === 'codex'
       ? /^(?:codex-cli|codex) (?:0\.1\d{2}|[1-9]\d*\.\d+)\.\d+$/i
       : /^2\.\d+\.\d+ \(Claude Code\)$/i
-  if (!stable.test(version.stdout.trim())) return 'acp'
+  if (!stable.test(version.stdout.trim())) return { route: 'acp', version: number }
   const flags =
     kernel === 'codex'
       ? ['--listen', 'stdio://']
@@ -224,9 +224,10 @@ export async function firstRoute(
         ]
   try {
     const help = await run(bin, kernel === 'codex' ? ['app-server', '--help'] : ['--help'], cwd, env, signal)
-    if (help.code === 0 && flags.every((flag) => help.text.includes(flag))) return 'native'
+    if (help.code === 0 && flags.every((flag) => help.text.includes(flag)))
+      return { route: 'native', version: number }
   } catch {
     // The CLI is installed but could not confirm the direct protocol.
   }
-  return 'acp'
+  return { route: 'acp', version: number }
 }

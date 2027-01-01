@@ -12,13 +12,14 @@ import { guardSubmissions } from './session-submission.ts'
 
 type Decision = 'once' | 'remember' | 'none'
 type Account = NonNullable<ThreadsResult['account']>
-type Props = { session: ISession; remote: BridgeRemote }
+type Props = { session: ISession; remote: BridgeRemote; onError: (message: string) => void }
 const offline = '未收到确认。请检查连接和会话状态，草稿已保留。'
 
 function useSubmissionApproval(
   session: ISession,
   remote: BridgeRemote,
   setView: (view: ThreadsResult) => void,
+  onError: Props['onError'],
 ) {
   const sid = session.sessionId
   const choose = useRef<(decision?: Decision) => void>(undefined)
@@ -35,6 +36,7 @@ function useSubmissionApproval(
           return r.value
         }
         try {
+          onError('')
           const next = await call({ action: 'admit', sid, rpcId })
           if (!next.switch) return
           if (choose.current || abort.aborted) return '已取消发送。'
@@ -55,8 +57,11 @@ function useSubmissionApproval(
           const confirmed = await call({ action: 'admit', sid, rpcId, decision, revision: plan.revision })
           if (confirmed.switch) throw Error('账号已变化，请重新核对。')
         } catch (error) {
-          // DSH displays promptError and keeps the draft on admission failure.
-          return error instanceof Error ? error.message : offline
+          // Admission precedes DSH prompt dispatch, so the session's promptError
+          // may never update. Keep the repair action next to the selected kernel.
+          const reason = error instanceof Error ? error.message : offline
+          if (!abort.aborted) onError(reason)
+          return reason
         }
       },
       (rpcId) => {
@@ -67,7 +72,7 @@ function useSubmissionApproval(
       lifetime.abort()
       stop()
     }
-  }, [session, remote, sid])
+  }, [session, remote, sid, onError])
 
   return { challenge, decide: (answer?: Decision) => choose.current?.(answer) }
 }
@@ -115,11 +120,11 @@ function TransferDecision({
   )
 }
 
-export function TransferApproval({ session, remote }: Props) {
+export function TransferApproval({ session, remote, onError }: Props) {
   const [view, setView] = useState<ThreadsResult>()
   const [rows, setRows] = useState<ManagerRow[]>([])
   const panel = useRef<HTMLDivElement>(null)
-  const { decide, challenge } = useSubmissionApproval(session, remote, setView)
+  const { decide, challenge } = useSubmissionApproval(session, remote, setView, onError)
   const account = view?.account
   const plan = view?.switch
   const close = () => decide()

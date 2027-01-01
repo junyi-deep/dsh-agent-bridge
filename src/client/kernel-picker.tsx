@@ -224,7 +224,7 @@ export function KernelPicker({
         <IconAction name="设置" label="检查内核连接或重新扫描" onClick={settings} />
       )}
       {session && known?.has(current) && profileID.safeParse(acpAgentIdFromRoute(current)).success && (
-        <TransferApproval session={session} remote={actions.remote} />
+        <TransferApproval session={session} remote={actions.remote} onError={setError} />
       )}
       <ThreadPicker
         sid={sid}

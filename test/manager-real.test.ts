@@ -30,7 +30,7 @@ async function catalog(root: string, env: NodeJS.ProcessEnv) {
     label: '临时 Kimi',
   })
   assert.equal(result.error, undefined)
-  const rt = manager.runtime('codex')
+  const rt = manager.runtime('codex', result.rows.find((row) => row.kernel === 'codex')!.accounts.at(-1)!.id)
   const cli = { ...env, KIMI_API_KEY: 'test-only' }
   applyKernelEnvironment('codex', rt, cli)
   const child = spawn(rt.executable!, ['app-server'], {

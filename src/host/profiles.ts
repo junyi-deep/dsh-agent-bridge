@@ -31,6 +31,9 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
   })
   let active = true
   let started = false
+  manager.onReady = (provider) => {
+    if (active && owns(provider)) void ctx.llm.listModels(provider).catch(() => undefined)
+  }
   ctx.effect(() => () => {
     active = false
   })
@@ -73,7 +76,7 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
         .await()
         .then(async () => {
           if (!active) return
-          if (entry) await manager.discover()
+          if (entry) void manager.discover()
           if (!active) return
           const local = await scanProfiles(manager, config.agents.get())
           await probeQueue(

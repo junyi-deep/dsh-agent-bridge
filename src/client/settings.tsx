@@ -43,7 +43,7 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
   const [version, setVersion] = useState('—')
   const [draft, setDraft] = useState<DefaultModel>()
   const [activity, setActivity] = useState<'loading' | 'saving' | null>('loading')
-  const busy = activity !== null
+  const busy = activity === 'saving' || (activity === 'loading' && !data)
   const [note, setNote] = useState('')
   const [changes, reload] = useState(0)
   const generation = useRef(0)
@@ -72,12 +72,15 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
         if (!local.ok || !active()) throw new Error('无法扫描本机命令')
         return local.value
       }
-      const [initial, host] = await Promise.all([
-        acp && scanHealth(acp, scan, id, show, active).catch(() => undefined),
-        remote.hostVersion({}).catch(() => undefined),
-      ])
+      void remote
+        .hostVersion({})
+        .then((host) => {
+          if (active()) setVersion(host.ok ? host.value : '—')
+        })
+        .catch(() => {})
+      const catalogRead = id ? undefined : readCatalog()
+      const initial = acp && (await scanHealth(acp, scan, id, show, active).catch(() => undefined))
       if (!active()) return
-      setVersion(host?.ok ? host.value : '—')
       let health = initial
       if (acp && health && typeof id === 'string' && !health.agents.some((row) => row.id === id)) {
         // The host may still be publishing a newly added account to the adapter.
@@ -100,7 +103,8 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
         }
       }
       if (!active()) return
-      const catalogOk = (data && typeof id === 'string' && !health?.connected) || (await readCatalog())
+      const catalogOk =
+        (data && typeof id === 'string' && !health?.connected) || (await (catalogRead ?? readCatalog()))
       if (!active()) return
       // Model discovery can finish while the settings panel is opening.
       if (acp && health && health.agents.some((a) => a.checking || a.state === 'saved-unverified')) {
@@ -248,7 +252,9 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
       <h3>宿主与已注册配置</h3>
       {agentRows(data?.groups ?? [], agents, !!acp, version)
         .filter(
-          (row) => row.id === 'dsh' || agents?.some((a) => acpRouteId(a.id) === row.id && !a.local?.standard),
+          (row) =>
+            row.id === 'dsh' ||
+            (!form && agents?.some((a) => acpRouteId(a.id) === row.id && !a.local?.standard)),
         )
         .map((row) => {
           const info = agents?.find((a) => acpRouteId(a.id) === row.id)

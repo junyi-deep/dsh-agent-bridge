@@ -2,11 +2,14 @@ import { useState, useSyncExternalStore } from 'react'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { CredentialScanner } from '@deepseek-ai/dsh-util-text-secrets'
 import { validExecutableCommand, ACP_AGENT_ID_PATTERN } from '../../vendor/acp/src/contract/agent-config.ts'
-import type { ManagerRow } from '../shared/manager.ts'
+import type { ManagerRow, ManagerView } from '../shared/manager.ts'
 import { Action } from './action.tsx'
+import { bundledCommands } from '../shared/kernel-engine.ts'
+import { names } from '../shared/schema.ts'
+import { diagnostics, healthStatus, type Health } from './kernels.ts'
 import { Glyph } from './glyph.tsx'
 
-type Launch = { name: string; command: string; args: string[] }
+type Launch = { disabled?: boolean; name: string; command: string; args: string[] }
 export type AgentForm = ConfigForm<{ agents?: Record<string, Launch> }>
 type Draft = Launch & { id: string; revision: number; create: boolean }
 
@@ -23,10 +26,16 @@ function sensitive({ name, command, args }: Launch) {
 export function CustomAgents({
   form,
   rows,
+  disabledCustom,
+  toggle,
+  agents,
   refresh,
 }: {
   form: AgentForm
   rows: ManagerRow[]
+  disabledCustom: NonNullable<ManagerView['disabledCustom']>
+  toggle: (id: string, enabled: boolean) => Promise<void>
+  agents?: Health[]
   refresh: (id?: string) => void
 }) {
   const { value, revision, writable } = useSyncExternalStore(
@@ -34,13 +43,23 @@ export function CustomAgents({
     () => form.getSnapshot(),
   )
   const [draft, edit] = useState<Draft>()
+  const [target, setTarget] = useState('')
+  const [argsText, setArgsText] = useState('')
+  const bundled = Object.hasOwn(bundledCommands, target)
+    ? bundledCommands[target as keyof typeof bundledCommands]
+    : undefined
+  const replacing = draft && !draft.create && (target !== draft.command || argsText !== draft.args.join('\n'))
   const [removing, confirm] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [error, report] = useState('')
   const managed = new Set(rows.flatMap((row) => row.profiles?.map((p) => p.id) ?? []))
-  const custom = Object.entries(value?.agents ?? {}).filter(
-    ([id]) => !managed.has(id) && ACP_AGENT_ID_PATTERN.test(id),
+  // The host removes an inactive program from the runtime projection.
+  // Keep it manageable using its public label until the launch fields return.
+  const custom = new Map(
+    Object.entries(value?.agents ?? {}).filter(([id]) => !managed.has(id) && ACP_AGENT_ID_PATTERN.test(id)),
   )
+  for (const { id, name } of disabledCustom)
+    custom.set(id, { ...(custom.get(id) ?? { name, command: '', args: [] }), disabled: true })
   const disabled = busy || !writable || revision === undefined
   async function commit(ops: Parameters<AgentForm['mutate']>[0], expected: number, id?: string) {
     if (disabled) return
@@ -64,6 +83,8 @@ export function CustomAgents({
     if (disabled) return
     confirm(undefined)
     report('')
+    setTarget(agent?.command ?? '')
+    setArgsText(agent?.args?.join('\n') ?? '')
     edit({
       id: id ?? 'custom-' + crypto.randomUUID(),
       revision,
@@ -87,50 +108,79 @@ export function CustomAgents({
           添加自定义 ACP
         </Action>
       </div>
-      {custom.map(([id, agent]) => (
-        <article key={id} className="sab-inline sab-custom">
-          <strong>{agent.name}</strong>
-          <span className="sab-spacer" />
-          {removing === id ? (
-            <>
-              <span>移除后无法恢复原绑定。保留 DSH 会话历史。</span>
-              <Action
-                type="button"
-                title={'移除 ' + agent.name + ' 的启动配置'}
-                className="danger"
-                disabled={disabled}
-                onClick={() => void commit([{ op: 'unset', path: ['agents', id] }], revision!)}
-              >
-                确认移除
-              </Action>
-              <Action type="button" title="保留配置" onClick={() => confirm(undefined)}>
-                取消
-              </Action>
-            </>
-          ) : (
-            <>
-              <Action
-                type="button"
-                title={'编辑 ' + agent.name + ' 的显示名称和启动参数'}
-                aria-label={'编辑 ' + agent.name}
-                disabled={disabled || !!draft || sensitive(agent)}
-                onClick={() => begin(id, agent)}
-              >
-                编辑
-              </Action>
-              <Action
-                type="button"
-                title={'查看移除 ' + agent.name + ' 的影响'}
-                aria-label={'移除 ' + agent.name}
-                disabled={disabled || !!draft}
-                onClick={() => confirm(id)}
-              >
-                移除
-              </Action>
-            </>
-          )}
-        </article>
-      ))}
+      <p>这里接入由宿主启动的自定义程序。内核账号在对应内核下管理，普通 API 模型在 DSH 服务商中管理。</p>
+      {[...custom].map(([id, agent]) => {
+        const status = agents?.find((a) => a.id === id)
+        return (
+          <article key={id} className="sab-inline sab-custom">
+            <strong>{agent.name}</strong>
+            <span>{agent.disabled ? '已停用' : status ? healthStatus(status) : '待检查'}</span>
+            <span className="sab-spacer" />
+            {removing === id ? (
+              <>
+                <span>移除后无法恢复原绑定。保留 DSH 会话历史。</span>
+                <Action
+                  type="button"
+                  title={'移除 ' + agent.name + ' 的启动配置'}
+                  className="danger"
+                  disabled={disabled}
+                  onClick={() => void commit([{ op: 'unset', path: ['agents', id] }], revision!)}
+                >
+                  确认移除
+                </Action>
+                <Action type="button" title="保留配置" onClick={() => confirm(undefined)}>
+                  取消
+                </Action>
+              </>
+            ) : (
+              <>
+                {!agent.disabled && (
+                  <Action
+                    type="button"
+                    title={'验证 ' + agent.name + ' 的启动命令与连接'}
+                    aria-label={'检查 ' + agent.name}
+                    disabled={!!status?.checking || busy}
+                    onClick={() => refresh(id)}
+                  >
+                    检查连接
+                  </Action>
+                )}
+                <Action
+                  type="button"
+                  title={agent.disabled ? '恢复此程序并检查连接' : '暂停此程序并保留会话绑定'}
+                  aria-label={(agent.disabled ? '启用 ' : '禁用 ') + agent.name}
+                  disabled={disabled || !!draft}
+                  onClick={() => void toggle(id, !!agent.disabled)}
+                >
+                  {agent.disabled ? '启用' : '禁用'}
+                </Action>
+                <Action
+                  type="button"
+                  title={'编辑 ' + agent.name + ' 的显示名称和启动参数'}
+                  aria-label={'编辑 ' + agent.name}
+                  disabled={disabled || !!draft || !agent.command || sensitive(agent)}
+                  onClick={() => begin(id, agent)}
+                >
+                  编辑
+                </Action>
+                <Action
+                  type="button"
+                  title={'查看移除 ' + agent.name + ' 的影响'}
+                  aria-label={'移除 ' + agent.name}
+                  disabled={disabled || !!draft}
+                  onClick={() => confirm(id)}
+                >
+                  移除
+                </Action>
+              </>
+            )}
+            {!agent.disabled &&
+              status &&
+              status.state !== 'ready' &&
+              diagnostics(status).map((line, i) => <p key={i}>{line}</p>)}
+          </article>
+        )
+      })}
       {draft && (
         <form
           className="sab-account sab-detail"
@@ -154,6 +204,18 @@ export function CustomAgents({
             const launch = { name, command, args }
             if (sensitive(launch)) {
               report('请使用内核自己的凭据存储，不要将密钥写入命令或参数。')
+              return
+            }
+            if (replacing) {
+              const id = 'custom-' + crypto.randomUUID()
+              void commit(
+                [
+                  { op: 'set', path: ['agents', draft.id, 'disabled'], value: true },
+                  { op: 'set', path: ['agents', id], value: launch },
+                ],
+                draft.revision,
+                id,
+              )
               return
             }
             const base = ['agents', draft.id]
@@ -185,6 +247,7 @@ export function CustomAgents({
                 required
                 autoComplete="off"
                 placeholder="可执行文件名或完整路径"
+                onChange={(e) => setTarget(e.currentTarget.value.trim())}
                 defaultValue={draft.command}
               />
             </label>
@@ -197,14 +260,22 @@ export function CustomAgents({
                 autoComplete="off"
                 placeholder="每行一个参数"
                 rows={3}
+                onChange={(e) => setArgsText(e.currentTarget.value)}
                 defaultValue={draft.args.join('\n')}
               />
             </label>
           </div>
+          {target && (
+            <p role="status">
+              启动目标 ·{' '}
+              {bundled ? '内置适配器 → ' + names[bundled.cli] + '（指定外部程序请填写完整路径）' : target}
+            </p>
+          )}
+          {replacing && <p>更换程序或参数将停用原配置，另建独立连接。原环境变量、会话绑定和授权不会转交。</p>}
           <p>仅使用信任的命令。保存启动设置后，DSH 会在本机运行程序并检查连接。请勿输入密钥。</p>
           <div className="sab-inline">
             <Action type="submit" title="保存启动设置并检查新连接" className="main" disabled={disabled}>
-              保存配置
+              {replacing ? '确认更换程序' : '保存配置'}
             </Action>
             <Action
               type="button"

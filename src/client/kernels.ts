@@ -164,7 +164,7 @@ export function connectionAction(agent: Health) {
   }
 }
 
-function healthStatus(agent: Health) {
+export function healthStatus(agent: Health) {
   if (agent.checking) return '检查中'
   if (agent.unavailableReason === 'agent-retired') return '已停用'
   if (agent.state === 'incompatible') return states.incompatible

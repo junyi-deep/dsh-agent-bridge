@@ -6,6 +6,7 @@ export interface ProfileIdentity {
   kernel: KernelId
   account: string
   route: 'native' | 'acp'
+  label?: string
   accountProvider: Account['provider']
   available: boolean
   persistent: boolean

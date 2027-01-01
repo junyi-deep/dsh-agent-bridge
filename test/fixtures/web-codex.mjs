@@ -14,6 +14,7 @@ if (args.join(' ') === 'login status') {
   console.log('Logged in using ChatGPT')
   process.exit(0)
 }
+if (args.join(' ') === 'login' && process.env.CODEX_HOME) process.exit(0)
 if (args[0] !== 'app-server') process.exit(1)
 if (args.includes('--help')) {
   console.log('Usage: codex app-server --listen stdio://')

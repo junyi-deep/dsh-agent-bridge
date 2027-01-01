@@ -2,11 +2,9 @@ import { constants } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
 import { basename, isAbsolute, posix, win32 } from 'node:path'
 
-export const bridges = new Map<string, { cli: string; variable: string }>([
-  ['claude-agent-acp', { cli: 'claude', variable: 'CLAUDE_CODE_EXECUTABLE' }],
-  ['codex-acp', { cli: 'codex', variable: 'CODEX_PATH' }],
-  ['pi-acp', { cli: 'pi', variable: 'PI_ACP_PI_COMMAND' }],
-])
+import { bundledCommands } from '../shared/kernel-engine.ts'
+
+export const bridges = new Map<string, { cli: string; variable: string }>(Object.entries(bundledCommands))
 
 type Environment = Readonly<Record<string, string | undefined>>
 function value(env: Environment, name: string, windows = process.platform === 'win32') {

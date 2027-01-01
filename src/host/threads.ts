@@ -1,5 +1,6 @@
 import { rememberedEffort } from '#bridge-acp'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { message } from './manager-store.ts'
 import type { ProfileIdentity } from '../shared/profiles.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-session-query'
@@ -235,6 +236,12 @@ export class Threads {
     const agent = await this.host.agent(sid)
     const current = agent.model.current()
     if (!current || agent.session.header.origin !== undefined) return invalid('请先选择主会话内核。')
+    const prior = this.account(sid, current.provider)
+    try {
+      if (prior) await this.ctx.get('bridgeProfiles', false)?.manager?.verifyDefault?.(prior.source)
+    } catch (error) {
+      return invalid(message(error))
+    }
     const account = this.account(sid, current.provider)
     if (
       current.reasoningEffort &&
@@ -254,10 +261,13 @@ export class Threads {
       )
         return invalid('选择已变化，草稿已保留。')
     }
-    if (!account) return input.decision ? invalid('无法确认账号，请在管理页重新选择。') : { ok: true }
-    const { source, target } = account
+    if (!prior) return input.decision ? invalid('无法确认账号，请在管理页重新选择。') : { ok: true }
     const store = this.ctx.get('agentBridgeKernelSwitch', false)
-    if (!store || !target) return invalid('默认账号不可用，请在「设置 → Agent 内核」中登录或更换账号。')
+    if (!store || !account?.target)
+      return invalid('默认账号不可用，请在「设置 → Agent 内核」中登录或更换账号。')
+    const { source, target } = account
+    if (prior.target && prior.target.provider !== target.provider)
+      return invalid('接收方已变化，请重新核对。')
     if (input.decision === 'once' && !input.rpcId) return invalid('请重新提交消息以确认本次授权。')
     if (target.provider === current.provider) {
       const models = await this.host.models(current.provider).catch(() => [])
