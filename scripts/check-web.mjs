@@ -271,6 +271,14 @@ validation: try {
       timeout: 180000,
     })
   const install = (file) => plugin('add', file, '--save-exact')
+  if (process.argv.includes('--downstream')) {
+    const { installDownstream, checkDownstream } = await import('./check-downstream.mjs')
+    installDownstream(root, local, plugin)
+    await start()
+    await checkDownstream({ root, workspace, page, button, sessionReady, openModels, read })
+    assert.deepEqual(errors, [])
+    break validation
+  }
   install(local)
   if (process.platform !== 'win32') symlinkSync(process.execPath, join(root, 'node'))
   await start()

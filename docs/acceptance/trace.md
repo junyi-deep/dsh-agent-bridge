@@ -9,7 +9,7 @@
 | Q35、Q37 异常与重复 | 支持，部分受限 | [模拟内核](../../test/native-direct.test.ts) 区分明确工具项、普通元数据和缺少结果。[真实 DSH 日志及模拟会话](../../test/kernel-switch.test.ts) 覆盖同名并行、重试、同一请求迟到更正、虚假和重复回执、宿主成功而内核回报失败。失去原请求身份的断线回执无法归属时不跨连接推断 |
 | Q36 对话与子任务 | 支持，部分受限 | Web 从聊天拒绝卡片直达第一轮详情，可展开原生子任务并返回父任务。[子任务复测](../../scripts/check-claude-handback.mjs) 验证同 ID 多轮、缺失与迟到结果。模拟父子同 ID 测试验证子任务拒绝不影响父任务。内置轨迹按轮平铺并标识子任务，逐层查看和返回使用原生会话面板。文件、差异及长输出仍从原聊天活动展开 |
 | Q38、Q39 历史和隐私 | 支持，部分受限 | [记录与投影测试](../../test/trajectory.test.ts) 覆盖两轮 140 次调用、65 次其他调用后未完成的工具、只加载末页、等待中断、脱敏及英文显示。Web 导入再打开没有重跑或重发。旧记录无法还原的定位不补造。未在 Web 人工翻完超长会话 |
-| Q40、Q41 其他插件 | 部分支持 | 真实 Web 独立监听插件确认内核工具未触发执行钩子，授权的 DSH 工具只执行一次。只读标准工具事件的统计插件需适配。内核外部写入的事前快照和命令级验收不能从脱敏摘要恢复。dsh-context、dsh-rewind-plugin、dsh-super-agent-team 实际联调未验证 |
+| Q40、Q41 其他插件 | 部分支持 | 真实 Web 独立监听插件确认内核工具未触发执行钩子，授权的 DSH 工具只执行一次。只读标准工具事件的统计插件需适配。内核外部写入的事前快照和命令级验收不能从脱敏摘要恢复。[三款插件实测](downstream.md)确认 MCP 写入可恢复，内核直写未捕获，另发现 DSH 直接命令退出码非零时团队插件可能误判通过 |
 | Q41 宿主与内核 | 分项核验 | [真实 Claude Code 和 Codex CLI](../../test/native-direct-live.test.ts) 使用临时 HOME、回环模型与 MCP，各一次审批和调用，另测恢复、分支及撤权。Web 使用真实宿主和模拟内核，覆盖禁用和重新启用。真实远程模型服务、Tauri、Windows 未验证 |
 
 本分支执行 `pnpm check`、`pnpm pack:plugins`、`pnpm test:web <隔离测试依赖目录>`。真实 CLI 用例另行设置 `DSH_TEST_CLAUDE_BIN` 和 `DSH_TEST_CODEX_BIN` 两个可执行路径后运行 `node --import tsx --test test/native-direct-live.test.ts`。
