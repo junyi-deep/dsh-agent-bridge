@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { CredentialScanner } from '@deepseek-ai/dsh-util-text-secrets'
 import { validExecutableCommand, ACP_AGENT_ID_PATTERN } from '../../vendor/acp/src/contract/agent-config.ts'
-import type { ManagerRow } from '../shared/manager.ts'
+import type { ManagerRow, ManagerView } from '../shared/manager.ts'
 import { Action } from './action.tsx'
 import { bundledCommands } from '../shared/kernel-engine.ts'
 import { names } from '../shared/schema.ts'
@@ -27,12 +27,14 @@ export function CustomAgents({
   form,
   rows,
   disabledCustom,
+  toggle,
   agents,
   refresh,
 }: {
   form: AgentForm
   rows: ManagerRow[]
-  disabledCustom: string[]
+  disabledCustom: NonNullable<ManagerView['disabledCustom']>
+  toggle: (id: string, enabled: boolean) => Promise<void>
   agents?: Health[]
   refresh: (id?: string) => void
 }) {
@@ -51,9 +53,13 @@ export function CustomAgents({
   const [busy, setBusy] = useState(false)
   const [error, report] = useState('')
   const managed = new Set(rows.flatMap((row) => row.profiles?.map((p) => p.id) ?? []))
-  const custom = Object.entries(value?.agents ?? {}).filter(
-    ([id]) => !managed.has(id) && ACP_AGENT_ID_PATTERN.test(id),
+  // The host removes an inactive program from the runtime projection.
+  // Keep it manageable using its public label until the launch fields return.
+  const custom = new Map(
+    Object.entries(value?.agents ?? {}).filter(([id]) => !managed.has(id) && ACP_AGENT_ID_PATTERN.test(id)),
   )
+  for (const { id, name } of disabledCustom)
+    custom.set(id, { ...(custom.get(id) ?? { name, command: '', args: [] }), disabled: true })
   const disabled = busy || !writable || revision === undefined
   async function commit(ops: Parameters<AgentForm['mutate']>[0], expected: number, id?: string) {
     if (disabled) return
@@ -103,8 +109,7 @@ export function CustomAgents({
         </Action>
       </div>
       <p>这里接入由宿主启动的自定义程序。内核账号在对应内核下管理，普通 API 模型在 DSH 服务商中管理。</p>
-      {custom.map(([id, original]) => {
-        const agent = { ...original, disabled: disabledCustom.includes(id) }
+      {[...custom].map(([id, agent]) => {
         const status = agents?.find((a) => a.id === id)
         return (
           <article key={id} className="sab-inline sab-custom">
@@ -145,13 +150,7 @@ export function CustomAgents({
                   title={agent.disabled ? '恢复此程序并检查连接' : '暂停此程序并保留会话绑定'}
                   aria-label={(agent.disabled ? '启用 ' : '禁用 ') + agent.name}
                   disabled={disabled || !!draft}
-                  onClick={() =>
-                    void commit(
-                      [{ op: 'set', path: ['agents', id, 'disabled'], value: !agent.disabled }],
-                      revision!,
-                      agent.disabled ? id : undefined,
-                    )
-                  }
+                  onClick={() => void toggle(id, !!agent.disabled)}
                 >
                   {agent.disabled ? '启用' : '禁用'}
                 </Action>
@@ -159,7 +158,7 @@ export function CustomAgents({
                   type="button"
                   title={'编辑 ' + agent.name + ' 的显示名称和启动参数'}
                   aria-label={'编辑 ' + agent.name}
-                  disabled={disabled || !!draft || sensitive(agent)}
+                  disabled={disabled || !!draft || !agent.command || sensitive(agent)}
                   onClick={() => begin(id, agent)}
                 >
                   编辑

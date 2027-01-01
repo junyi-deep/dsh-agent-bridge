@@ -143,6 +143,14 @@ class BridgeService extends TypertRemoteService {
   }
   async manage(request: Manage): Promise<ManagerView> {
     this.owner()
+    if (request.action === 'toggleCustom') {
+      try {
+        await this.manager.toggleCustom(request.id, request.enabled)
+      } catch {
+        return { rows: [], error: '未能切换自定义程序，请核对当前设置后重试。' }
+      }
+      return this.manager.request({ action: 'list' })
+    }
     if (
       request.action === 'editSource' ||
       request.action === 'changedIdentity' ||

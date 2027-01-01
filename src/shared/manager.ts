@@ -122,7 +122,7 @@ const row = z.strictObject({
 })
 export type ManagerRow = z.infer<typeof row>
 export const managerView = z.strictObject({
-  disabledCustom: z.array(z.string()).optional(),
+  disabledCustom: z.array(z.strictObject({ id: z.string(), name: z.string() })).optional(),
   discovering: z.boolean().optional(),
   rows: z.array(row).max(5),
   error: z.string().max(300).optional(),

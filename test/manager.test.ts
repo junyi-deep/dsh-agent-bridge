@@ -1189,3 +1189,26 @@ test('a fresh submission can verify the same repaired account even when the last
   assert.equal((await manager.verifyDefault(recipient))?.id, recipient.id)
   assert.equal(manager.target(recipient)?.id, recipient.id)
 })
+
+test('custom program status returns only valid disabled IDs and omits launch fields and malformed siblings', async (t) => {
+  const { manager, config } = fixture(t)
+  const hidden = {
+    name: 'Lab',
+    command: 'example',
+    args: ['private-argument'],
+    env: { HIDDEN: 'private-value' },
+    disabled: true,
+  }
+  await config.edit((current) => ({
+    ...current,
+    agents: { lab: hidden, 'invalid id': hidden, active: { ...hidden, disabled: false } },
+  }))
+  const result = await manager.request({ action: 'list' })
+  assert.deepEqual(result.disabledCustom, [{ id: 'lab', name: 'Lab' }])
+  assert.doesNotMatch(JSON.stringify(result), /invalid id|private-/)
+  await manager.toggleCustom('lab', true)
+  assert.deepEqual((await manager.request({ action: 'list' })).disabledCustom, [])
+  await assert.rejects(manager.toggleCustom('lab', true))
+  await manager.toggleCustom('lab', false)
+  assert.deepEqual((config.read().agents as Record<string, unknown>).lab, hidden)
+})

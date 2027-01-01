@@ -2,7 +2,7 @@ import type { ThreadsResult } from '../shared/threads.ts'
 import { CustomAgents, type AgentForm } from './custom-agents.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { BridgeRemote, Manage } from '../shared/bridge-remote.ts'
-import type { Account, KernelId, ManagerRow } from '../shared/manager.ts'
+import type { Account, KernelId, ManagerRow, ManagerView } from '../shared/manager.ts'
 import { accountAlias, profileId, protocolLabel, providers } from '../shared/profiles.ts'
 import { names } from '../shared/schema.ts'
 import { Action } from './action.tsx'
@@ -484,7 +484,7 @@ type ManagementProps = {
 }
 
 export function Management({ form, remote, agents, refresh, revision }: ManagementProps) {
-  const [disabledCustom, setDisabledCustom] = useState<string[]>([])
+  const [disabledCustom, setDisabledCustom] = useState<NonNullable<ManagerView['disabledCustom']>>([])
   const [discovering, setDiscovering] = useState(false)
   const [rows, show] = useState<ManagerRow[]>([])
   const [open, expand] = useState<KernelId>()
@@ -503,7 +503,7 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
       if (writing) report('上一项操作正在提交，请稍后重试。')
       return false
     }
-    if (request.action !== 'list') {
+    if ('kernel' in request) {
       const { kernel } = request
       const row = last.current.find((r) => r.kernel === kernel)
       if (!row) return false
@@ -874,6 +874,9 @@ export function Management({ form, remote, agents, refresh, revision }: Manageme
           form={form}
           rows={rows}
           disabledCustom={disabledCustom}
+          toggle={async (id, enabled) => {
+            if (await run({ action: 'toggleCustom', id, enabled })) refresh(enabled ? id : undefined)
+          }}
           agents={agents}
           refresh={(id) => {
             refresh(id)

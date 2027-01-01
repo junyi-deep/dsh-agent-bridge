@@ -956,6 +956,18 @@ export class KernelManager {
       })
   }
 
+  async toggleCustom(id: string, enabled: boolean) {
+    if (!this.config || !/^[a-z][a-z0-9-]*$/.test(id)) throw new ManagerError('无效的内核配置。')
+    await this.config.edit((current) => {
+      const agents = records(current.agents)
+      const agent = records(agents[id])
+      if (!Object.hasOwn(agents, id) || managedChoice(id, agent) || (agent.disabled === true) !== enabled)
+        throw new ManagerError('启动配置已变化，请刷新后重试。')
+      return { ...current, agents: { ...agents, [id]: { ...agent, disabled: !enabled } } }
+    })
+    this.onChanged?.()
+  }
+
   async request(input: ManagerRequest): Promise<ManagerView> {
     let error: string | undefined
     const parsed = managerRequest.safeParse(input)
@@ -980,8 +992,14 @@ export class KernelManager {
     // Runtime omits inactive agents. The editable settings mirror can retain
     // their launch fields without reflecting the disabled bit.
     const disabledCustom = Object.entries(records(this.read().agents))
-      .filter(([id, value]) => records(value).disabled === true && !managedChoice(id, value))
-      .map(([id]) => id)
+      .filter(
+        ([id, value]) =>
+          /^[a-z][a-z0-9-]*$/.test(id) && records(value).disabled === true && !managedChoice(id, value),
+      )
+      .map(([id, value]) => {
+        const name = records(value).name
+        return { id, name: typeof name === 'string' && name.trim() ? name.slice(0, 80) : id }
+      })
     return managerView.parse({ rows, error, discovering, disabledCustom })
   }
 }
