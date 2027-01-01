@@ -4,7 +4,7 @@ import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selec
 import { chineseEffortName, effortLabels, managedCaption } from '../src/client/effort-labels.ts'
 import { acpWarningRows } from '../src/client/model-warnings.ts'
 
-test('the native model menu hides only matching ACP failures, even with identical provider captions', () => {
+test('the native model menu redacts only matching ACP captions, retaining DSH retry controls, even with identical provider captions', () => {
   const failure = { id: 'acp-custom', name: 'Local', message: 'offline' }
   const failures = [failure, { ...failure, id: 'native' }]
   const warning = (previousElementSibling?: Element) =>
@@ -22,7 +22,9 @@ test('the native model menu hides only matching ACP failures, even with identica
     assert.equal(key, 'warning.groupLoad')
     return args?.name + ': ' + args?.message
   }
-  assert.deepEqual(acpWarningRows(menu, failures, t), [acp])
+  assert.deepEqual(acpWarningRows(menu, failures, t), [
+    { caption: acp.firstElementChild, name: 'Local', retry: acp.lastElementChild },
+  ])
   assert.deepEqual(acpWarningRows(menu, [], t), [])
   assert.deepEqual(acpWarningRows(menu, [{ ...failure, message: 'changed' }], t), [])
 })

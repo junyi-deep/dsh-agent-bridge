@@ -38,7 +38,7 @@
   border-radius: var(--dsw-radius-sm);
   background: transparent;
 }
-.sab-kernel .sab-trigger:enabled:hover {
+.sab-kernel .sab-trigger:enabled:not([aria-disabled='true']):hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
@@ -61,16 +61,15 @@
 .sab-kernel .sab-trigger[aria-expanded='true'] > svg:last-child {
   transform: rotate(180deg);
 }
-.sab-kernel .sab-trigger:disabled {
+.sab-kernel .sab-trigger:is(:disabled, [aria-disabled='true']) {
   cursor: default;
   opacity: 0.65;
 }
 .sab-kernel [role='alert'] {
   color: var(--dsw-alias-state-error-primary);
-  max-width: 10em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  max-width: min(14em, 33vw);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .sab-kernel .sab-trigger > span {
   min-width: 0;
@@ -285,11 +284,11 @@
   padding: 5px;
   cursor: pointer;
 }
-.sab-live-row button:disabled {
+.sab-live-row button:is(:disabled, [aria-disabled='true']) {
   opacity: 0.4;
   cursor: default;
 }
-.sab-live-row button:enabled:is(:hover, :focus-visible) {
+.sab-live-row button:enabled:not([aria-disabled='true']):is(:hover, :focus-visible) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 .sab-live-row .sab-live-summary {
