@@ -47,7 +47,15 @@ for await (const line of createInterface({ input: process.stdin })) {
     const text = 'Web-reply-' + turnId
     appendFileSync(
       log,
-      JSON.stringify({ account: process.env.CODEX_HOME, approvalPolicy, sandbox, threadId, model: params.model, input, text }) + '\n',
+      JSON.stringify({
+        account: process.env.CODEX_HOME,
+        approvalPolicy,
+        sandbox,
+        threadId,
+        model: params.model,
+        input,
+        text,
+      }) + '\n',
     )
     const event = (method, data) => emit({ method, params: { turnId, threadId, ...data } })
     result({ turn: { id: turnId } })

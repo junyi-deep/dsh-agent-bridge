@@ -1,3 +1,4 @@
+import { profiles } from './profile-directory.ts'
 import { optionalClient } from './client-state.ts'
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -55,6 +56,7 @@ type Props = {
 type Text = (cn: string, en: string) => string
 
 function Editor({
+  profile,
   data,
   defaults,
   t,
@@ -64,6 +66,7 @@ function Editor({
 }: {
   host?: ReactNode
   data: AccessView
+  profile: string
   defaults?: boolean
   t: Text
   onSave: (change: ChangeAccess) => Promise<boolean>
@@ -112,7 +115,7 @@ function Editor({
   return (
     <section className="sab sab-permissions">
       <h3>
-        {names[data.kernel]} · {t('内核权限', 'Kernel permissions')}
+        {profile} · {t('内核权限', 'Kernel permissions')}
       </h3>
       <small>{data.workspace}</small>
       <p role="status">
@@ -221,7 +224,7 @@ function Editor({
       {high && (
         <label role="alert">
           <input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.currentTarget.checked)} />
-          {label(scope)} ·{' '}
+          {profile} · {label(scope)} ·{' '}
           {t(
             '确认高权限。可能跳过询问或访问工作区外的资源。',
             'Confirm elevated access. The kernel may skip prompts or access resources outside the workspace.',
@@ -262,6 +265,7 @@ function Editor({
 }
 
 export function PermissionMenu({ host, remote, sid, provider, running, defaults, zh }: Props) {
+  const account = profiles.useValue()?.get(provider)?.label
   const [data, show] = useState<AccessView | null>()
   const [open, toggle] = useState(false)
   const t: Text = (cn, en) => (zh ? cn : en)
@@ -301,6 +305,8 @@ export function PermissionMenu({ host, remote, sid, provider, running, defaults,
       </Action>
       <Modal open={open} title={title} onClose={close} headless>
         <Editor
+          key={data.revision}
+          profile={account || names[data.kernel]}
           host={host}
           data={data}
           defaults={defaults}

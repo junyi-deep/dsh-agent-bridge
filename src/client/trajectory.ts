@@ -53,6 +53,11 @@ function approvalSummary(row: ToolTrace, zh: boolean) {
     reject_once: ['拒绝一次', 'Reject once'],
     allow_always: ['始终允许', 'Always allow'],
     reject_always: ['始终拒绝', 'Always reject'],
+    allow_turn: ['本轮允许', 'Allowed for this turn'],
+    allow_session: ['本会话允许', 'Allowed for this session'],
+    withdrawn: ['内核已撤回', 'Withdrawn by kernel'],
+    expired: ['审批已过期', 'Approval expired'],
+    replaced: ['申请已替换', 'Request replaced'],
     cancelled: ['审批已取消', 'Approval cancelled'],
     unknown: ['审批结果未知', 'Approval unknown'],
   }

@@ -291,3 +291,29 @@ test('global elevation reuses a verified identity only in the same execution env
   identity = 'different'
   await assert.rejects(reopened.prepare(scope, boundary))
 })
+
+test('permission display rechecks changes reported by the live kernel and stops claiming verified access on disconnect', async () => {
+  const { KernelPermissions } = await import('../src/host/kernel-permissions.ts')
+  const service = new KernelPermissions({ get: () => undefined, put: async () => {} })
+  const scope = {
+    sid: 's',
+    provider: 'acp-claude',
+    kernel: 'claude',
+    account: 'a',
+    workspace: 'w',
+    environment: 'local',
+    cwd: '/w',
+  } as const
+  let mode = 'plan'
+  const read = () => {
+    if (!mode) throw Error('closed')
+    return { actual: { mode } }
+  }
+  const approvals = new AbortController()
+  await service.prepare(scope, { read, approvals, apply: async () => read() })
+  assert.equal(service.read(scope).actual?.mode, 'plan')
+  mode = 'default'
+  assert.equal(service.read(scope).actual?.mode, 'default')
+  mode = ''
+  assert.equal(service.read(scope).state, 'unverified')
+})

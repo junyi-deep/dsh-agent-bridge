@@ -81,6 +81,7 @@ export function ReviewSettings({
   const saved = current?.reviewSelection
   const key = pick ?? (saved && JSON.stringify([saved.profileId, saved.identity, saved.model]))
   const recipient = choices.find((c) => c.id === key)
+  useEffect(() => confirm(false), [key, revision])
   const includeClaude = claude ?? saved?.includeClaude ?? false
   const reject = deny ?? current?.highRiskAction === 'deny'
   const disabled = busy || !writable || revision === undefined
@@ -109,7 +110,20 @@ export function ReviewSettings({
   return (
     <section aria-label={title} className="sab-review">
       <h3>{title}</h3>
-      <p>{current?.aiApproval ? t('已启用', 'On') : t('已关闭', 'Off')}</p>
+      <p>
+        {!current?.aiApproval
+          ? t('已关闭', 'Off')
+          : saved &&
+              choices.some(
+                (c) =>
+                  c.profileId === saved.profileId && c.model === saved.model && c.identity === saved.identity,
+              )
+            ? t('已启用', 'On')
+            : t(
+                '无法核实原审查接收方，请重新选择并授权。',
+                'The original reviewer is unverified. Select a recipient and confirm consent.',
+              )}
+      </p>
       <p>
         {t(
           '优先使用内核自带审查。仅为可核实的 OpenCode、Devin 常规请求作单次决定。明确拒绝和强制人工确认仍有效，DSH 工具沿用宿主策略。',

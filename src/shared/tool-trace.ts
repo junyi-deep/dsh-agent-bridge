@@ -4,7 +4,20 @@ export const toolRecord = 'plugin:dsh-agent-bridge/tool'
 
 export const approval = z.object({
   decision: z
-    .enum(['waiting', 'allow_once', 'allow_always', 'reject_once', 'reject_always', 'cancelled', 'unknown'])
+    .enum([
+      'waiting',
+      'allow_once',
+      'allow_always',
+      'reject_once',
+      'reject_always',
+      'allow_turn',
+      'allow_session',
+      'withdrawn',
+      'expired',
+      'replaced',
+      'cancelled',
+      'unknown',
+    ])
     .catch('unknown'),
   via: z
     .enum([

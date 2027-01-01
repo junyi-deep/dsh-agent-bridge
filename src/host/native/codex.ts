@@ -470,12 +470,15 @@ export class CodexSession extends NativeSession {
         : { action: 'decline', content: null, _meta: null }
     }
     if (method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval') {
+      if (!current || !identifier(id)) return { decision: 'decline' }
       if (
-        !current ||
-        !identifier(id) ||
-        (Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('accept'))
-      )
+        p.availableDecisions != null &&
+        (!Array.isArray(p.availableDecisions) ||
+          !p.availableDecisions.some((d) => d === 'accept' || d === 'acceptForSession'))
+      ) {
+        this.resources({ permissionIssue: 'unsupported' })
         return { decision: 'decline' }
+      }
       const call = this.tools.get(JSON.stringify([p.threadId, id]))
       const shell = method === 'item/commandExecution/requestApproval'
       if (
@@ -494,6 +497,42 @@ export class CodexSession extends NativeSession {
           additionalPermissions: p.additionalPermissions,
           networkApprovalContext: p.networkApprovalContext,
         },
+      }
+      if (p.grantRoot != null && (!path.safeParse(p.grantRoot).success || shell)) {
+        this.resources({ permissionIssue: 'unsupported' })
+        return { decision: 'decline' }
+      }
+      const session = shell
+        ? p.availableDecisions?.includes('acceptForSession') === true
+        : p.grantRoot != null
+      if (session) {
+        const once = shell && p.availableDecisions.includes('accept')
+        const selected = await this.decide(
+          { ...toolCall, _meta: { ...toolCall._meta, 'dsh/manualApproval': true } },
+          p.threadId,
+          [
+            ...(once
+              ? [
+                  {
+                    optionId: 'yes',
+                    kind: 'allow_once' as const,
+                    name: this.translate('仅允许一次', 'Allow once'),
+                  },
+                ]
+              : []),
+            {
+              optionId: 'session',
+              kind: 'allow_always',
+              name: this.translate('本会话允许', 'Allow for this session'),
+            },
+            { optionId: 'no', kind: 'reject_once', name: this.translate('拒绝', 'Deny') },
+          ],
+          signal,
+        )
+        if (!this.current(p)) return { decision: 'decline' }
+        return {
+          decision: selected === 'session' ? 'acceptForSession' : selected === 'yes' ? 'accept' : 'decline',
+        }
       }
       const ok = await this.allow(toolCall, p.threadId, signal)
       return { decision: ok && this.current(p) ? 'accept' : 'decline' }

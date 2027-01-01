@@ -34,7 +34,10 @@ type Table = { get(key: string): Stored | undefined; put(key: string, data: Stor
 const hash = (...input: unknown[]) => createHash('sha256').update(JSON.stringify(input)).digest('hex')
 
 export class KernelPermissions {
-  private live = new Map<string, { keys: string[]; controller: WeakRef<AbortController> }>()
+  private live = new Map<
+    string,
+    { keys: string[]; controller: WeakRef<AbortController>; read: WeakRef<() => NativeEvidence> }
+  >()
   private confirmations = new Map<string, string>()
   private observations = new Map<
     string,
@@ -73,6 +76,34 @@ export class KernelPermissions {
   read(s: PermissionScope): AccessView {
     const { source, record, session, workspace, all, revision, keys } = this.resolve(s)
     const observed = this.observations.get(keys.session)
+    const live = this.live.get(keys.session)
+    let actual = observed?.actual
+    let state: AccessView['state'] =
+      observed?.revision === revision ? observed.state : observed ? 'pending' : 'preset'
+    if (live && observed && (state === 'verified' || state === 'unverified')) {
+      let evidence: NativeEvidence | undefined
+      try {
+        evidence = live.read.deref()?.()
+      } catch {
+        /* The last receipt is historical only. */
+      }
+      if (!evidence) state = 'unverified'
+      else {
+        actual = access.safeParse(evidence.actual).data
+        if (record && elevated(record.choice) && evidence.identity !== observed.identity) state = 'confirm'
+        else if (
+          record &&
+          Object.entries(record.choice).some(
+            ([key, value]) => evidence.actual[key as keyof NativeAccess] !== value,
+          )
+        )
+          state = 'pending'
+        else
+          state = (s.kernel === 'claude' ? actual?.mode : actual?.approval && actual.sandbox)
+            ? 'verified'
+            : 'unverified'
+      }
+    }
     return {
       kernel: s.kernel,
       workspace: s.cwd,
@@ -82,8 +113,8 @@ export class KernelPermissions {
       session: session?.choice ?? {},
       workspaceDefault: workspace?.choice ?? {},
       globalDefault: all?.choice ?? {},
-      state: observed?.revision === revision ? observed.state : observed ? 'pending' : 'preset',
-      actual: observed?.actual,
+      state,
+      actual,
       running: false,
     }
   }
@@ -162,7 +193,11 @@ export class KernelPermissions {
         const affected = [keys.session]
         if (source !== 'session') affected.push(keys.workspace)
         if (source !== 'session' && source !== 'workspace') affected.push(keys.all)
-        this.live.set(keys.session, { keys: affected, controller: new WeakRef(boundary.approvals) })
+        this.live.set(keys.session, {
+          keys: affected,
+          controller: new WeakRef(boundary.approvals),
+          read: new WeakRef(boundary.read),
+        })
       }
       remember(full ? 'verified' : 'unverified')
       return verify

@@ -59,6 +59,7 @@ export async function raceAbort<T>(pending: Promise<T>, signal: AbortSignal | un
 
 type ReviewInput = ReturnType<NonNullable<AcpPromptOptions['reviewInput']>>
 interface PromptPermissionScope {
+  invalidated?(reason: unknown): void
   readonly bridgeChild?: boolean
   review: AcpPromptOptions | undefined
   signal: AbortSignal | undefined
@@ -95,6 +96,7 @@ export async function resolvePromptPermission(
   try {
     return await decidePermission(params, scope, call, signal)
   } finally {
+    if (signal.aborted) scope.invalidated?.(signal.reason)
     const latest = snapshots.get(id)
     if (latest && reviewedOperations.get(latest)?.call === call) reviewedOperations.delete(latest)
   }

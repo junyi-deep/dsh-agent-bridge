@@ -88,6 +88,13 @@ for await (const line of createInterface({ input: process.stdin })) {
         setTimeout(()=>end('completed'),180)
         continue
       }
+      if(input==='grant-command'||input==='malformed-command'){
+        event('item/started',{item:tool})
+        emit({id:'command-request',method:'item/commandExecution/requestApproval',params:{
+          threadId:id,turnId:'turn',itemId:'tool',command:'fixture',availableDecisions:input==='malformed-command'?'acceptForSession':['accept','acceptForSession','decline']
+        }})
+        continue
+      }
       if(input.startsWith('grant-')) {
         emit({id:'grant',method:'item/permissions/requestApproval',params:{threadId:id,turnId:'turn',itemId:'files',cwd:process.cwd(),reason:'read notes',permissions:{network:null,fileSystem:{read:['/notes'],write:null},...(input==='grant-unknown'?{unsupported:true}:{})}}})
         continue
@@ -115,6 +122,9 @@ for await (const line of createInterface({ input: process.stdin })) {
       end('completed')
     } else if (m.id === 'withdrawn') {
       throw Error('No answer is accepted for a withdrawn request')
+    } else if(m.id==='command-request'){
+      assert.equal(m.result.decision,input==='malformed-command'?'decline':'acceptForSession')
+      end('completed')
     } else if (m.id === 'grant') {
       const declined = input==='grant-unknown'||input==='grant-no'
       assert.deepEqual(m.result.permissions,declined ? {} : {fileSystem:{read:['/notes'],write:null}})
@@ -264,6 +274,7 @@ async function launch(t: TestContext, kernel: 'claude' | 'codex', peer = fixture
   const sessionId = session.sessionId
   const prompt = (text: string) => {
     answer = text === 'allow' || text === 'exit-plan' ? 'yes' : text
+    if (text === 'grant-command') answer = 'grant-session'
     return agent.prompt(sessionId, [{ type: 'text', text }])
   }
   return { agent, sessionId, prompt, options, notices, requests, asked, reasons, forms, session }
@@ -513,8 +524,6 @@ for (const kernel of ['claude', 'codex'] as const)
     ])
     assert.equal(requests.length, 0)
   })
-        continue
-      }
 test('Codex explicit tool items preserve failure and missing outcomes, unrelated items stay out', async (t) => {
   const { prompt, notices } = await launch(t, 'codex')
   await prompt('novel-tools')
@@ -546,4 +555,20 @@ test('a partial Codex inventory marks the current model unverified', async (t) =
   assert(config?.type === 'select')
   assert.equal(config.currentValue, 'm')
   assert.equal(config.description, 'Incomplete model list')
+})
+
+test('Codex command offers the exact native per-session decision only when advertised', async (t) => {
+  const { prompt, requests } = await launch(t, 'codex')
+  await prompt('allow')
+  assert.deepEqual(
+    requests.at(-1)?.options.map((o) => o.optionId),
+    ['yes', 'no'],
+  )
+  await prompt('malformed-command')
+  assert.equal(requests.length, 1)
+  await prompt('grant-command')
+  assert.deepEqual(
+    requests.at(-1)?.options.map((o) => o.optionId),
+    ['yes', 'session', 'no'],
+  )
 })
