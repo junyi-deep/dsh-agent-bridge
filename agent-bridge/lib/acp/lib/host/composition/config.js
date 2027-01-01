@@ -208,6 +208,7 @@ export const acpSettingsSchema = Object.assign((value) => {
     };
 }, { toJSON: () => SettingsSchema.toJSON() });
 const AgentSchema = z.object({
+    disabled: z.boolean(),
     name: z.string().required(),
     command: z.string().required(),
     args: z.array(z.string()).default([]),

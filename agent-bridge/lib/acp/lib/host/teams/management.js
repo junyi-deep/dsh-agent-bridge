@@ -36,6 +36,24 @@ export function createTeamManagement(ctx, owns, readBindingProvider = async () =
         return { row, child };
     };
     const liveProvider = (agent) => agent?.model.current()?.provider ?? agent?.session.requestHeader()?.config.provider ?? agent?.options.provider;
+    async function settlement(row, session) {
+        // Inactive does not identify the outcome. Observe the existing session
+        // only after the full path passed its read checks. Never acquire a member.
+        const log = session
+            ? undefined
+            : await ctx
+                .get('sessionQuery', false)
+                ?.readSession(row.id)
+                .catch(() => undefined);
+        const header = session?.header ?? log?.session;
+        if (header?.id !== row.id || header.origin !== 'subagent' || header.parentSession !== row.parentId)
+            return 'unknown';
+        const last = (session?.snapshotEvents() ?? log?.events)?.findLast((event) => event.type === 'turn/start' || event.type === 'turn/end');
+        if (last?.type !== 'turn/end')
+            return 'unknown';
+        const kind = last.data.reason.kind;
+        return kind === 'completed' || kind === 'aborted' || kind === 'error' ? kind : 'unknown';
+    }
     const resolveMember = async (leadId, memberId) => {
         const tree = await resolveLead(leadId);
         if (tree === undefined)
@@ -117,6 +135,7 @@ export function createTeamManagement(ctx, owns, readBindingProvider = async () =
                 if (provider === undefined || !owns(provider))
                     continue;
                 const facts = await models?.facts(row.id, provider);
+                const outcome = child?.status === 'running' ? undefined : await settlement(row, session);
                 if (!tree.current() || ctx.get('agents', false)?.get(row.id) !== child)
                     throw new Error('ACP_TEAM_LEAD_UNAVAILABLE');
                 owners.push({ id: row.id, agent: child, provider });
@@ -126,6 +145,7 @@ export function createTeamManagement(ctx, owns, readBindingProvider = async () =
                     sessionId: row.id,
                     name: row.path ?? row.id,
                     status: child?.status === 'running' ? 'running' : 'inactive',
+                    ...(child?.status !== 'running' && outcome ? { settlement: outcome } : {}),
                     description: member.row.label ?? null,
                     model: facts?.currentModel ?? session?.requestHeader()?.config.model ?? child?.options.model ?? null,
                     pendingModel: facts?.pendingModel ?? null,

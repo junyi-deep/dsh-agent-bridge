@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path';
 import { AcpAgentProcess } from '../process/agent-process.js';
 import { AcpClientError, AcpDisconnectedError } from '../../protocol/v1/errors.js';
 import { NativeRequestError } from './native-driver.js';
+import { AcpSteeringRequestError } from '../../protocol/v1/connection.js';
 const unavailable = () => new AcpClientError('protocol-error', 'Native operation unavailable');
 // Each thread has a dedicated, host-managed writer. There is no agent
 // sidecar, handshake, or secondary stream between these callbacks and DSH.
@@ -19,7 +20,7 @@ export class NativeConnection {
     failed = this.disconnected.promise;
     agentInfo;
     agentCapabilities;
-    supportsSteering = false;
+    get supportsSteering() { return this.kernel === 'codex'; }
     protocolVersion = 1;
     bridgeCheckedAuth = true;
     constructor(kernel, spec, options) {
@@ -30,7 +31,7 @@ export class NativeConnection {
         this.agentInfo = {
             name: 'dsh-agent-bridge-' + kernel,
             version: '1.0.0',
-            title: kernel === 'claude' ? 'Claude Code · Stream JSON' : 'Codex · App Server',
+            title: kernel === 'claude' ? 'Claude Code' : 'Codex',
         };
         this.agentCapabilities = {
             loadSession: kernel === 'codex',
@@ -74,8 +75,30 @@ export class NativeConnection {
     async bridgeClaudeSignedOut() {
         return false;
     }
-    async steer() {
-        return 'promptRequired';
+    verifyInput(driver, input) {
+        const model = driver.configOptions.find((o) => o.category === 'model');
+        if (!input.some((b) => b.type === 'image'))
+            return;
+        const denied = model?.type === 'select' && model.options.some((o) => 'value' in o && o.value === model.currentValue && o._meta?.['dsh/images'] === false);
+        if (denied || input.some((b) => b.type === 'image' && !/^image\/(png|jpeg|gif|webp)$/.test(b.mimeType)))
+            throw new AcpClientError('protocol-error', '所选模型或内核不支持此图片。请更换模型或移除图片。');
+    }
+    async steer(id, input, onDispatch) {
+        const session = this.session(id);
+        if (!session.steer || !this.listeners.has(id))
+            return 'promptRequired';
+        this.verifyInput(session, input);
+        let sent = false;
+        try {
+            return await session.steer(input, () => {
+                if (onDispatch?.() === false)
+                    return false;
+                sent = true;
+            });
+        }
+        catch (error) {
+            throw new AcpSteeringRequestError(sent, error);
+        }
     }
     async setMode() {
         throw unavailable();
@@ -167,6 +190,19 @@ export class NativeConnection {
                     this.processes.add(child);
                     return child;
                 },
+                captureReceipt: (id) => {
+                    const observer = this.options.captureNativeReceipt
+                        ? this.options.captureNativeReceipt(id) : this.options.onSessionUpdate;
+                    if (observer)
+                        return (notice) => {
+                            if (!this.isTransportAvailable || this.sessions.get(driver.id) !== driver)
+                                return;
+                            try {
+                                observer(notice);
+                            }
+                            catch { /* An observer cannot affect a later turn. */ }
+                        };
+                },
                 update: (notice) => {
                     if (!this.isTransportAvailable)
                         return;
@@ -231,6 +267,12 @@ export class NativeConnection {
     forkSession(id, params = {}, options = {}) {
         return this.open('fork', id, params, options);
     }
+    nativePermissions(id) {
+        return this.session(id).nativePermissions();
+    }
+    applyNativePermissions(id, choice, options = {}) {
+        return this.run(() => this.session(id).applyNativePermissions(choice), options, 15_000);
+    }
     setConfigOption(id, option, value, options = {}) {
         return this.run(() => this.session(id).configure(option, value), options, 15_000);
     }
@@ -241,6 +283,7 @@ export class NativeConnection {
         const driver = this.session(id);
         if (this.listeners.has(id))
             throw unavailable();
+        this.verifyInput(driver, input);
         options.beforeDispatch?.();
         return this.run(async () => {
             this.listeners.set(id, listener ?? (() => { }));

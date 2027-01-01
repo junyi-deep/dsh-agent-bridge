@@ -23,6 +23,9 @@ export function withDshTeamPermissionPresentation(call, presentation) {
 /** Private absence of an answerer; a public policy returning null is malformed. */
 export const NO_EXTERNAL_POLICY = Symbol('no-external-approval-policy');
 // Kept on the local response only. The ACP SDK serializes just the protocol fields.
+// The answerer is local evidence. Never accept provenance from a wire option.
+const answerers = new WeakMap();
+export const permissionAnswerer = (reply) => answerers.get(reply);
 const withdrawSelection = Symbol('withdraw-selected-permission');
 const validateMachineSelection = Symbol('validate-machine-selection');
 /** A machine selection depends on the review evidence remaining valid until the wire reply. */
@@ -734,6 +737,8 @@ export function createAcpNativePermissionHandler(deps) {
         let denialReason;
         let presentation;
         const decide = async (init, decisionVia = 'native-question', writeFailure = 'cancel') => {
+            if (signal?.aborted && ['replaced', 'withdrawn', 'expired'].includes(signal.reason))
+                init = { outcome: 'cancelled', note: signal.reason };
             const ok = await append(createPermissionDecidedAudit({
                 requestId: id,
                 agentSessionId: params.sessionId,
@@ -745,6 +750,8 @@ export function createAcpNativePermissionHandler(deps) {
             if (!ok)
                 return writeFailure === 'ask' ? cancelled() : cancelForAuditFailure();
             const response = init.outcome === 'cancelled' ? cancelled() : { outcome: { outcome: 'selected', optionId: init.optionId } };
+            if (init.outcome === 'selected')
+                answerers.set(response, decisionVia);
             if (init.outcome === 'selected' && deps.audit) {
                 let withdrawal;
                 Object.defineProperty(response, withdrawSelection, {

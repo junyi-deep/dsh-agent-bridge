@@ -50,6 +50,7 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
+import { rememberedEffort } from '../../contract/model-effort.js';
 import { readObservedEvents } from '../composition/observation-events.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
@@ -179,7 +180,11 @@ export class HandoffPickerDefault {
         await agent.runMaintenance(async (signal) => {
             const env_1 = { stack: [], error: void 0, hasError: false };
             try {
-                const selected = await checkHandoffModel(this.ctx, target);
+                const current = agent.model.current();
+                const effort = target.reasoningEffort ?? (target.provider.startsWith('acp-') &&
+                    (target.provider !== current?.provider || target.model !== current.model)
+                    ? rememberedEffort(agent.session.snapshotEvents(), target) : undefined);
+                const selected = await checkHandoffModel(this.ctx, effort ? { ...target, reasoningEffort: effort } : target);
                 const observed = __addDisposableResource(env_1, await observeHandoffSession(this.ctx, agent.id, signal), false);
                 const events = await readObservedEvents(observed);
                 signal.throwIfAborted();

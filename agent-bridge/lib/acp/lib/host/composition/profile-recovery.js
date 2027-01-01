@@ -1,3 +1,4 @@
+import { hostText } from './host-locale.js';
 import { codexRestoreMessage } from '../../contract/recovery.mjs';
 import { stagePlanReplay } from './identified-plans.js';
 import { SessionId } from '@deepseek-ai/dsh-session/types';
@@ -78,20 +79,22 @@ export class ProfileRecovery {
     controlsChanged;
     sessionOf;
     warn;
+    root;
     inMemoryRecoveryRequired = new Map();
     inMemoryRecoveryStates = new Map();
-    constructor(sidecar, executionOwners, controlsChanged, sessionOf, warn) {
+    constructor(sidecar, executionOwners, controlsChanged, sessionOf, warn, root) {
         this.sidecar = sidecar;
         this.executionOwners = executionOwners;
         this.controlsChanged = controlsChanged;
         this.sessionOf = sessionOf;
         this.warn = warn;
+        this.root = root;
     }
     assertDispatchable(key) {
         const sharedFallback = this.executionOwners.getRecoveryFallback(key);
         if (sharedFallback !== undefined && sharedFallback.kind !== 'healthy')
             throw LlmError.fromFailure({
-                message: sharedFallback.detail ?? 'ACP session requires recovery before another prompt',
+                message: sharedFallback.detail ?? hostText(this.root, '请先核对上次操作，再恢复连接。', 'Check the previous operation before reconnecting.'),
                 code: 'ACP_RECOVERY_REQUIRED',
             });
         try {
@@ -99,13 +102,13 @@ export class ProfileRecovery {
         }
         catch (error) {
             throw LlmError.fromFailure({
-                message: 'ACP Host tool execution is still active; recovery must wait for it to settle',
+                message: hostText(this.root, 'DSH 工具仍在运行。请等待执行结束后再恢复。', 'DSH tools are still running. Wait for them to finish before recovery.'),
                 code: 'ACP_RECOVERY_REQUIRED',
             }, { cause: error });
         }
         if (this.inMemoryRecoveryRequired.has(key))
             throw LlmError.fromFailure({
-                message: 'ACP steering outcome requires explicit recovery before continuing',
+                message: hostText(this.root, '无法确认插话是否已送达。请先核对原线程。', 'Follow-up delivery unconfirmed. Check the original thread first.'),
                 code: 'ACP_RECOVERY_REQUIRED',
             });
     }
@@ -114,7 +117,7 @@ export class ProfileRecovery {
             dshSessionId: key,
             kind: 'outcome-unknown',
             cause: 'load-failed',
-            detail: 'ACP steering acceptance could not be confirmed; inspect the Agent session before retrying',
+            detail: hostText(this.root, '无法确认插话是否已送达。请先核对原线程。', 'Follow-up delivery unconfirmed. Check the original thread first.'),
             provider,
             updatedAt: Date.now(),
         };
@@ -149,11 +152,11 @@ export class ProfileRecovery {
             dshSessionId: sessionId,
             kind: 'outcome-unknown',
             cause: 'load-failed',
-            detail: 'ACP steering acceptance could not be confirmed; inspect the Agent session before retrying',
+            detail: hostText(this.root, '无法确认插话是否已送达。请先核对原线程。', 'Follow-up delivery unconfirmed. Check the original thread first.'),
             updatedAt,
         };
     }
-    async block(sessionId, state, binding, errorCode = 'ACP_RECONCILIATION_REQUIRED', userMessage = state.detail ?? 'ACP session requires recovery before another prompt') {
+    async block(sessionId, state, binding, errorCode = 'ACP_RECONCILIATION_REQUIRED', userMessage = state.detail ?? hostText(this.root, '请先核对上次操作，再恢复连接。', 'Check the previous operation before reconnecting.')) {
         const recovery = {
             dshSessionId: sessionId,
             ...state,
@@ -170,7 +173,7 @@ export class ProfileRecovery {
         catch (error) {
             this.remember(recovery);
             throw LlmError.fromFailure({
-                message: `ACP recovery state could not be persisted: ${error instanceof Error ? error.message : String(error)}`,
+                message: hostText(this.root, '恢复状态未能保存。请检查本机存储。', 'Could not save recovery status. Check local storage.'),
                 code: 'ACP_RECOVERY_STATE_UNAVAILABLE',
             });
         }
@@ -232,7 +235,7 @@ export class ProfileRecovery {
         }
         catch (error) {
             throw LlmError.fromFailure({
-                message: 'ACP Host tool execution is still active; wait for it to settle before recovery',
+                message: hostText(this.root, 'DSH 工具仍在运行。请等待执行结束后再恢复。', 'DSH tools are still running. Wait for them to finish before recovery.'),
                 code: 'ACP_RECOVERY_REQUIRED',
             }, { cause: error });
         }

@@ -4,7 +4,6 @@
  */
 /// <reference types="node" />
 import os from 'node:os';
-import { errorMessage } from '@deepseek-ai/dsh-error';
 import { acpRouteNames, disambiguateModelLabels } from '../../contract/model-labels.js';
 import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { acpProbeConfigKey, acpProbeFresh } from '../../domain/session/agent-config.js';
@@ -18,7 +17,6 @@ import { AcpClientConnection } from '../../protocol/v1/connection.js';
 import { AcpClientError } from '../../protocol/v1/errors.js';
 import { providerFailureHint } from '../../protocol/v1/request-error.js';
 import { ACP_CURRENT_CONFIG_MODEL_ID, acpDeclaredModelRoute, acpModelConfigOption, acpModelSelection, } from '../../contract/model-selection.js';
-import { redactSecretText } from '../../domain/observability/redaction.js';
 /** Resolve ACP thought-level metadata into DSH's adapter-owned reasoning shape. */
 export function reasoningInfoFromConfigOptions(configOptions) {
     const choices = reasoningChoices(configOptions);
@@ -61,6 +59,11 @@ export function probeModels(provider, configOptions) {
         return [{ provider, id: ACP_CURRENT_CONFIG_MODEL_ID, name: acpRouteNames.en.agentCurrentConfiguration }];
     return disambiguateModelLabels(models);
 }
+function unverified(models) {
+    return models.map(model => ({
+        ...model, badge: { tone: 'warning', text: { en: 'Incomplete model list', zh: '目录不完整' } },
+    }));
+}
 /** A missing model is conclusive only for a fresh catalog from the actual reviewer's verified launch. */
 export function checkedReviewModels(agent, profile, snapshot) {
     if (snapshot?.result.kind === 'ok' &&
@@ -79,51 +82,26 @@ export function supportsNamedModelSwitch(result, profile) {
     return (result.agentCapabilities?.loadSession === true &&
         supportsAgentManagedModels(result.agentInfo?.name, profile) &&
         option !== undefined &&
+        option.description !== 'Incomplete model list' &&
         option.options.some((entry) => 'options' in entry
             ? entry.options.some((item) => item.value === option.currentValue)
             : entry.value === option.currentValue));
 }
-/** Limit model picker errors to the first redacted line. */
-export function boundedProbeDiagnostic(value) {
-    const firstLine = redactSecretText(value).split(/\r?\n/, 1)[0]?.trim() ?? '';
-    return firstLine.length > 240 ? `${firstLine.slice(0, 237)}...` : firstLine;
-}
-/** The UI translates the failure kind. Other hosts can show the English fallback. */
-function acpProbeFailure(error, config) {
-    const phase = error instanceof AcpClientError ? error.probePhase : undefined;
-    const wrap = (kind, message) => ({
-        kind,
-        error: LlmError.fromFailure({ message, code: 'ACP_PROBE_FAILED' }, { cause: error }),
-        phase,
-    });
-    if (error instanceof AcpClientError) {
-        const ref = ` [${error.correlationId}]`;
-        if (error.providerCode)
-            return wrap(error.providerCode, providerFailureHint(error.providerCode, false) + ref);
-        switch (error.kind) {
-            case 'spawn-failure':
-                return wrap(error.kind, `Cannot start ACP agent command "${config.command}" (not found or not executable). Check its command and arguments in Agent Bridge settings${ref}`);
-            case 'auth_required': {
-                const hint = config.loginHint === undefined ? 'sign in with the agent CLI' : `run \`${config.loginHint}\``;
-                return wrap(error.kind, `ACP agent "${config.command}" requires authentication. ${hint}, then re-check it in Agent Bridge settings${ref}`);
-            }
-            case 'resource-exhausted':
-                return wrap(error.kind, `ACP agent "${config.command}" reported resource or usage quota exhaustion: ${boundedProbeDiagnostic(error.message) || 'resource exhausted'}${ref}`);
-            case 'timeout':
-                return wrap(error.kind, `ACP agent "${config.command}" did not answer initialization or session configuration discovery before the probe timeout. Verify the command, then re-check it in Agent Bridge settings${ref}`);
-            case 'aborted':
-                return wrap(error.kind, `ACP agent probe for "${config.command}" was cancelled${ref}`);
-            case 'crash':
-                return wrap(error.kind, `The Agent disconnected during model discovery. Check its connection in Agent Bridge settings.${ref}`);
-            case 'protocol-error':
-                return wrap(error.kind, `ACP agent probe protocol error: ${boundedProbeDiagnostic(error.message) || 'invalid ACP response'}${ref}`);
-        }
-    }
-    const message = typeof error === 'string' ||
-        (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string')
-        ? errorMessage(error)
-        : '';
-    return wrap('protocol-error', `ACP agent probe for "${config.command}" failed: ${boundedProbeDiagnostic(message) || 'invalid ACP response'}`);
+// Rebuild cached feedback from the classified failure. Launch commands,
+// stderr, service responses and correlation ids stay out of the picker.
+function probeError(kind, locale) {
+    const zh = /^zh(?:[-_]|$)/i.test(locale ?? '');
+    const hints = {
+        'spawn-failure': ['无法启动内核。请检查安装、命令和执行权限。', 'Cannot start the kernel. Check the installation, command and execute permissions.'],
+        auth_required: ['无法读取模型。请在内核设置中登录后再刷新。', 'Cannot load models. Sign in through kernel settings and refresh.'],
+        'resource-exhausted': ['无法读取模型。请核对账号额度后再刷新。', 'Cannot load models. Check the account quota and refresh.'],
+        timeout: ['读取模型超时。请检查内核连接后再刷新。', 'Model discovery timed out. Check the kernel connection and refresh.'],
+        aborted: ['模型检查已取消。', 'Model check cancelled.'],
+        crash: ['读取模型时内核已断开。请检查连接并刷新。', 'Disconnected while loading models. Check the connection and refresh.'],
+        'protocol-error': ['无法读取模型。请检查内核版本与连接后再刷新。', 'Could not load models. Check the kernel version and connection, then refresh.'],
+    };
+    const message = providerFailureHint(kind, zh) || (hints[kind] ?? hints['protocol-error'])[zh ? 0 : 1];
+    return LlmError.fromFailure({ message, code: 'ACP_PROBE_FAILED' });
 }
 /** A send can race background discovery. Its exact row has priority over
  * passive picker metadata. Cancelling a send never cancels another session. */
@@ -231,8 +209,8 @@ export class AcpStubAdapter extends LlmAdapter {
                 return cached.result.models;
             const catalog = this.lastGoodCatalog.get(provider);
             if (catalog?.key === key)
-                return catalog.models;
-            throw cached.result.error;
+                return unverified(catalog.models);
+            throw probeError(cached.result.failureKind, this.options.locale?.());
         }
         const pending = this.inflight.get(provider);
         if (pending !== undefined && pending.key === key)
@@ -285,7 +263,7 @@ export class AcpStubAdapter extends LlmAdapter {
             code: 'ACP_STUB_ROUTE',
         });
     }
-    /** Drop probe outcomes and retained catalogs so an explicit re-check starts fresh. */
+    /** Drop the probe. Single-route retries keep that generation's last verified display copy. */
     invalidateProbe(provider) {
         if (provider === undefined) {
             for (const item of this.inflight.values())
@@ -300,7 +278,7 @@ export class AcpStubAdapter extends LlmAdapter {
         this.inflight.delete(provider);
         this.preferred.delete(provider);
         this.cache.delete(provider);
-        this.lastGoodCatalog.delete(provider);
+        // Keep only a matching generation for display if this refresh fails.
     }
     /** A saved profile can replace a running launch under the same route. */
     probeInFlight(provider, key) {
@@ -330,12 +308,17 @@ export class AcpStubAdapter extends LlmAdapter {
     async probeAndCache(provider, config, key, signal, queue, partial) {
         const publish = (probe) => {
             signal.throwIfAborted();
-            const models = probeModels(provider, probe.configOptions);
+            const partial = config.nativeKernel === 'codex' &&
+                acpModelConfigOption(probe.configOptions)?.description === 'Incomplete model list';
+            const previous = partial && this.currentCatalog(provider);
+            const discovered = probeModels(provider, probe.configOptions);
+            const models = partial ? unverified(previous ? previous.models : discovered) : discovered;
             const entry = {
                 key,
                 at: Date.now(),
                 result: {
                     kind: 'ok',
+                    ...(partial && { partial: true }),
                     models,
                     authMethods: probe.authMethods,
                     agentInfo: probe.agentInfo,
@@ -356,6 +339,8 @@ export class AcpStubAdapter extends LlmAdapter {
                 },
             };
             this.cache.set(provider, entry);
+            if (partial)
+                return models;
             const probed = probe.agentInfo?.name === 'OpenCode' && entry.result.modelConfigOptions === undefined
                 ? acpModelConfigOption(entry.result.configOptions)?.currentValue
                 : undefined;
@@ -417,7 +402,7 @@ export class AcpStubAdapter extends LlmAdapter {
                 },
                 onPreferredModelOptions: (model, options) => {
                     const current = this.cache.get(provider);
-                    if (signal.aborted || current?.key !== key || current.result.kind !== 'ok')
+                    if (signal.aborted || current?.key !== key || current.result.kind !== 'ok' || current.result.partial)
                         return;
                     const result = current.result;
                     const modelConfigOptions = {
@@ -440,7 +425,12 @@ export class AcpStubAdapter extends LlmAdapter {
         }
         catch (error) {
             signal.throwIfAborted();
-            const failure = acpProbeFailure(error, config);
+            const kind = error instanceof AcpClientError ? error.providerCode ?? error.kind : 'protocol-error';
+            const failure = {
+                kind,
+                phase: error instanceof AcpClientError ? error.probePhase : undefined,
+                error: probeError(kind, this.options.locale?.()),
+            };
             if (failure.kind === 'auth_required' && this.lastGoodCatalog.get(provider)?.key === key)
                 this.lastGoodCatalog.delete(provider);
             this.cache.set(provider, {
@@ -450,8 +440,8 @@ export class AcpStubAdapter extends LlmAdapter {
             });
             const catalog = this.lastGoodCatalog.get(provider);
             if (catalog?.key === key) {
-                warn(`probe refresh failed for "${provider}" (${failure.error.message}); preserving previous verified model catalog`);
-                return catalog.models;
+                warn(failure.error.message);
+                return unverified(catalog.models);
             }
             throw failure.error;
         }
@@ -461,7 +451,7 @@ export class AcpStubAdapter extends LlmAdapter {
                     await preparation.cleanup();
                 }
                 catch (error) {
-                    warn(`probe runtime cleanup failed for "${provider}" (${error instanceof Error ? error.message : String(error)}); the disposable probe root may linger until the next probe sweep`);
+                    warn(`Model discovery cleanup incomplete.`);
                 }
             }
         }

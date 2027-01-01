@@ -21,6 +21,9 @@ export class SessionControls {
         this.profileId = profileId;
         this.access = access;
     }
+    text(zh, en) {
+        return /^zh(?:[-_]|$)/i.test(this.access.locale?.() ?? '') ? zh : en;
+    }
     /** Retain the identity of an explicit choice only while this owner and live ACP binding still confirm it. */
     confirmedNativeMode(sessionId, runtime, binding, ownMemberChoice) {
         const choice = this.confirmedModes.get(sessionId);
@@ -91,13 +94,13 @@ export class SessionControls {
         signal?.throwIfAborted();
         if (this.access.storage === undefined)
             throw LlmError.fromFailure({
-                message: 'This member mode cannot be changed',
+                message: this.text('无法更改该成员的模式。', 'Cannot change this member mode.'),
                 code: 'ACP_SESSION_OPTIONS_READ_ONLY',
             });
         await this.serializeSessionControlWrite(sessionId, async (owner) => {
             if (expected !== undefined && owner !== expected.owner)
                 throw LlmError.fromFailure({
-                    message: 'Session owner changed before its mode could be saved',
+                    message: this.text('会话归属已变化，模式未保存。请核对成员。', 'Chat ownership changed. Mode unsaved. Check the member.'),
                     code: 'ACP_SESSION_OPTIONS_READ_ONLY',
                 });
             const current = await this.readAgentSessionSnapshotView(sessionId);
@@ -106,24 +109,24 @@ export class SessionControls {
                 currentChoice === undefined ||
                 (expected !== undefined && !sameOptionWrite(currentChoice.write, expected.write)))
                 throw LlmError.fromFailure({
-                    message: 'This member mode cannot be changed',
+                    message: this.text('无法更改该成员的模式。', 'Cannot change this member mode.'),
                     code: 'ACP_SESSION_OPTIONS_READ_ONLY',
                 });
             if (this.access.handoffPending(sessionId) || this.access.running?.(sessionId) === true)
                 throw LlmError.fromFailure({
-                    message: 'Member started running; retry after it settles',
+                    message: this.text('成员已开始运行，请等待空闲后再试。', 'Member started running. Try again when idle.'),
                     code: 'ACP_SESSION_OPTIONS_READ_ONLY',
                 });
             const binding = await this.access.storage.readLatestBinding(sessionId);
             if (binding?.status !== 'ok' || binding.binding.provider !== `acp-${this.profileId}`)
                 throw LlmError.fromFailure({
-                    message: 'The original ACP binding is unavailable',
+                    message: this.text('原会话绑定不可用，请先恢复连接。', 'Original chat unavailable. Reconnect first.'),
                     code: 'ACP_BINDING_UNAVAILABLE',
                 });
             const currentRuntime = this.access.runtime(sessionId);
             if (currentRuntime?.isBusy || (current.freshness === 'stale' && currentRuntime !== undefined))
                 throw LlmError.fromFailure({
-                    message: 'Member started running; retry after it settles',
+                    message: this.text('成员已开始运行，请等待空闲后再试。', 'Member started running. Try again when idle.'),
                     code: 'ACP_SESSION_OPTIONS_READ_ONLY',
                 });
             if (currentRuntime !== undefined)
@@ -131,7 +134,7 @@ export class SessionControls {
             this.assertSessionOwner(sessionId, owner);
             if (this.access.running?.(sessionId) === true)
                 throw LlmError.fromFailure({
-                    message: 'Session started running; retry after it settles',
+                    message: this.text('会话已开始运行，请等待空闲后再试。', 'Chat started running. Try again when idle.'),
                     code: 'ACP_SESSION_OPTIONS_READ_ONLY',
                 });
             const intent = { bindingKey: modeIntentBindingKey(binding.binding), modeId };
@@ -193,17 +196,17 @@ export class SessionControls {
         if (runtime !== undefined)
             return this.liveAgentSessionSnapshot(sessionId, runtime);
         if (this.access.storage === undefined)
-            throw LlmError.fromFailure({ message: 'ACP sidecar is unavailable', code: 'ACP_BINDING_UNAVAILABLE' });
+            throw LlmError.fromFailure({ message: this.text('无法读取会话设置，请检查本机存储。', 'Cannot read chat settings. Check local storage.'), code: 'ACP_BINDING_UNAVAILABLE' });
         const lookup = await this.access.storage.readLatestBinding(sessionId);
         if (lookup?.status !== 'ok')
             throw LlmError.fromFailure({
-                message: 'No established ACP Agent session is available',
+                message: this.text('尚未建立会话连接，请检查内核。', 'No active connection. Check the kernel.'),
                 code: 'ACP_SESSION_UNAVAILABLE',
             });
         const snapshot = await this.access.storage.readOptionSnapshot(sessionId);
         if (snapshot === undefined)
             throw LlmError.fromFailure({
-                message: 'No last-known Agent session controls are available',
+                message: this.text('尚无已确认的内核设置，请检查连接。', 'No verified kernel settings. Check the connection.'),
                 code: 'ACP_SESSION_OPTIONS_UNAVAILABLE',
             });
         const configOptions = snapshot.options.map((option) => typeof option.value === 'boolean'
@@ -277,7 +280,7 @@ export class SessionControls {
             const runtime = this.access.runtime(sessionId);
             if (runtime === undefined || this.access.handoffPending(sessionId))
                 throw LlmError.fromFailure({
-                    message: 'Agent session is not live or is currently running',
+                    message: this.text('会话未连接或正在运行，请连接并等待空闲。', 'Chat offline or busy. Connect and wait until idle.'),
                     code: 'ACP_SESSION_OPTIONS_READ_ONLY',
                 });
             this.assertRuntime(sessionId, runtime);
@@ -287,7 +290,7 @@ export class SessionControls {
             const selectionBindingBefore = selectionBeforeWrite === undefined ? undefined : await this.readBindingForUserMode(sessionId);
             if (selectionBeforeWrite !== undefined && selectionBindingBefore === undefined)
                 throw LlmError.fromFailure({
-                    message: 'The ACP session binding is unavailable for this mode change',
+                    message: this.text('当前会话无法更改模式，请先检查连接。', 'Cannot change modes. Check the connection first.'),
                     code: 'ACP_BINDING_UNAVAILABLE',
                 });
             this.assertRuntime(sessionId, runtime);
@@ -300,12 +303,12 @@ export class SessionControls {
             if (request.kind === 'mode') {
                 if (runtime.setMode === undefined)
                     throw LlmError.fromFailure({
-                        message: 'This Agent does not expose mode controls',
+                        message: this.text('当前内核不支持更改模式。', 'This kernel cannot change modes.'),
                         code: 'ACP_CONFIG_UNSUPPORTED',
                     });
                 if (runtime.modes === undefined || !runtime.modes.availableModes.some((mode) => mode.id === request.id))
                     throw LlmError.fromFailure({
-                        message: `Agent mode "${request.id}" is not available`,
+                        message: this.text('所选模式不可用，请重新选择。', 'Selected mode unavailable. Choose again.'),
                         code: 'ACP_CONFIG_UNSUPPORTED',
                     });
                 await runtime.setMode(request.id, undefined, beforeDispatch);
@@ -314,24 +317,24 @@ export class SessionControls {
                 const option = runtime.configOptions?.find((candidate) => candidate.id === request.id);
                 if (option === undefined || isAcpModelOrReasoningOption(option)) {
                     throw LlmError.fromFailure({
-                        message: 'Model and reasoning controls are managed by the DSH model picker',
+                        message: this.text('请在 DSH 模型菜单中设置模型和推理强度。', 'Use the DSH model picker to change models and reasoning effort.'),
                         code: 'ACP_CONFIG_UNSUPPORTED',
                     });
                 }
                 if (option.type === 'select' &&
                     (typeof request.value !== 'string' || !acpSelectValues(option).has(request.value)))
                     throw LlmError.fromFailure({
-                        message: `Agent option "${request.id}" does not allow that value`,
+                        message: this.text('内核不支持此设置值，请重新选择。', 'Unsupported setting. Choose another value.'),
                         code: 'ACP_CONFIG_UNSUPPORTED',
                     });
                 if (option.type === 'boolean' && typeof request.value !== 'boolean')
                     throw LlmError.fromFailure({
-                        message: `Agent option "${request.id}" expects a boolean`,
+                        message: this.text('此设置仅支持开启或关闭。', 'This setting accepts on or off only.'),
                         code: 'ACP_CONFIG_UNSUPPORTED',
                     });
                 if (runtime.setConfigOption === undefined)
                     throw LlmError.fromFailure({
-                        message: 'This Agent does not expose session controls',
+                        message: this.text('内核未提供会话设置。', 'No chat settings are available for this kernel.'),
                         code: 'ACP_CONFIG_UNSUPPORTED',
                     });
                 await runtime.setConfigOption(request.id, request.value, undefined, beforeDispatch);
@@ -340,7 +343,7 @@ export class SessionControls {
             await this.access.persistSnapshot(sessionId, runtime);
             if (!confirmsAgentOption(runtime, request))
                 throw LlmError.fromFailure({
-                    message: 'The Agent did not confirm the selected setting',
+                    message: this.text('内核未确认所选设置，请核对当前值。', 'Setting unconfirmed. Check the current value.'),
                     code: 'ACP_CONFIG_SYNC_FAILED',
                 });
             if (selectionBeforeWrite !== undefined) {
@@ -348,7 +351,7 @@ export class SessionControls {
                 if (bindingAfter === undefined ||
                     modeIntentBindingKey(bindingAfter) !== modeIntentBindingKey(selectionBindingBefore))
                     throw LlmError.fromFailure({
-                        message: 'The ACP session binding changed while saving its mode',
+                        message: this.text('保存模式时会话绑定已变化，请核对当前值。', 'Connection changed while saving the mode. Check the current value.'),
                         code: 'ACP_BINDING_UNAVAILABLE',
                     });
                 this.rememberConfirmedUserMode(sessionId, runtime, selectionBeforeWrite, bindingAfter);
@@ -628,7 +631,7 @@ export class SessionControls {
     assertAdmission(owner) {
         if (!this.admitsOwner(owner))
             throw LlmError.fromFailure({
-                message: 'Agent session controls are closing',
+                message: this.text('正在关闭内核会话设置，请稍后刷新。', 'Chat settings are closing. Refresh later.'),
                 code: 'ACP_SESSION_OPTIONS_READ_ONLY',
             });
     }
@@ -646,7 +649,7 @@ export class SessionControls {
     assertSessionOwner(sessionId, owner) {
         if (this.access.sessionOwner(sessionId) !== owner)
             throw LlmError.fromFailure({
-                message: 'Agent session owner changed before its controls could be written',
+                message: this.text('会话归属已变化，设置未保存。请核对账号。', 'Chat ownership changed. Settings unsaved. Check the account.'),
                 code: 'ACP_SESSION_OPTIONS_READ_ONLY',
             });
     }
@@ -655,7 +658,7 @@ export class SessionControls {
         const owner = this.access.sessionOwner(sessionId);
         if (this.access.runtime(sessionId) !== runtime || (owner !== undefined && this.access.owner(runtime) !== owner))
             throw LlmError.fromFailure({
-                message: 'Agent session owner changed while configuring its controls',
+                message: this.text('设置期间会话归属已变化，请核对当前值。', 'Chat ownership changed. Check the current settings.'),
                 code: 'ACP_SESSION_OPTIONS_READ_ONLY',
             });
     }
@@ -667,7 +670,7 @@ export class SessionControls {
             this.access.running?.(sessionId) === true ||
             (owner !== undefined && this.access.owner(runtime) !== owner))
             throw LlmError.fromFailure({
-                message: 'Agent session changed or started running; retry after it settles',
+                message: this.text('会话已变化或正在运行。请等待空闲后再更改设置。', 'Chat changed or busy. Wait until idle before changing settings.'),
                 code: 'ACP_SESSION_OPTIONS_READ_ONLY',
             });
     }

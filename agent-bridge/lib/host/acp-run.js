@@ -15,7 +15,7 @@ var accountKernel = z.enum(["claude", "codex"]);
 var provider = z.enum(["isolated", "kimi", "kimi-global", "cc-switch"]);
 var route = z.enum(["acp", "native"]);
 var profileID = z.string().regex(/^p-[0-9a-f-]{36}$/);
-var action = z.enum(["install", "update", "uninstall", "login", "diagnose", "status"]);
+var action = z.enum(["install", "update", "rollback", "uninstall", "login", "diagnose", "status"]);
 var id = z.union([z.literal("default"), z.uuid()]);
 var revision = z.union([z.literal("initial"), z.string().regex(/^[0-9a-f]{64}$/)]);
 var expectedManagerState = {
@@ -32,6 +32,8 @@ var managerRequest = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list"), accounts: z.enum(["ensure", "refresh"]).optional() }),
   z.strictObject({
     action: z.union([action, z.literal("cancel")]),
+    accountId: id.optional(),
+    selectAfter: z.boolean().optional(),
     kernel: kernelId,
     ...expectedManagerState
   }),
@@ -44,6 +46,7 @@ var managerRequest = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("route"), kernel: accountKernel, route, ...expectedManagerState }),
   z.strictObject({
     action: z.literal("add"),
+    purpose: z.enum(["login", "loginAndSelect"]).optional(),
     kernel: accountKernel,
     provider,
     ...profile,
@@ -62,26 +65,71 @@ var managerRequest = z.discriminatedUnion("action", [
     id: z.uuid(),
     ...expectedManagerState
   }),
+  z.strictObject({
+    action: z.literal("editSource"),
+    kernel: accountKernel,
+    id: z.uuid(),
+    model: profile.model.unwrap(),
+    keyEnv: profile.keyEnv.unwrap(),
+    ...expectedManagerState
+  }),
+  z.strictObject({
+    action: z.literal("changedIdentity"),
+    kernel: accountKernel,
+    id,
+    ...expectedManagerState
+  }),
   z.strictObject({ action: z.literal("select"), kernel: accountKernel, id, ...expectedManagerState })
 ]);
 var account = z.strictObject({ id, provider: z.union([z.literal("default"), provider]), ...profile });
+var auth = z.enum(["unknown", "signed-in", "signed-out", "configured"]);
+var quotaReport = z.strictObject({
+  at: z.int().positive(),
+  windows: z.array(
+    z.strictObject({
+      remaining: z.number().min(0).max(100),
+      minutes: z.int().positive(),
+      reset: z.int().positive().optional()
+    })
+  ).max(8)
+});
 var row = z.strictObject({
+  checked: z.strictObject({ id, auth }).optional(),
+  quota: quotaReport.optional(),
   profileId: profileID.optional(),
   profiles: z.array(z.strictObject({ id: profileID, account: id, route, disabled: z.boolean() })).optional(),
   kernel: kernelId,
   installation: z.enum(["managed", "external", "missing"]),
   version: z.string().max(48).optional(),
   route,
-  auth: z.enum(["unknown", "signed-in", "signed-out", "configured"]),
+  auth,
   network: z.enum(["unknown", "ok", "failed"]),
   detail: z.string().max(300).optional(),
   busy: action.optional(),
+  disabled: z.boolean().optional(),
+  rollback: z.string().optional(),
+  repair: z.boolean().optional(),
+  ownershipUnknown: z.boolean().optional(),
+  externalPending: z.boolean().optional(),
+  identityKnown: z.boolean().optional(),
+  discovering: z.boolean().optional(),
+  catalog: z.boolean().optional(),
+  permissions: z.enum(["unknown", "readable"]).optional(),
+  elapsedMs: z.number().nonnegative().optional(),
   checkingAccount: z.boolean().optional(),
   accounts: z.array(account).max(32),
   active: id,
   revision
 });
 var managerView = z.strictObject({
+  activity: z.strictObject({
+    revision: z.string().regex(/^[a-f0-9]{64}$/),
+    running: z.int().nonnegative(),
+    queued: z.int().nonnegative(),
+    jobs: z.int().nonnegative(),
+    members: z.int().nonnegative()
+  }).optional(),
+  disabledCustom: z.array(z.strictObject({ id: z.string(), name: z.string() })).optional(),
   discovering: z.boolean().optional(),
   rows: z.array(row).max(5),
   error: z.string().max(300).optional()
@@ -137,9 +185,12 @@ function managerRoot() {
   const local = process.platform === "win32" && process.env.LOCALAPPDATA;
   return join(local && isAbsolute(local) ? local : join(homedir(), ".local", "share"), "dsh-agent-bridge");
 }
+var generation = z3.strictObject({ id: z3.uuid(), version: z3.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,10}$/) }).optional();
 var stateSchema = z3.strictObject({
   revision: z3.uuid().optional(),
-  installed: z3.strictObject({ id: z3.uuid(), version: z3.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,10}$/) }).optional()
+  installed: generation,
+  rollback: generation,
+  externalPending: z3.boolean().optional()
 });
 function directory(path, create = false) {
   if (!isAbsolute(path)) throw new ManagerError(invalid);
@@ -177,6 +228,8 @@ var selection = z4.strictObject({
   accounts: z4.array(account).min(1).max(32),
   route: z4.enum(["native", "acp"]),
   revision: z4.uuid().optional(),
+  disabled: z4.boolean().optional(),
+  recipients: z4.record(z4.string(), z4.string().regex(/^[a-f0-9]{64}$/)).optional(),
   excluded: z4.array(
     z4.strictObject({
       account: z4.union([z4.literal("default"), z4.uuid()]),
@@ -256,11 +309,16 @@ import { isAbsolute as isAbsolute4, join as join4, relative } from "node:path";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { basename, isAbsolute as isAbsolute2, posix, win32 } from "node:path";
-var bridges = /* @__PURE__ */ new Map([
-  ["claude-agent-acp", { cli: "claude", variable: "CLAUDE_CODE_EXECUTABLE" }],
-  ["codex-acp", { cli: "codex", variable: "CODEX_PATH" }],
-  ["pi-acp", { cli: "pi", variable: "PI_ACP_PI_COMMAND" }]
-]);
+
+// src/shared/kernel-engine.ts
+var bundledCommands = {
+  "claude-agent-acp": { cli: "claude", variable: "CLAUDE_CODE_EXECUTABLE" },
+  "codex-acp": { cli: "codex", variable: "CODEX_PATH" },
+  "pi-acp": { cli: "pi", variable: "PI_ACP_PI_COMMAND" }
+};
+
+// src/host/local-agents.ts
+var bridges = new Map(Object.entries(bundledCommands));
 function value(env, name, windows2 = process.platform === "win32") {
   if (!windows2) return env[name];
   const key = Object.keys(env).find((k) => k.toUpperCase() === name);
@@ -471,7 +529,10 @@ var selection2 = mode && mode.account !== "default" ? {
   route: mode.route,
   accounts: [account.parse(JSON.parse(metadata ?? "null"))]
 } : void 0;
-var runtime = mode || !override ? kernelRuntime(kernel, void 0, mode?.account ?? "default", selection2) : void 0;
+var runtime = !override ? kernelRuntime(kernel, void 0, mode?.account ?? "default", selection2) : mode ? {
+  ...accountRuntime(kernel, managerRoot(), selection2 ?? initialChoice(kernel), mode.account),
+  executable: void 0
+} : void 0;
 var cli = override ? await findCli(bridge, process.env) : runtime?.executable ?? await external(kernel, process.env);
 if (!cli) throw new Error("Local CLI not found: " + bridge.cli);
 if (mode && runtime) {

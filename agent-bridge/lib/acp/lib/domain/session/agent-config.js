@@ -36,6 +36,6 @@ export const ACP_PROBE_CACHE_ERROR_TTL_MS = 30_000;
 export function acpProbeFresh(entry, key, now) {
     if (entry.key !== key)
         return false;
-    const ttl = entry.result.kind === 'ok' ? ACP_PROBE_CACHE_OK_TTL_MS : ACP_PROBE_CACHE_ERROR_TTL_MS;
+    const ttl = entry.result.kind === 'ok' && !entry.result.partial ? ACP_PROBE_CACHE_OK_TTL_MS : ACP_PROBE_CACHE_ERROR_TTL_MS;
     return now - entry.at < ttl;
 }

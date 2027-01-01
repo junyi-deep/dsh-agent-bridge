@@ -1,6 +1,6 @@
 export const acpRouteNames = {
-    en: { agentCurrentConfiguration: 'Agent current configuration', agentManagedModel: 'Agent-managed model' },
-    zh: { agentCurrentConfiguration: 'Agent 当前配置', agentManagedModel: '由 Agent 管理模型' },
+    en: { agentCurrentConfiguration: 'Follow kernel default', agentManagedModel: 'Follow kernel default' },
+    zh: { agentCurrentConfiguration: '跟随内核默认', agentManagedModel: '跟随内核默认' },
 };
 /** Apply display-only disambiguation after flattening ACP model options.
  * Identity (`id`) and the option value are never changed and names from

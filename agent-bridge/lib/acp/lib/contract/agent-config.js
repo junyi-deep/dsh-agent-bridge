@@ -26,9 +26,8 @@ export function acpAgentIdFromRoute(provider) {
     const id = provider.slice(ACP_ROUTE_PREFIX.length);
     return ACP_AGENT_ID_PATTERN.test(id) ? id : undefined;
 }
-export function profileDisplayName({ name, nativeKernel }) {
-    const protocol = nativeKernel === 'claude' ? 'Stream JSON' : nativeKernel === 'codex' ? 'App Server' : 'ACP';
-    return name + ' · ' + protocol;
+export function profileDisplayName({ name }) {
+    return name;
 }
 /** Identity of a probe result. Labels, login guidance and environment ordering do not change the launch. */
 export function acpProbeConfigKey(config) {

@@ -65,6 +65,8 @@ export function auditTimelineRowOf(entry) {
                     : data['reviewAgent'] === 'opencode'
                         ? `OpenCode · ${String(data['model'])}`
                         : data['model']);
+                if (subject && typeof data['totalTokens'] === 'number' && Number.isSafeInteger(data['totalTokens']))
+                    subject = boundedAuditSubject(`${subject} · ${data['totalTokens']} tokens`);
                 status = data['status'] === 'unknown' ? 'review-effect-unknown' : boundedAuditSubject(data['status']);
                 if (status === 'high' ||
                     status === 'review-effect-unknown' ||
@@ -96,6 +98,8 @@ export function auditTimelineRowOf(entry) {
             else
                 subject = boundedAuditSubject(data['toolCallId']);
             status = boundedAuditSubject(data['phase'] === 'decided' ? data['outcome'] : undefined);
+            if (status === 'cancelled' && ['replaced', 'withdrawn', 'expired'].includes(String(data['note'])))
+                status = String(data['note']);
             if (status === 'selected') {
                 if (data['decisionVia'] === 'devin-ai')
                     summaryCode = 'permission.ai-decided';

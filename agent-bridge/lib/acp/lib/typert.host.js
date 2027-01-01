@@ -425,6 +425,8 @@ const dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_result$schema = () 
   'name': z.string().readonly(),
   'description': z.string().readonly(),
   'inputHint': z.string().readonly().optional(),
+  'skillSource': z.string().readonly().optional(),
+  'ambiguous': z.boolean().readonly().optional(),
 })).readonly(),
 }).readonly().optional(),
   'approvalReview': z.union([z.object({
@@ -528,6 +530,8 @@ const dsh_agent_bridge_protocol_bridgeAcp_agentSessionFollow_result$schema = () 
   'name': z.string().readonly(),
   'description': z.string().readonly(),
   'inputHint': z.string().readonly().optional(),
+  'skillSource': z.string().readonly().optional(),
+  'ambiguous': z.boolean().readonly().optional(),
 })).readonly(),
 }).readonly().optional(),
   'approvalReview': z.union([z.object({
@@ -633,6 +637,8 @@ const dsh_agent_bridge_protocol_bridgeAcp_agentSessionSnapshot_result$schema = (
   'name': z.string().readonly(),
   'description': z.string().readonly(),
   'inputHint': z.string().readonly().optional(),
+  'skillSource': z.string().readonly().optional(),
+  'ambiguous': z.boolean().readonly().optional(),
 })).readonly(),
 }).readonly().optional(),
   'approvalReview': z.union([z.object({
@@ -1249,6 +1255,8 @@ const dsh_agent_bridge_protocol_bridgeAcp_setAgentSessionOption_result$schema = 
   'name': z.string().readonly(),
   'description': z.string().readonly(),
   'inputHint': z.string().readonly().optional(),
+  'skillSource': z.string().readonly().optional(),
+  'ambiguous': z.boolean().readonly().optional(),
 })).readonly(),
 }).readonly().optional(),
   'approvalReview': z.union([z.object({
@@ -1367,6 +1375,8 @@ const dsh_agent_bridge_protocol_bridgeAcp_setTeamMemberMode_result$schema = () =
   'name': z.string().readonly(),
   'description': z.string().readonly(),
   'inputHint': z.string().readonly().optional(),
+  'skillSource': z.string().readonly().optional(),
+  'ambiguous': z.boolean().readonly().optional(),
 })).readonly(),
 }).readonly().optional(),
   'approvalReview': z.union([z.object({
@@ -1510,6 +1520,7 @@ let dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0$schema$value
 const dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamMembers_parameter_0$schema$value ??= z.string())
 let dsh_agent_bridge_protocol_bridgeAcp_teamMembers_result$schema$value
 const dsh_agent_bridge_protocol_bridgeAcp_teamMembers_result$schema = () => (dsh_agent_bridge_protocol_bridgeAcp_teamMembers_result$schema$value ??= z.array(z.object({
+  'settlement': z.union([z.literal("completed"), z.literal("error"), z.literal("unknown"), z.literal("aborted")]).readonly().optional(),
   'profileId': z.union([z.literal(null), z.string()]).readonly(),
   'sessionId': z.string().readonly(),
   'name': z.string().readonly(),
@@ -3536,7 +3547,7 @@ const $remote = createTypertRemoteInfo({
         mode: 'strict',
         typeSymbol: 'dsh-agent-bridge.protocol#bridgeAcp/teamMembers:result',
         create: dsh_agent_bridge_protocol_bridgeAcp_teamMembers_result$schema,
-        jsonSchema: {"type":"array","items":{"type":"object","properties":{"profileId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"sessionId":{"type":"string"},"name":{"type":"string"},"status":{"type":"string","enum":["running","inactive"]},"model":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"pendingModel":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"modelWritable":{"type":"boolean"},"modelUnavailableReason":{"oneOf":[{"type":"null","const":null},{"type":"string","const":"model-switch"}]},"description":{"oneOf":[{"type":"null","const":null},{"type":"string"}]}},"required":["profileId","sessionId","name","status","model","description"],"additionalProperties":true}},
+        jsonSchema: {"type":"array","items":{"type":"object","properties":{"settlement":{"type":"string","enum":["completed","error","unknown","aborted"]},"profileId":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"sessionId":{"type":"string"},"name":{"type":"string"},"status":{"type":"string","enum":["running","inactive"]},"model":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"pendingModel":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"modelWritable":{"type":"boolean"},"modelUnavailableReason":{"oneOf":[{"type":"null","const":null},{"type":"string","const":"model-switch"}]},"description":{"oneOf":[{"type":"null","const":null},{"type":"string"}]}},"required":["profileId","sessionId","name","status","model","description"],"additionalProperties":true}},
       },
       sourceLocation: {"file":"packages/dsh-agent-bridge.protocol/src/remote/service.ts","line":460,"column":9},
     },

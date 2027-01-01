@@ -17,7 +17,12 @@ export class AcpToolCallReducer {
         const failedDuringExternalStop = context.externalSignalAborted === true &&
             patchStatus === 'failed' &&
             (previous?.status === 'pending' || previous?.status === 'running');
-        const status = previous !== undefined && terminalStatuses.has(previous.status)
+        // A generic failure may be the wire fallback for an unknown result.
+        // Accept later definitive receipts only inside this same prompt.
+        const resolved = previous?.status === 'unknown' &&
+            (patchStatus === 'completed' || patchStatus === 'rejected' || patchStatus === 'cancelled' ||
+                (patchStatus === 'failed' && patch.rawOutput != null));
+        const status = previous !== undefined && terminalStatuses.has(previous.status) && !resolved
             ? previous.status
             : failedDuringExternalStop
                 ? 'cancelled'

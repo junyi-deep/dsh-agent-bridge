@@ -17,6 +17,7 @@ import { processWarningReporter } from '../process/warnings.js';
 import { acpConfigOptionsSnapshot } from '../../protocol/v1/config-options.js';
 import { waitWithin } from '../process/timeout.js';
 import { AcpHostSettlementError } from './mcp-lease.js';
+import { permissionAnswerer } from '../../domain/policy/permissions.js';
 import { AcpClientError } from '../../protocol/v1/errors.js';
 import { startPromptTrace, watchPromptCancellation } from './prompt-lifecycle.js';
 import { generatedContextBlock } from '../text-block-boundary.js';
@@ -95,10 +96,12 @@ function isAborted(signal) {
     return signal?.aborted === true;
 }
 function commandList(commands) {
-    return commands.map(({ name, description, input }) => ({
+    return commands.map(({ name, description, input, _meta }) => ({
         name,
         description,
         ...(input?.hint === undefined ? {} : { inputHint: input.hint }),
+        ...(typeof _meta?.['dsh/skillSource'] === 'string' && { skillSource: _meta['dsh/skillSource'] }),
+        ...(_meta?.['dsh/ambiguousSkill'] === true && { ambiguous: true }),
     }));
 }
 export function waitForReconnect(signal, delayMs) {
@@ -171,6 +174,7 @@ export class AcpSessionRuntime {
     configSnapshot;
     currentMode;
     modeSnapshot;
+    bridgeSample;
     usageSnapshot;
     // Receipts are transport-local, including when resume returns the same ACP id.
     modelProjection;
@@ -191,7 +195,10 @@ export class AcpSessionRuntime {
     }
     bridgeFollowup = 'none';
     bridgeTurn = 'idle';
+    bridgeReceived = false;
     bridgeManualCompaction;
+    compactionId;
+    completedCompactions = new Set();
     bridgeCompaction;
     promptActive = false;
     activeReview;
@@ -261,6 +268,29 @@ export class AcpSessionRuntime {
     }
     get agentInfo() {
         return this.connection?.agentInfo;
+    }
+    nativeApprovals;
+    nativeAccess(signal) {
+        const connection = this.connection;
+        const id = this.sessionId;
+        if (!id || !connection?.nativePermissions || !connection.applyNativePermissions)
+            return;
+        const approvals = new AbortController();
+        const read = () => {
+            if (!connection.isTransportAvailable || connection !== this.connection || id !== this.sessionId)
+                throw new Error('Kernel permission connection changed');
+            return connection.nativePermissions(id);
+        };
+        return {
+            read,
+            approvals,
+            apply: async (choice) => {
+                read();
+                this.nativeApprovals = { controller: approvals, read };
+                await connection.applyNativePermissions(id, choice, signal ? { signal } : {});
+                return read();
+            },
+        };
     }
     get approvalReviewConnection() {
         const connection = this.connection;
@@ -813,12 +843,15 @@ export class AcpSessionRuntime {
             const promptToolSnapshots = new Map();
             this.promptRejections.clear();
             this.promptToolSnapshots = promptToolSnapshots;
-            this.options.bridgeChildren?.startPrompt(connection, sessionId, this.promptOrdinal);
+            this.options.bridgeChildren?.startPrompt(connection, sessionId, this.promptOrdinal, promptOptions.traceChild);
             this.activeReview = promptOptions;
             this.bridgeFollowup = 'none';
             this.bridgeTurn = 'idle';
+            this.bridgeReceived = false;
+            this.bridgeSample = undefined;
+            this.usageSnapshot = undefined;
             this.bridgeManualCompaction = undefined;
-            if (this.bridgeCompaction !== 'running')
+            if (!this.compactionId)
                 this.bridgeCompaction = undefined;
             this.promptActive = true;
             this.promptAbort = promptAbort;
@@ -838,6 +871,8 @@ export class AcpSessionRuntime {
             // protocol notification followed by a bounded wait for this same prompt.
             const deliver = (notification) => {
                 const update = notification.update;
+                if (notification.sessionId === sessionId && ['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'compaction_update'].includes(update.sessionUpdate))
+                    this.bridgeReceived = true;
                 // Permission snapshots retain the original wire identity; only the presentation callback is normalized.
                 const presented = notification.sessionId === sessionId &&
                     (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update')
@@ -880,7 +915,7 @@ export class AcpSessionRuntime {
                         await new Promise((resolve) => setTimeout(resolve, 25));
                     }
                     const blocks = command
-                        ? commandBlocks(command, content, this.nativeCommands, AcpPromptNotDispatchedError)
+                        ? commandBlocks(command, content, this.nativeCommands, AcpPromptNotDispatchedError, promptOptions.commandRevision, this.agentInfo?.name)
                         : [...context, ...candidate.content];
                     const recheck = promptOptions.recheckAccess;
                     const response = await connection.prompt(sessionId, blocks, (notification) => {
@@ -891,6 +926,8 @@ export class AcpSessionRuntime {
                         beforeDispatchSignal: setupSignal,
                         ...(recheck && { recheckAccess: () => raceAbort(recheck(setupSignal), setupSignal, () => undefined) }),
                         beforeDispatch: () => {
+                            if (promptOptions.commandRevision && this.nativeCommands?.connectionId !== promptOptions.commandRevision)
+                                throw new AcpPromptNotDispatchedError();
                             promptOptions.beforeDispatch?.();
                             // Host work has drained. Resolve ownership and consume the pending reasons
                             // here so a rejected local admission leaves them for the real next prompt.
@@ -933,6 +970,8 @@ export class AcpSessionRuntime {
                     this.modelProjection = undefined;
                     if (!remoteTurnMayHaveStarted && setupSignal.aborted)
                         throw new AcpPromptNotDispatchedError(true);
+                    if (!remoteTurnMayHaveStarted && error instanceof AcpClientError)
+                        throw new AcpPromptNotDispatchedError(false, { message: error.message });
                     throw error;
                 }
             })();
@@ -950,8 +989,13 @@ export class AcpSessionRuntime {
             finally {
                 stopWatching();
                 this.bridgeTurn = turnOutcome(remoteTurnMayHaveStarted, promptResponse);
-                if (this.bridgeCompaction === 'running' && this.bridgeTurn !== 'finished')
-                    this.bridgeCompaction = 'failed';
+                if (this.bridgeCompaction === 'running')
+                    this.bridgeCompaction = 'unknown';
+                if (remoteTurnMayHaveStarted && /^\/compact(?:\s|$)/.test(promptOptions.bridgeCommand ?? '') &&
+                    (!this.bridgeManualCompaction || this.bridgeManualCompaction === 'running')) {
+                    this.bridgeManualCompaction = this.bridgeTurn === 'cancelled' ? 'cancelled' : 'unknown';
+                    this.bridgeCompaction = this.bridgeManualCompaction;
+                }
                 // Permission requests are scoped to this prompt, not merely to the
                 // process connection. Natural completion must cancel an unresolved host
                 // question just as Stop does, before another turn can begin.
@@ -1155,6 +1199,7 @@ export class AcpSessionRuntime {
                 });
         }
         if (this.connection === connection && this.mcpLease === lease && this.launch === launch) {
+            delete this.nativeApprovals;
             this.connection = undefined;
             this.verifiedReviewConnection = undefined;
             this.mcpLease = undefined;
@@ -1369,6 +1414,8 @@ export class AcpSessionRuntime {
                             // A conflicting target is unsafe to present as well as to approve
                             // automatically. The lease also captures forms with extra wording.
                             const captured = targetSignal !== undefined || hostToolName !== undefined;
+                            if (captured && this.nativeApprovals)
+                                signal = AbortSignal.any([signal, this.nativeApprovals.controller.signal]);
                             if (captured && (!toolCall || !codexElicitationMatchesCall(params, toolCall)))
                                 return { action: 'cancel' };
                             const decisionCurrent = () => !isAborted(signal) &&
@@ -1406,7 +1453,7 @@ export class AcpSessionRuntime {
                             connection.agentInfo != null && this.sessionId !== undefined && scope.sessionId === this.sessionId
                                 ? { agentName: connection.agentInfo.name, ...(toolCall && { toolCall }) }
                                 : undefined, policyForm ? () => !this.declineUnattendedQuestion(hostToolName) : undefined), signal, () => ({ action: 'cancel' }));
-                            const response = await (child ? this.options.bridgeChildren.requesting(childId, check) : check());
+                            const response = await (child ? this.options.bridgeChildren.requesting(childId, check, policyForm ? 'approval' : 'question') : check());
                             return decisionCurrent() ? response : { action: 'cancel' };
                         }
                         finally {
@@ -1414,6 +1461,17 @@ export class AcpSessionRuntime {
                         }
                     },
                 }),
+            captureNativeReceipt: (id) => {
+                const observe = id === this.sessionId
+                    ? this.activeReview?.traceReceipt : this.options.bridgeChildren?.child(id)?.trace?.observe;
+                if (!observe)
+                    return;
+                return ({ update }) => {
+                    if (connectionAbort.signal.aborted || update.sessionUpdate !== 'tool_call_update')
+                        return;
+                    observe({ ...update, status: update._meta?.['dsh/outcome'] ?? update.status });
+                };
+            },
             onSessionUpdate: (notification) => {
                 if (connectionAbort.signal.aborted)
                     return;
@@ -1435,7 +1493,7 @@ export class AcpSessionRuntime {
                     this.sessionId === notification.sessionId &&
                     !this.sessionCreation) {
                     this.replaceCommandDirectory({
-                        connectionId: this.commandDirectory?.connectionId ?? randomUUID(),
+                        connectionId: randomUUID(),
                         commands: commandList(notification.update.availableCommands),
                     });
                 }
@@ -1539,7 +1597,7 @@ export class AcpSessionRuntime {
                 const patched = mergeToolCallSnapshot(pending.call, update);
                 const changed = ['kind', 'name', 'title', 'rawInput', 'content', 'locations', '_meta'].some((key) => !isDeepStrictEqual(pending.call[key], patched[key]));
                 if (changed || patched.status === 'completed' || patched.status === 'failed')
-                    pending.controller.abort();
+                    pending.controller.abort('expired');
                 else
                     this.reviewedOperations.set(next, pending);
             }
@@ -1620,10 +1678,34 @@ export class AcpSessionRuntime {
                     this.modeSnapshot = { ...this.modeSnapshot, currentModeId: update.currentModeId };
             }
         }
-        this.bridgeCompaction = compactionStatus(this.bridgeCompaction, update);
-        if (this.promptActive && this.activeReview?.bridgeCommand)
-            this.bridgeManualCompaction = compactionStatus(this.bridgeManualCompaction, update);
+        if (update.sessionUpdate === 'compaction_update') {
+            const id = update.compactionId;
+            if (!id || this.completedCompactions.has(id) || (this.compactionId && this.compactionId !== id))
+                return;
+            if (update.status === 'in_progress') {
+                if (this.compactionId)
+                    return;
+                this.compactionId = id;
+                if (this.promptActive && /^\/compact(?:\s|$)/.test(this.activeReview?.bridgeCommand ?? ''))
+                    this.bridgeManualCompaction = 'running';
+            }
+            else {
+                if (this.compactionId !== id || !update.status)
+                    return;
+                this.compactionId = undefined;
+                this.completedCompactions.add(id);
+                if (this.completedCompactions.size > 256)
+                    this.completedCompactions.delete(this.completedCompactions.values().next().value);
+                if (update.status === 'completed')
+                    this.usageSnapshot = undefined;
+                if (this.bridgeManualCompaction === 'running')
+                    this.bridgeManualCompaction = compactionStatus(this.bridgeManualCompaction, update);
+            }
+            this.bridgeCompaction = compactionStatus(this.bridgeCompaction, update);
+        }
         if (update.sessionUpdate === 'usage_update') {
+            const observation = this.promptActive && this.activeReview?.observation;
+            this.bridgeSample = observation ? { ...observation, source: update._meta?.['dsh/estimate'] === true ? 'estimate' : 'reported' } : undefined;
             const cost = update.cost;
             this.usageSnapshot = {
                 used: update.used,
@@ -1698,11 +1780,19 @@ export class AcpSessionRuntime {
         const handler = this.options.onPermissionRequest;
         if (handler === undefined)
             return cancelled();
-        const signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal].filter(Boolean));
+        const signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal, this.nativeApprovals?.controller.signal].filter(Boolean));
         if (isAborted(signal))
             return cancelled();
         const snapshots = child?.snapshots ?? this.promptToolSnapshots;
+        const finishTrace = child
+            ? child.trace?.approval(params.toolCall)
+            : this.activeReview?.traceApproval?.(params.toolCall);
+        let invalidation;
         const reply = await resolvePromptPermission(params, {
+            invalidated(reason) {
+                if (reason === 'expired' || reason === 'withdrawn' || reason === 'replaced')
+                    invalidation = reason;
+            },
             bridgeChild: child !== undefined,
             snapshots,
             signal,
@@ -1722,9 +1812,25 @@ export class AcpSessionRuntime {
             rememberFeedback: (feedback) => this.rememberFeedback(params.sessionId, feedback),
         });
         const { outcome } = reply;
+        const selected = outcome.outcome === 'selected' ? params.options.filter(o => o.optionId === outcome.optionId) : [];
+        const kind = selected.length === 1 ? selected[0]?.kind : undefined;
+        let decision = kind ?? 'unknown';
+        if (outcome.outcome === 'cancelled' || signal.aborted)
+            decision = invalidation ?? 'cancelled';
+        else if (this.options.config?.nativeKernel === 'codex' && params.toolCall._meta?.['dsh/manualApproval'] === true) {
+            if (outcome.optionId === 'turn')
+                decision = 'allow_turn';
+            if (outcome.optionId === 'session')
+                decision = 'allow_session';
+        }
+        finishTrace?.(decision, permissionAnswerer(reply));
+        if (child && !signal.aborted && child.snapshots === snapshots && outcome.outcome === 'selected') {
+            if (kind === 'reject_once' || kind === 'reject_always')
+                child.rejections.add(params.toolCall.toolCallId);
+            else
+                child.rejections.delete(params.toolCall.toolCallId);
+        }
         if (!child && !signal.aborted && snapshots === this.promptToolSnapshots && outcome.outcome === 'selected') {
-            const selected = params.options.filter(o => o.optionId === outcome.optionId);
-            const kind = selected.length === 1 && selected[0]?.kind;
             if (kind === 'reject_once' || kind === 'reject_always')
                 this.promptRejections.add(params.toolCall.toolCallId);
             else

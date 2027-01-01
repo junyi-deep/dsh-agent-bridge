@@ -165,7 +165,7 @@ export function redactLegacyPermissionInput(payload) {
         for (const key of reviewFactStrings)
             if (typeof payload[key] === 'string')
                 facts[key] = payload[key];
-        for (const key of ['operationHashVersion', 'durationMs'])
+        for (const key of ['operationHashVersion', 'durationMs', 'requestAttempts', 'inputTokens', 'outputTokens', 'totalTokens'])
             if (typeof payload[key] === 'number' && Number.isSafeInteger(payload[key]) && payload[key] >= 0)
                 facts[key] = payload[key];
         const detail = readReviewOperationDetail(payload.detail);

@@ -11,9 +11,9 @@ export class ToolReceipts {
         this.issued.clear();
         this.calls.clear();
     }
-    issue(name, hostCallId) {
+    issue(name, hostCallId, failed) {
         const nonce = randomUUID();
-        this.issued.set(nonce, { name, hostCallId });
+        this.issued.set(nonce, { name, hostCallId, hostResult: failed ? 'failed' : 'completed' });
         return { 'dsh/call': nonce };
     }
     observe(id, name, raw) {
@@ -36,8 +36,9 @@ export class ToolReceipts {
             if (issued?.name === call.name) {
                 this.issued.delete(nonce);
                 call.hostCallId = issued.hostCallId;
+                call.hostResult = issued.hostResult;
             }
         }
-        return call.hostCallId ? { hostCallId: call.hostCallId } : {};
+        return call.hostCallId && call.hostResult ? { hostCallId: call.hostCallId, hostResult: call.hostResult } : {};
     }
 }

@@ -15,7 +15,7 @@ var accountKernel = z.enum(["claude", "codex"]);
 var provider = z.enum(["isolated", "kimi", "kimi-global", "cc-switch"]);
 var route = z.enum(["acp", "native"]);
 var profileID = z.string().regex(/^p-[0-9a-f-]{36}$/);
-var action = z.enum(["install", "update", "uninstall", "login", "diagnose", "status"]);
+var action = z.enum(["install", "update", "rollback", "uninstall", "login", "diagnose", "status"]);
 var id = z.union([z.literal("default"), z.uuid()]);
 var revision = z.union([z.literal("initial"), z.string().regex(/^[0-9a-f]{64}$/)]);
 var expectedManagerState = {
@@ -32,6 +32,8 @@ var managerRequest = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list"), accounts: z.enum(["ensure", "refresh"]).optional() }),
   z.strictObject({
     action: z.union([action, z.literal("cancel")]),
+    accountId: id.optional(),
+    selectAfter: z.boolean().optional(),
     kernel: kernelId,
     ...expectedManagerState
   }),
@@ -44,6 +46,7 @@ var managerRequest = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("route"), kernel: accountKernel, route, ...expectedManagerState }),
   z.strictObject({
     action: z.literal("add"),
+    purpose: z.enum(["login", "loginAndSelect"]).optional(),
     kernel: accountKernel,
     provider,
     ...profile,
@@ -62,26 +65,71 @@ var managerRequest = z.discriminatedUnion("action", [
     id: z.uuid(),
     ...expectedManagerState
   }),
+  z.strictObject({
+    action: z.literal("editSource"),
+    kernel: accountKernel,
+    id: z.uuid(),
+    model: profile.model.unwrap(),
+    keyEnv: profile.keyEnv.unwrap(),
+    ...expectedManagerState
+  }),
+  z.strictObject({
+    action: z.literal("changedIdentity"),
+    kernel: accountKernel,
+    id,
+    ...expectedManagerState
+  }),
   z.strictObject({ action: z.literal("select"), kernel: accountKernel, id, ...expectedManagerState })
 ]);
 var account = z.strictObject({ id, provider: z.union([z.literal("default"), provider]), ...profile });
+var auth = z.enum(["unknown", "signed-in", "signed-out", "configured"]);
+var quotaReport = z.strictObject({
+  at: z.int().positive(),
+  windows: z.array(
+    z.strictObject({
+      remaining: z.number().min(0).max(100),
+      minutes: z.int().positive(),
+      reset: z.int().positive().optional()
+    })
+  ).max(8)
+});
 var row = z.strictObject({
+  checked: z.strictObject({ id, auth }).optional(),
+  quota: quotaReport.optional(),
   profileId: profileID.optional(),
   profiles: z.array(z.strictObject({ id: profileID, account: id, route, disabled: z.boolean() })).optional(),
   kernel: kernelId,
   installation: z.enum(["managed", "external", "missing"]),
   version: z.string().max(48).optional(),
   route,
-  auth: z.enum(["unknown", "signed-in", "signed-out", "configured"]),
+  auth,
   network: z.enum(["unknown", "ok", "failed"]),
   detail: z.string().max(300).optional(),
   busy: action.optional(),
+  disabled: z.boolean().optional(),
+  rollback: z.string().optional(),
+  repair: z.boolean().optional(),
+  ownershipUnknown: z.boolean().optional(),
+  externalPending: z.boolean().optional(),
+  identityKnown: z.boolean().optional(),
+  discovering: z.boolean().optional(),
+  catalog: z.boolean().optional(),
+  permissions: z.enum(["unknown", "readable"]).optional(),
+  elapsedMs: z.number().nonnegative().optional(),
   checkingAccount: z.boolean().optional(),
   accounts: z.array(account).max(32),
   active: id,
   revision
 });
 var managerView = z.strictObject({
+  activity: z.strictObject({
+    revision: z.string().regex(/^[a-f0-9]{64}$/),
+    running: z.int().nonnegative(),
+    queued: z.int().nonnegative(),
+    jobs: z.int().nonnegative(),
+    members: z.int().nonnegative()
+  }).optional(),
+  disabledCustom: z.array(z.strictObject({ id: z.string(), name: z.string() })).optional(),
   discovering: z.boolean().optional(),
   rows: z.array(row).max(5),
   error: z.string().max(300).optional()
@@ -95,14 +143,17 @@ function managerRoot() {
   const local = process.platform === "win32" && process.env.LOCALAPPDATA;
   return join(local && isAbsolute(local) ? local : join(homedir(), ".local", "share"), "dsh-agent-bridge");
 }
+var generation = z2.strictObject({ id: z2.uuid(), version: z2.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,10}$/) }).optional();
 var stateSchema = z2.strictObject({
   revision: z2.uuid().optional(),
-  installed: z2.strictObject({ id: z2.uuid(), version: z2.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,10}$/) }).optional()
+  installed: generation,
+  rollback: generation,
+  externalPending: z2.boolean().optional()
 });
-function directory(path, create = false) {
-  if (!isAbsolute(path)) throw new ManagerError(invalid);
-  if (create) mkdirSync(path, { recursive: true, mode: 448 });
-  const entry = lstatSync(path, { throwIfNoEntry: false });
+function directory(path2, create = false) {
+  if (!isAbsolute(path2)) throw new ManagerError(invalid);
+  if (create) mkdirSync(path2, { recursive: true, mode: 448 });
+  const entry = lstatSync(path2, { throwIfNoEntry: false });
   if (!entry) return false;
   if (!entry.isDirectory() || process.getuid && (entry.uid !== process.getuid() || entry.mode & 18))
     throw new ManagerError(invalid);
@@ -128,11 +179,11 @@ function kimiBase(account2) {
 }
 function home(root, kernel, id3, create = false) {
   const parent = join2(root, "accounts");
-  const path = join2(parent, kernel + "-" + id3);
+  const path2 = join2(parent, kernel + "-" + id3);
   if (!directory(root, create) || !directory(parent, create)) throw new ManagerError("\u8D26\u6237\u76EE\u5F55\u4E0D\u53EF\u7528\u3002");
-  if (create) mkdirSync2(path, { mode: 448 });
-  if (!directory(path)) throw new ManagerError("\u672A\u627E\u5230\u539F\u8D26\u6237\u76EE\u5F55\uFF0C\u8BF7\u68C0\u67E5\u914D\u7F6E\u3002");
-  return path;
+  if (create) mkdirSync2(path2, { mode: 448 });
+  if (!directory(path2)) throw new ManagerError("\u672A\u627E\u5230\u539F\u8D26\u6237\u76EE\u5F55\uFF0C\u8BF7\u68C0\u67E5\u914D\u7F6E\u3002");
+  return path2;
 }
 function resolveAccount(state, id3) {
   const account2 = state.accounts.find((a) => a.id === id3);
@@ -143,10 +194,10 @@ function accountRuntime(kernel, root, state, id3 = state.active) {
   const account2 = resolveAccount(state, id3);
   const env = {};
   if (account2.provider !== "default" && account2.provider !== "cc-switch") {
-    const path = home(root, kernel, account2.id);
-    if (kernel === "codex") env.CODEX_HOME = path;
+    const path2 = home(root, kernel, account2.id);
+    if (kernel === "codex") env.CODEX_HOME = path2;
     else if (kernel === "claude") {
-      env.CLAUDE_CONFIG_DIR = path;
+      env.CLAUDE_CONFIG_DIR = path2;
       const base = kimiBase(account2);
       if (base) {
         env.ANTHROPIC_BASE_URL = base;
@@ -166,8 +217,8 @@ function applyKernelEnvironment(kernel, runtime, env = process.env) {
   for (const key of Object.keys(env)) if (providerEnvironment.test(key)) delete env[key];
   Object.assign(env, runtime.env);
   if (runtime.provider === "kimi" || runtime.provider === "kimi-global") {
-    const path = runtime.env.CLAUDE_CONFIG_DIR ?? runtime.env.CODEX_HOME;
-    const key = token?.trim() || path && ownedFile(join2(path, "kimi.key"), 4096, true)?.trim();
+    const path2 = runtime.env.CLAUDE_CONFIG_DIR ?? runtime.env.CODEX_HOME;
+    const key = token?.trim() || path2 && ownedFile(join2(path2, "kimi.key"), 4096, true)?.trim();
     if (!key || /\s/.test(key))
       throw new ManagerError("\u672A\u627E\u5230\u6709\u6548\u7684 Kimi \u5BC6\u94A5\uFF0C\u8BF7\u68C0\u67E5\u73AF\u5883\u53D8\u91CF\u6216\u8D26\u6237\u76EE\u5F55\u4E2D\u7684 kimi.key\u3002");
     env[kernel === "codex" ? "KIMI_API_KEY" : "ANTHROPIC_API_KEY"] = key;
@@ -226,6 +277,8 @@ var selection = z4.strictObject({
   accounts: z4.array(account).min(1).max(32),
   route: z4.enum(["native", "acp"]),
   revision: z4.uuid().optional(),
+  disabled: z4.boolean().optional(),
+  recipients: z4.record(z4.string(), z4.string().regex(/^[a-f0-9]{64}$/)).optional(),
   excluded: z4.array(
     z4.strictObject({
       account: z4.union([z4.literal("default"), z4.uuid()]),
@@ -245,6 +298,16 @@ import {
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { isAbsolute as isAbsolute2, join as join3, relative } from "node:path";
+
+// src/shared/kernel-engine.ts
+var bundledCommands = {
+  "claude-agent-acp": { cli: "claude", variable: "CLAUDE_CODE_EXECUTABLE" },
+  "codex-acp": { cli: "codex", variable: "CODEX_PATH" },
+  "pi-acp": { cli: "pi", variable: "PI_ACP_PI_COMMAND" }
+};
+
+// src/host/local-agents.ts
+var bridges = new Map(Object.entries(bundledCommands));
 
 // src/host/manager-process.ts
 import { createRequire } from "node:module";
@@ -300,16 +363,16 @@ function platformPackage(kernel) {
 }
 function versionDir(root, kernel, id3, create = false) {
   const dir = join3(root, "cli", kernel);
-  for (const path of [root, join3(root, "cli"), dir])
-    if (!directory(path, create)) throw new ManagerError(invalid2);
+  for (const path2 of [root, join3(root, "cli"), dir])
+    if (!directory(path2, create)) throw new ManagerError(invalid2);
   const version = join3(dir, id3);
   if (create) mkdirSync3(version, { mode: 448 });
   if (!directory(version)) throw new ManagerError(invalid2);
   return version;
 }
-function verifyEntry(kernel, path) {
-  const file = join3(path, platformPackage(kernel).entry);
-  const rel = relative(realpathSync(path), realpathSync(file));
+function verifyEntry(kernel, path2) {
+  const file = join3(path2, platformPackage(kernel).entry);
+  const rel = relative(realpathSync(path2), realpathSync(file));
   if (!rel || rel.startsWith("..") || isAbsolute2(rel) || !lstatSync2(realpathSync(file)).isFile())
     throw new ManagerError(invalid2);
   accessSync(file, constants.X_OK);
@@ -335,7 +398,7 @@ function kernelRuntime(kernel, root = managerRoot(), accountId, selection2 = ini
 }
 
 // src/host/native/claude.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
+import { createHash, randomUUID as randomUUID3 } from "node:crypto";
 
 // src/host/native/session.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
@@ -462,6 +525,7 @@ var NativeProcess = class {
 };
 
 // src/host/native/session.ts
+import { NativeRequestError } from "#bridge-acp";
 function content(block) {
   if (block.type === "text") return block.text;
   if (block.type === "resource_link") return block.uri;
@@ -490,10 +554,47 @@ var NativeSession = class {
   turn;
   busy = false;
   closed = false;
+  incompleteCatalog = false;
   models = [];
   model = "";
   effort;
-  childIds = /* @__PURE__ */ new Set();
+  childIds = /* @__PURE__ */ new Map();
+  settledChildren = /* @__PURE__ */ new Set();
+  actual = {};
+  identity;
+  quota;
+  limits(limits) {
+    if (!this.identity) return;
+    const at = Date.now();
+    const windows2 = limits.flatMap(({ usedPercent, windowDurationMins: minutes, resetsAt }) => {
+      if (!Number.isFinite(usedPercent) || usedPercent < 0 || usedPercent > 100 || !Number.isSafeInteger(minutes) || minutes <= 0)
+        return [];
+      if (resetsAt != null && (!Number.isSafeInteger(resetsAt) || resetsAt * 1e3 <= at || resetsAt > 864e10))
+        return [];
+      return [{ remaining: 100 - usedPercent, minutes, ...resetsAt && { reset: resetsAt * 1e3 } }];
+    });
+    this.quota = windows2.length ? { at, windows: windows2 } : void 0;
+  }
+  nativePermissions() {
+    return {
+      actual: { ...this.actual },
+      identity: this.identity,
+      ...this.identity && this.quota && { quota: this.quota }
+    };
+  }
+  async setPermissions(_choice) {
+    throw invalid3();
+  }
+  async applyNativePermissions(choice) {
+    if (this.busy || this.turn || this.closed) throw invalid3();
+    this.busy = true;
+    try {
+      await this.setPermissions(choice);
+      return this.nativePermissions();
+    } finally {
+      this.busy = false;
+    }
+  }
   async selectModel(model) {
     return model.defaultEffort;
   }
@@ -509,17 +610,18 @@ var NativeSession = class {
         id: "model",
         name: "Model",
         currentValue: this.model,
-        options: this.models.map(({ name, value }) => ({ name, value }))
+        ...this.incompleteCatalog && { description: "Incomplete model list" },
+        options: this.models.map(({ name, value, images }) => ({ name, value, ...images !== void 0 && { _meta: { "dsh/images": images } } }))
       }
     ];
     const efforts = this.models.find((m) => m.value === this.model)?.efforts;
-    if (efforts?.length && this.effort && efforts.includes(this.effort))
+    if (efforts?.length)
       options.push({
         type: "select",
         category: "thought_level",
         id: "reasoning_effort",
         name: "Reasoning effort",
-        currentValue: this.effort,
+        currentValue: this.effort && efforts.includes(this.effort) ? this.effort : "",
         options: efforts.map((value) => ({ name: value, value }))
       });
     return options;
@@ -574,9 +676,14 @@ var NativeSession = class {
         capabilities: { fork: {} }
       });
   }
-  usage(used, size) {
+  usage(used, size, estimate = false) {
     if (Number.isSafeInteger(used) && used >= 0 && Number.isSafeInteger(size) && size > 0)
-      this.update({ sessionUpdate: "usage_update", used, size });
+      this.update({
+        sessionUpdate: "usage_update",
+        used,
+        size,
+        ...estimate && { _meta: { "dsh/estimate": true } }
+      });
   }
   compact(status) {
     if (!this.turn || status === "in_progress" && this.turn.compact) return;
@@ -584,14 +691,25 @@ var NativeSession = class {
     this.turn.compact = status === "in_progress" ? compactionId : void 0;
     this.update({ sessionUpdate: "compaction_update", compactionId, status });
   }
-  child(id3, name, task, state, cancel = false, owner = this.id) {
+  child(id3, name, task, state, cancel = false, owner = this.childIds.get(id3) ?? this.id, evidence = {}) {
     if (!this.launch.children || !identifier(id3) || id3 === owner || id3 === this.id || owner !== this.id && !this.childIds.has(owner))
       return;
-    if (!this.childIds.has(id3) && this.childIds.size >= 64) return;
-    this.childIds.add(id3);
+    if (this.childIds.has(id3) && this.childIds.get(id3) !== owner) return;
+    this.childIds.set(id3, owner);
+    this.settledChildren.delete(id3);
+    if (state !== "running") {
+      this.settledChildren.add(id3);
+      for (const candidate of this.settledChildren) {
+        if (this.settledChildren.size <= 64) break;
+        if ([...this.childIds.values()].includes(candidate)) continue;
+        this.childIds.delete(candidate);
+        this.settledChildren.delete(candidate);
+      }
+    }
     this.update(
       {
         sessionUpdate: "subagent_update",
+        _meta: { "dsh/child": evidence },
         sessionId: id3,
         title: name,
         description: task,
@@ -604,27 +722,95 @@ var NativeSession = class {
   owns(id3) {
     return this.id === id3 || this.childIds.has(id3);
   }
+  translate(zh, en) {
+    const preference = this.launch.zh;
+    return (typeof preference === "function" ? preference() : preference) ? zh : en;
+  }
+  async questions(sessionId, id3, kernel, questions, cancel) {
+    const key = JSON.stringify([sessionId, id3]);
+    const seen = this.turn?.questions;
+    if (!seen || seen.has(key) || !identifier(id3) || cancel.aborted || seen.size >= 1024) return;
+    seen.add(key);
+    const ids = questions.map((q) => kernel === "Claude Code" ? q.question : q.id);
+    if (new Set(ids).size !== questions.length) return;
+    const properties = {};
+    const required = [];
+    for (const [i, q] of questions.entries()) {
+      const key2 = "q" + i;
+      if (!identifier(q.question)) return;
+      const options = items(q.options).map(({ label, description }) => ({
+        const: label,
+        title: label,
+        description
+      }));
+      if (q.options != null && (!Array.isArray(q.options) || q.options.length !== options.length)) return;
+      if (options.some((o) => !identifier(o.const)) || new Set(options.map((o) => o.const)).size !== options.length) return;
+      if (!options.length) {
+        properties[key2] = { type: "string", title: q.question };
+      } else {
+        properties[key2] = q.multiSelect ? { type: "array", title: q.question, items: { type: "string", anyOf: options }, minItems: 1 } : { type: "string", title: q.question, oneOf: options };
+        if (kernel === "Claude Code" || q.isOther) {
+          properties[key2 + "_custom"] = { type: "string" };
+          continue;
+        }
+      }
+      required.push(key2);
+    }
+    const result2 = await this.ask(
+      sessionId,
+      id3,
+      kernel,
+      { type: "object", properties, required },
+      cancel,
+      true
+    );
+    if (!result2) return;
+    const answers = [];
+    for (const [i, q] of questions.entries()) {
+      const value = result2["q" + i];
+      const list = Array.isArray(value) ? value : value === void 0 ? [] : [value];
+      const choices = items(q.options);
+      const answer = [];
+      for (const item of list) {
+        if (typeof item !== "string" || !item.trim() || choices.length && !choices.some((o) => o.label === item))
+          return;
+        answer.push(item);
+      }
+      const custom = result2["q" + i + "_custom"];
+      if (typeof custom === "string" && custom.trim() && (kernel === "Claude Code" || q.isOther))
+        answer.push(custom);
+      if (!answer.length || new Set(answer).size !== answer.length || !q.multiSelect && answer.length > 1) return;
+      answers.push(answer);
+    }
+    return answers;
+  }
   async allow(toolCall, sessionId, cancel) {
+    return await this.decide(
+      toolCall,
+      sessionId,
+      [
+        { optionId: "yes", kind: "allow_once", name: this.translate("\u4EC5\u5141\u8BB8\u4E00\u6B21", "Allow once") },
+        { optionId: "no", kind: "reject_once", name: this.translate("\u62D2\u7EDD", "Deny") }
+      ],
+      cancel
+    ) === "yes";
+  }
+  async decide(toolCall, sessionId, options, cancel) {
     const turn = this.turn;
-    if (!turn || !this.owns(sessionId) || turn.controller.signal.aborted) return false;
+    if (!turn || !this.owns(sessionId) || turn.controller.signal.aborted || cancel?.aborted) return;
     try {
       const result2 = await this.launch.permission(
-        {
-          sessionId,
-          toolCall,
-          options: [
-            { optionId: "yes", kind: "allow_once", name: "Allow once" },
-            { optionId: "no", kind: "reject_once", name: "Deny" }
-          ]
-        },
+        { sessionId, toolCall, options },
         cancel ? AbortSignal.any([turn.controller.signal, cancel]) : turn.controller.signal
       );
-      return this.turn === turn && !cancel?.aborted && !turn.controller.signal.aborted && result2.outcome.outcome === "selected" && result2.outcome.optionId === "yes";
+      if (this.turn === turn && !cancel?.aborted && !turn.controller.signal.aborted && result2.outcome.outcome === "selected") {
+        const selected2 = result2.outcome.optionId;
+        if (options.some((option) => option.optionId === selected2)) return selected2;
+      }
     } catch {
-      return false;
     }
   }
-  async ask(sessionId, toolCallId, message2, schema, cancel) {
+  async ask(sessionId, toolCallId, message2, schema, cancel, question = false) {
     const turn = this.turn;
     if (!turn || !this.owns(sessionId) || turn.controller.signal.aborted) return;
     try {
@@ -634,7 +820,8 @@ var NativeSession = class {
           sessionId,
           toolCallId,
           message: message2,
-          requestedSchema: schema
+          requestedSchema: schema,
+          ...question && { _meta: { "dsh/nativeQuestion": true } }
         },
         cancel ? AbortSignal.any([turn.controller.signal, cancel]) : turn.controller.signal
       );
@@ -647,6 +834,7 @@ var NativeSession = class {
     if (this.busy || this.turn || this.closed || !blocks.length) throw invalid3();
     const turn = this.turn = {
       ...Promise.withResolvers(),
+      questions: /* @__PURE__ */ new Set(),
       controller: new AbortController()
     };
     void this.start(blocks).catch(() => {
@@ -657,10 +845,23 @@ var NativeSession = class {
   finish(response) {
     const turn = this.turn;
     if (!turn) return;
-    if (turn.compact) this.compact(response.stopReason === "cancelled" ? "cancelled" : "failed");
+    if (turn.compact && response.stopReason === "cancelled") this.compact("cancelled");
     turn.controller.abort();
     this.turn = void 0;
     turn.resolve(response);
+  }
+  blocked(reason) {
+    const turn = this.turn;
+    if (!turn) return;
+    const message2 = {
+      auth: this.translate("\u767B\u5F55\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55\u3002", "Sign in again to continue."),
+      rate: this.translate("\u8BF7\u6C42\u6682\u65F6\u53D7\u9650\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002", "Temporarily rate limited. Try again later."),
+      quota: this.translate("\u8D26\u53F7\u989D\u5EA6\u5DF2\u8017\u5C3D\uFF0C\u8BF7\u68C0\u67E5\u8D26\u53F7\u8BE6\u60C5\u3002", "Account quota exhausted. Check account details."),
+      billing: this.translate("\u8D26\u53F7\u8BA1\u8D39\u5F02\u5E38\uFF0C\u8BF7\u68C0\u67E5\u8D26\u53F7\u8BE6\u60C5\u3002", "Billing issue. Check account details.")
+    }[reason];
+    turn.controller.abort();
+    this.turn = void 0;
+    turn.reject(new NativeRequestError(reason === "auth" ? -32e3 : -32003, message2, { reason }));
   }
   fail() {
     if (!this.closed) this.launch.disconnect();
@@ -709,6 +910,36 @@ var ClaudeSession = class extends NativeSession {
   lastMessage;
   visible = false;
   used;
+  rejection;
+  measured = /* @__PURE__ */ new Map();
+  lastCounters;
+  nativePermissions() {
+    return { ...super.nativePermissions(), bypassAvailable: this.launch.allowBypass === true };
+  }
+  beforePlan;
+  initialMode;
+  overridden = false;
+  observeMode(mode) {
+    if (mode === "plan" && this.actual.mode !== "plan")
+      this.beforePlan = this.actual.mode === "bypassPermissions" ? void 0 : this.actual.mode;
+    if (typeof mode === "string" && ["default", "plan", "acceptEdits", "auto", "dontAsk", "bypassPermissions"].includes(mode))
+      this.actual = { mode };
+    else this.actual = {};
+  }
+  async setPermissions(choice) {
+    if (choice.approval || choice.sandbox) throw invalid3();
+    if (!choice.mode && !this.overridden) return;
+    const mode = choice.mode ?? this.initialMode;
+    if (!mode || !this.initialMode || !["default", "plan", "acceptEdits", "auto", "dontAsk", "bypassPermissions"].includes(mode))
+      throw invalid3();
+    this.overridden = true;
+    if (mode !== this.actual.mode) {
+      const result2 = await this.pipe.control("set_permission_mode", { mode });
+      this.observeMode(result2.mode);
+      if (this.actual.mode !== mode) throw failed();
+    }
+    this.overridden = !!choice.mode;
+  }
   async ready() {
     const { source, fork, cursor, servers } = this.launch;
     if (source && !uuid(source) || cursor && !uuid(cursor)) throw invalid3();
@@ -724,6 +955,7 @@ var ClaudeSession = class extends NativeSession {
       "--permission-prompt-tool",
       "stdio"
     ];
+    if (this.launch.allowBypass) args.push("--allow-dangerously-skip-permissions");
     if (source) args.push("--resume", source);
     if (fork) args.push("--fork-session");
     if (cursor) args.push("--resume-session-at", cursor);
@@ -735,6 +967,10 @@ var ClaudeSession = class extends NativeSession {
     );
     const init = await this.pipe.control("initialize");
     if (init.work_in_flight === true || init.work_in_flight?.busy) throw failed();
+    if (identifier(init.account?.email) && identifier(init.account?.organization))
+      this.identity = createHash("sha256").update(JSON.stringify([init.account.email, init.account.organization])).digest("hex");
+    this.observeMode(init.current_permission_mode);
+    this.initialMode = this.actual.mode;
     this.models = items(init.models).filter((m) => identifier(m.value)).map((m) => ({
       value: m.value,
       name: identifier(m.displayName) ? m.displayName : m.value,
@@ -756,7 +992,7 @@ var ClaudeSession = class extends NativeSession {
         ...identifier(c.argumentHint) && { input: { hint: c.argumentHint } }
       }))
     );
-    this.resources({ agents: items(init.agents).map((a) => a.name) });
+    if (Array.isArray(init.agents)) this.resources({ agents: items(init.agents).map((a) => a.name) });
   }
   async currentEffort(model) {
     if (!model.efforts?.length) return;
@@ -772,11 +1008,30 @@ var ClaudeSession = class extends NativeSession {
     const before = await this.pipe.control("get_settings");
     if (!identifier(before.applied?.effort)) throw invalid3();
     const keepWorkflow = before.applied.ultracodeRequested === true;
-    await this.pipe.control("apply_flag_settings", {
-      settings: { effortLevel: value, ...keepWorkflow && { ultracode: true } }
+    const apply = (level) => this.pipe.control("apply_flag_settings", {
+      settings: { effortLevel: level, ...keepWorkflow && { ultracode: true } }
     });
-    const after = await this.pipe.control("get_settings");
-    if (after.applied?.effort !== value || keepWorkflow && !after.applied.ultracodeRequested) throw failed();
+    const read = async () => {
+      const after = await this.pipe.control("get_settings").catch(() => void 0);
+      return after && (!keepWorkflow || after.applied?.ultracodeRequested) && identifier(after.applied?.effort) ? after.applied.effort : void 0;
+    };
+    this.resources({ effort: { model: this.model, requested: value } });
+    const accepted = await apply(value).then(
+      () => true,
+      () => false
+    );
+    let confirmed = await read();
+    if ((!accepted || confirmed !== value) && confirmed !== before.applied.effort) {
+      await apply(before.applied.effort).catch(() => void 0);
+      confirmed = await read();
+    }
+    this.resources({ effort: { model: this.model, requested: value, ...confirmed && { confirmed } } });
+    if (!accepted || confirmed !== value) {
+      this.effort = confirmed;
+      if (confirmed !== before.applied.effort)
+        this.update({ sessionUpdate: "config_option_update", configOptions: this.configOptions });
+      throw failed();
+    }
   }
   async start(blocks) {
     this.streams.clear();
@@ -785,6 +1040,9 @@ var ClaudeSession = class extends NativeSession {
     this.lastMessage = void 0;
     this.visible = false;
     this.used = void 0;
+    this.measured.clear();
+    this.lastCounters = void 0;
+    this.rejection = void 0;
     const parts = blocks.map(content).map(
       (block) => typeof block === "string" ? { type: "text", text: block } : { type: "image", source: { type: "base64", media_type: block.mimeType, data: block.data } }
     );
@@ -821,32 +1079,62 @@ var ClaudeSession = class extends NativeSession {
     const owner = seen ?? child?.id ?? this.id;
     if (!owner || child && child.id !== owner || owner !== this.id && ![...this.children.values()].some((c) => c.id === owner))
       return denied;
+    if (name === "ExitPlanMode") {
+      if (owner !== this.id || typeof input.plan !== "string" || !input.plan.trim() || this.actual.mode !== "plan")
+        return denied;
+      const mode = this.beforePlan ?? "default";
+      const choice = await this.decide(
+        {
+          ...tool(id3, name, { ...input, afterApproval: mode }),
+          _meta: { "dsh/manualApproval": true },
+          title: this.translate("Claude Code \xB7 \u5BA1\u6838\u8BA1\u5212", "Claude Code \xB7 Review plan")
+        },
+        owner,
+        [
+          {
+            optionId: "yes",
+            kind: "allow_once",
+            name: this.translate("\u6279\u51C6\u8BA1\u5212 \xB7 ", "Approve plan \xB7 ") + mode
+          },
+          { optionId: "revise", kind: "reject_once", name: this.translate("\u8BF7\u6C42\u4FEE\u6539", "Request changes") },
+          { optionId: "no", kind: "reject_once", name: this.translate("\u62D2\u7EDD", "Deny") }
+        ],
+        cancel
+      );
+      if (choice === "revise") {
+        const result2 = await this.ask(
+          owner,
+          id3,
+          "Claude Code",
+          {
+            type: "object",
+            properties: {
+              revision: {
+                type: "string",
+                title: this.translate("\u4FEE\u6539\u610F\u89C1", "Requested plan changes"),
+                maxLength: 8192
+              }
+            },
+            required: ["revision"]
+          },
+          cancel
+        );
+        if (typeof result2?.revision === "string" && result2.revision.trim())
+          return { behavior: "deny", message: result2.revision };
+      }
+      if (choice !== "yes" || this.actual.mode !== "plan" || cancel.aborted) return denied;
+      return {
+        behavior: "allow",
+        updatedInput: input,
+        updatedPermissions: [{ type: "setMode", mode, destination: "session" }]
+      };
+    }
     if (name === "AskUserQuestion") {
       const questions = items(input.questions);
       if (!questions.length || questions.length > 16) return denied;
-      const properties = Object.fromEntries(
-        questions.map((q, i) => [
-          "q" + i,
-          {
-            type: "string",
-            title: q.question,
-            description: items(q.options).map((o) => o.label).join(" / ")
-          }
-        ])
-      );
-      const result2 = await this.ask(
-        owner,
-        id3,
-        "Claude Code",
-        {
-          type: "object",
-          properties,
-          required: Object.keys(properties)
-        },
-        cancel
-      );
-      if (!result2 || questions.some((_, i) => !result2["q" + i])) return denied;
-      const answers = Object.fromEntries(questions.map((q, i) => [q.question, result2["q" + i]]));
+      const result2 = await this.questions(owner, id3, "Claude Code", questions, cancel);
+      if (!result2) return denied;
+      const answers = Object.fromEntries(questions.map((q, i) => [q.question, result2[i].join(", ")]));
       return { behavior: "allow", updatedInput: { ...input, answers } };
     }
     return await this.allow(tool(id3, name, input), owner, cancel) ? { behavior: "allow", updatedInput: input } : denied;
@@ -874,17 +1162,22 @@ var ClaudeSession = class extends NativeSession {
       row2.task,
       status === "completed" ? "end_turn" : ["cancelled", "stopped"].includes(status) ? "cancelled" : "error",
       false,
-      row2.owner
+      row2.owner,
+      { result: text, returned: true }
     );
     this.children.delete(key);
   }
   system(m) {
+    if ((m.subtype === "status" || m.subtype === "init") && "permissionMode" in m)
+      this.observeMode(m.permissionMode);
     switch (m.subtype) {
       case "init":
         this.resources({
-          agents: strings(m.agents),
-          skills: strings(m.skills),
-          mcp: items(m.mcp_servers).map(({ name, status }) => ({ name, status }))
+          ...Array.isArray(m.agents) && { agents: strings(m.agents) },
+          ...Array.isArray(m.skills) && { skills: strings(m.skills) },
+          ...Array.isArray(m.mcp_servers) && {
+            mcp: items(m.mcp_servers).map(({ name, status }) => ({ name, status }))
+          }
         });
         break;
       case "hook_started":
@@ -894,6 +1187,8 @@ var ClaudeSession = class extends NativeSession {
         if (m.status === "compacting") this.compact("in_progress");
         break;
       case "compact_boundary":
+        this.used = void 0;
+        this.compact("in_progress");
         this.compact("completed");
         break;
       case "task_started": {
@@ -917,12 +1212,29 @@ var ClaudeSession = class extends NativeSession {
   }
   assistant(m, owner) {
     const message2 = m.message;
+    if (owner === this.id && m.error) {
+      if (m.error === "authentication_failed") this.rejection = "auth";
+      if (m.error === "rate_limit") this.rejection = "rate";
+      if (m.error === "billing_error") this.rejection = "billing";
+    }
     if (!isPacket(message2) || m.error) return;
     const stream = this.streams.get(owner);
     const id3 = identifier(message2.id) ? message2.id : stream?.id ?? randomUUID3();
     if (owner === this.id && isPacket(message2.usage)) {
       const u = message2.usage;
-      this.used = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.output_tokens ?? 0);
+      const tokens = [
+        u.input_tokens,
+        u.output_tokens,
+        u.cache_creation_input_tokens,
+        u.cache_read_input_tokens
+      ];
+      const reported = tokens.filter((n) => n !== void 0);
+      this.used = reported.length >= 2 && u.input_tokens !== void 0 && u.output_tokens !== void 0 && reported.every((n) => Number.isSafeInteger(n) && n >= 0) ? reported.reduce((a, b) => a + b) : void 0;
+      this.lastCounters = void 0;
+      if (identifier(message2.id) && this.used !== void 0 && reported.length === tokens.length) {
+        this.measured.set(message2.id, this.used);
+        this.lastCounters = tokens;
+      }
     }
     for (const block of items(message2.content)) {
       if (block.type === "text") {
@@ -937,14 +1249,14 @@ var ClaudeSession = class extends NativeSession {
         { sessionUpdate: "tool_call", ...tool(block.id, block.name, input), status: "in_progress" },
         owner
       );
-      if ((block.name === "Agent" || block.name === "Task") && this.children.size < 64 && this.launch.children && !this.children.has(block.id)) {
+      if ((block.name === "Agent" || block.name === "Task") && this.launch.children && !this.children.has(block.id)) {
         const row2 = {
           id: "agent:" + block.id,
           owner,
           title: identifier(input.description) ? input.description : "Agent",
           task: typeof input.prompt === "string" ? input.prompt : ""
         };
-        this.child(row2.id, row2.title, row2.task, "running", false, owner);
+        this.child(row2.id, row2.title, row2.task, "running", false, owner, { model: input.model });
         this.children.set(block.id, row2);
       }
     }
@@ -976,11 +1288,23 @@ var ClaudeSession = class extends NativeSession {
   event(m) {
     if (m.type === "control_request") return this.control(m);
     if (m.type === "control_cancel_request") {
-      this.requests.get(m.request_id)?.abort();
+      this.requests.get(m.request_id)?.abort("withdrawn");
       this.requests.delete(m.request_id);
       return;
     }
     if (m.session_id && m.session_id !== this.id) throw failed();
+    if (m.type === "rate_limit_event" && m.session_id === this.id && !m.isReplay && !m.is_replay) {
+      const limit = m.rate_limit_info;
+      if (isPacket(limit) && typeof limit.utilization === "number" && (limit.rateLimitType === "five_hour" || limit.rateLimitType === "seven_day"))
+        this.limits([
+          {
+            usedPercent: limit.utilization * 100,
+            resetsAt: limit.resetsAt,
+            windowDurationMins: limit.rateLimitType === "five_hour" ? 300 : 10080
+          }
+        ]);
+      return;
+    }
     if (m.type === "system") return this.system(m);
     if (m.isReplay || m.is_replay) return;
     const owner = m.parent_tool_use_id ? this.children.get(m.parent_tool_use_id)?.id : this.id;
@@ -999,21 +1323,58 @@ var ClaudeSession = class extends NativeSession {
     } else if (m.type === "assistant") this.assistant(m, owner);
     else if (m.type === "user") this.results(m, owner);
     else if (m.type === "result" && owner === this.id) {
-      if (this.turn?.controller.signal.aborted) return this.finish({ stopReason: "cancelled" });
+      if (this.turn?.controller.signal.aborted && m.is_error && m.subtype === "error_during_execution" && !this.rejection) return this.finish({ stopReason: "cancelled" });
       if (m.subtype === "error_max_turns") return this.finish({ stopReason: "max_turn_requests" });
-      if (m.is_error || m.subtype !== "success") throw failed();
+      if (m.is_error || m.subtype !== "success") {
+        if (this.rejection) return this.blocked(this.rejection);
+        throw failed();
+      }
       if (!this.visible && typeof m.result === "string") this.text(m.result, randomUUID3());
       if (this.lastMessage) this.cursor(this.lastMessage.uuid, this.lastMessage.id);
+      const reportedUsd = m.total_cost_usd;
+      const hasCost = Number.isFinite(reportedUsd) && reportedUsd >= 0;
+      if (this.measured.size || hasCost)
+        this.resources({
+          consumption: {
+            ...this.measured.size && { turn: [...this.measured.values()].reduce((a, b) => a + b) },
+            ...hasCost && { reportedUsd }
+          }
+        });
       const modelUsage = Object.values(m.modelUsage ?? {});
       if (this.used !== void 0 && modelUsage.length === 1 && isPacket(modelUsage[0]))
-        this.usage(this.used, modelUsage[0].contextWindow);
-      this.finish({ stopReason: m.stop_reason === "max_tokens" ? "max_tokens" : "end_turn" });
+        this.usage(this.used, modelUsage[0].contextWindow, true);
+      const u = m.usage;
+      const single = this.lastCounters && this.measured.size === 1 && !this.toolOwners.size && modelUsage.length === 1 && m.num_turns === 1 && isPacket(u) && Number.isSafeInteger(this.used) && [u.input_tokens, u.output_tokens, u.cache_creation_input_tokens, u.cache_read_input_tokens].every(
+        (n, i) => n === this.lastCounters?.[i]
+      );
+      this.finish({
+        stopReason: m.stop_reason === "max_tokens" ? "max_tokens" : "end_turn",
+        ...single && {
+          _meta: {
+            "dsh/usage": {
+              inputTokens: u.input_tokens,
+              outputTokens: u.output_tokens,
+              cacheReadTokens: u.cache_read_input_tokens,
+              cacheWriteTokens: u.cache_creation_input_tokens,
+              totalTokens: this.used
+            }
+          }
+        }
+      });
     }
   }
 };
 
 // src/host/native/codex.ts
+import { isAbsolute as isAbsolute3 } from "node:path";
+import { z as z5 } from "zod";
+import { createHash as createHash2 } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+function accountIdentity(account2) {
+  const routing = account2?.workspaceRouting;
+  if (!identifier(account2?.userId) || !identifier(routing?.chatgptAccountId)) return;
+  return createHash2("sha256").update(JSON.stringify([account2.userId, routing.chatgptAccountId, routing.backendOrigin])).digest("hex");
+}
 function tool2(item) {
   const id3 = item.id;
   if (!identifier(id3)) return;
@@ -1069,15 +1430,128 @@ function tool2(item) {
         title: "View image",
         rawInput: { path: item.path }
       };
+    default: {
+      if (typeof item.type !== "string" || !item.type.endsWith("ToolCall")) return;
+      const name = [item.tool, item.name, item.type].find(identifier);
+      if (name) return { toolCallId: id3, kind: "other", name, title: name };
+    }
   }
 }
+var path = z5.string().max(4096).refine((p) => isAbsolute3(p) && !/[\x00-\x1f\x7f]/.test(p));
+var paths = z5.array(path).max(64).nullish();
+var grant = z5.strictObject({
+  network: z5.strictObject({ enabled: z5.literal(true) }).nullish(),
+  fileSystem: z5.strictObject({
+    read: paths,
+    write: paths,
+    globScanMaxDepth: z5.int().nonnegative().optional(),
+    entries: z5.array(
+      z5.strictObject({
+        access: z5.enum(["read", "write", "deny"]),
+        path: z5.strictObject({ type: z5.literal("path"), path })
+      })
+    ).max(64).optional()
+  }).nullish()
+});
+var sandboxes = /* @__PURE__ */ new Map([
+  ["readOnly", { type: "readOnly", networkAccess: false }],
+  [
+    "workspaceWrite",
+    {
+      type: "workspaceWrite",
+      writableRoots: [],
+      networkAccess: false,
+      excludeTmpdirEnvVar: true,
+      excludeSlashTmp: true
+    }
+  ],
+  ["dangerFullAccess", { type: "dangerFullAccess" }]
+]);
+var approvals = ["untrusted", "on-request", "never"];
 var CodexSession = class extends NativeSession {
+  childAnswers = /* @__PURE__ */ new Map();
+  baseline;
+  settings;
+  overridden = false;
+  updated;
+  observeSettings(settings) {
+    this.settings = settings;
+    if (this.effort && settings.model === this.model && identifier(settings.reasoningEffort))
+      this.resources({
+        effort: { model: this.model, requested: this.effort, confirmed: settings.reasoningEffort }
+      });
+    const { approvalPolicy, sandboxPolicy } = settings;
+    this.actual = {};
+    if (approvals.includes(approvalPolicy)) this.actual.approval = approvalPolicy;
+    if (isPacket(sandboxPolicy) && sandboxes.has(sandboxPolicy.type) && isDeepStrictEqual(sandboxPolicy, sandboxes.get(sandboxPolicy.type)))
+      this.actual.sandbox = sandboxPolicy.type;
+    this.updated?.resolve();
+  }
+  async setPermissions({ mode, approval, sandbox }) {
+    if (this.accountChanged) throw invalid3();
+    if (mode || approval && !approvals.includes(approval) || sandbox && !sandboxes.has(sandbox))
+      throw invalid3();
+    if (!approval && !sandbox && !this.overridden) return;
+    const approvalPolicy = approval ?? this.baseline?.approvalPolicy;
+    const sandboxPolicy = sandbox ? sandboxes.get(sandbox) : this.baseline?.sandboxPolicy;
+    const check = () => isDeepStrictEqual(this.settings?.approvalPolicy, approvalPolicy) && isDeepStrictEqual(this.settings?.sandboxPolicy, sandboxPolicy);
+    const override = !!(approval || sandbox);
+    if (check()) {
+      this.overridden = override;
+      return;
+    }
+    this.overridden = true;
+    if (!this.baseline?.approvalPolicy || !isPacket(this.baseline.sandboxPolicy)) throw invalid3();
+    const receipt = this.updated = Promise.withResolvers();
+    let timer;
+    try {
+      await this.pipe.rpc("thread/settings/update", {
+        threadId: this.id,
+        ...!isDeepStrictEqual(this.settings?.approvalPolicy, approvalPolicy) && { approvalPolicy },
+        ...!isDeepStrictEqual(this.settings?.sandboxPolicy, sandboxPolicy) && { sandboxPolicy }
+      });
+      timer = setTimeout(() => receipt.reject(failed()), 3e3);
+      await receipt.promise;
+      if (this.accountChanged || !check()) throw failed();
+      this.overridden = override;
+    } finally {
+      this.updated = void 0;
+      clearTimeout(timer);
+    }
+  }
+  requests = /* @__PURE__ */ new Map();
   turns = /* @__PURE__ */ new Map();
   interrupted = /* @__PURE__ */ new Set();
   streamed = /* @__PURE__ */ new Set();
   tools = /* @__PURE__ */ new Map();
+  pendingReceipts = /* @__PURE__ */ new Map();
+  retainReceipts(owner, turn) {
+    const observer = this.launch.captureReceipt?.(owner);
+    if (!observer) return;
+    for (const [key, call] of this.tools) {
+      if (key !== JSON.stringify([owner, call.toolCallId])) continue;
+      this.tools.delete(key);
+      const token = JSON.stringify([owner, turn, call.toolCallId]);
+      if (this.pendingReceipts.size >= 128) this.forgetReceipt(this.pendingReceipts.keys().next().value);
+      this.forgetReceipt(token);
+      const timer = setTimeout(() => this.pendingReceipts.delete(token), 6e4).unref();
+      this.pendingReceipts.set(token, { kind: call.kind, observer, timer });
+    }
+  }
+  forgetReceipt(token) {
+    clearTimeout(this.pendingReceipts.get(token)?.timer);
+    this.pendingReceipts.delete(token);
+  }
+  close() {
+    for (const token of this.pendingReceipts.keys()) this.forgetReceipt(token);
+    return super.close();
+  }
   lastMessage;
-  manualCompact = false;
+  accountChanged = false;
+  accountMatches = false;
+  compactItem;
+  baselineTokens;
+  threadTokens;
   async ready() {
     const { cwd, source, fork, cursor, servers, replay } = this.launch;
     if (source && !uuid(source) || cursor && !identifier(cursor)) throw invalid3();
@@ -1114,18 +1588,52 @@ var CodexSession = class extends NativeSession {
     const history = items(thread.turns);
     if (history.some((t) => t.status === "inProgress")) throw failed();
     if (cursor && history.at(-1)?.id !== cursor) throw failed();
+    this.baseline = { approvalPolicy: response.approvalPolicy, sandboxPolicy: response.sandbox };
+    this.observeSettings(this.baseline);
+    this.accountChanged = false;
+    const readAccount = () => this.pipe.rpc("account/read", { refreshToken: false });
+    const identity = await readAccount().catch(() => void 0);
+    const recipient = accountIdentity(identity);
+    if (this.accountChanged) {
+      if (!recipient || !identifier(identity?.workspaceRouting?.backendOrigin)) throw failed();
+      this.accountChanged = false;
+      const verified = await readAccount();
+      if (this.accountChanged || accountIdentity(verified) !== recipient) throw failed();
+    }
+    this.identity = recipient;
+    this.accountMatches = response.modelProvider === "openai" && identity?.workspaceRouting?.backendOrigin === "https://chatgpt.com";
     this.model = response.model;
-    const list = await this.pipe.rpc("model/list", {}).catch(() => ({}));
-    this.models = items(list.data).filter((m) => identifier(m.model) && !m.hidden).map((m) => ({
+    this.incompleteCatalog = true;
+    const inventory = /* @__PURE__ */ new Map();
+    const cursors = /* @__PURE__ */ new Set();
+    let cursorId;
+    for (; ; ) {
+      const page = () => this.pipe.rpc("model/list", cursorId ? { cursor: cursorId } : {});
+      const list = await page().catch(page).catch(() => void 0);
+      if (!list || !Array.isArray(list.data)) break;
+      for (const item of items(list.data)) if (identifier(item.model)) inventory.set(item.model, item);
+      if (list.nextCursor == null) {
+        this.incompleteCatalog = !inventory.size;
+        break;
+      }
+      if (!identifier(list.nextCursor) || cursors.has(list.nextCursor) || cursors.size >= 63) break;
+      cursorId = list.nextCursor;
+      cursors.add(cursorId);
+    }
+    this.models = [...inventory.values()].filter((m) => identifier(m.model) && !m.hidden).map((m) => ({
       value: m.model,
+      ...Array.isArray(m.inputModalities) && { images: m.inputModalities.includes("image") },
       name: identifier(m.displayName) ? m.displayName : m.model,
-      defaultEffort: m.defaultReasoningEffort,
+      defaultEffort: items(m.supportedReasoningEfforts).some(
+        (e) => identifier(e.reasoningEffort) && e.reasoningEffort === m.defaultReasoningEffort
+      ) ? m.defaultReasoningEffort : void 0,
       efforts: items(m.supportedReasoningEfforts).map((e) => e.reasoningEffort).filter(identifier)
     }));
     if (!this.models.some((m) => m.value === this.model))
       this.models.unshift({ value: this.model, name: this.model });
     const model = this.models.find((m) => m.value === this.model);
     this.effort = model.efforts?.includes(response.reasoningEffort) ? response.reasoningEffort : model.defaultEffort;
+    if (!fork && !source && !history.length) this.baselineTokens = 0;
     if (replay) this.replay(history);
     this.catalog(cwd);
   }
@@ -1144,54 +1652,102 @@ var CodexSession = class extends NativeSession {
       if (last && turn.status === "completed") this.cursor(turn.id, last);
     }
   }
+  inventoryGeneration = 0;
   catalog(cwd) {
+    const generation2 = ++this.inventoryGeneration;
     const compact = { name: "compact", description: "Compact this thread" };
+    this.resources({ status: { skills: "loading", hooks: "loading", agents: "loading", mcp: "loading" } });
     this.commands([compact]);
-    void this.pipe.rpc("skills/list", { cwds: [cwd] }).then((data) => {
-      const skills = items(data.data?.[0]?.skills).filter((s) => identifier(s.name) && s.enabled !== false);
+    const load = async (key, method, params, read) => {
+      const data = await this.pipe.rpc(method, params).catch(() => void 0);
+      if (generation2 !== this.inventoryGeneration) return;
+      const result2 = data && read(data);
+      this.resources(
+        result2 ? {
+          [key]: result2.rows,
+          status: { [key]: result2.partial ? "partial" : "ready" }
+        } : { status: { [key]: "unavailable" } }
+      );
+    };
+    const workspace2 = (data) => {
+      const rows = items(data.data);
+      return rows.find((row2) => row2.cwd === cwd) ?? (rows.length === 1 && !rows[0]?.cwd ? rows[0] : void 0);
+    };
+    void load("skills", "skills/list", { cwds: [cwd] }, (data) => {
+      const row2 = workspace2(data);
+      if (!Array.isArray(row2?.skills)) return;
+      const skills = items(row2.skills).filter((s) => identifier(s.name) && s.enabled !== false);
+      const counts = /* @__PURE__ */ new Map();
+      for (const skill of skills) counts.set(skill.name, (counts.get(skill.name) ?? 0) + 1);
       this.commands([
         compact,
         ...skills.map((s) => ({
           name: "$" + s.name,
+          _meta: {
+            ...["repo", "user", "system", "admin"].includes(s.scope) && { "dsh/skillSource": s.scope },
+            ...counts.get(s.name) > 1 && { "dsh/ambiguousSkill": true }
+          },
           description: typeof s.description === "string" ? s.description : s.name
         }))
       ]);
-    }).catch(() => {
+      return {
+        rows: skills.map((s) => counts.get(s.name) > 1 && ["repo", "user", "system", "admin"].includes(s.scope) ? s.name + " (" + s.scope + ")" : s.name),
+        partial: !!row2.errors?.length || skills.length >= 512
+      };
     });
-    void this.pipe.rpc("mcpServerStatus/list", { threadId: this.id }).then(
-      (data) => this.resources({
-        mcp: items(data.data).map((s) => ({ name: s.name, status: s.runtimeStatus ?? "unknown" }))
-      })
-    ).catch(() => {
+    void load("mcp", "mcpServerStatus/list", { threadId: this.id }, (data) => {
+      if (!Array.isArray(data.data)) return;
+      return {
+        rows: items(data.data).map((s) => ({
+          name: s.name,
+          status: s.runtimeStatus ?? "unknown",
+          ...isPacket(s.tools) && { tools: Object.keys(s.tools) }
+        })),
+        partial: !!data.nextCursor
+      };
     });
-    void this.pipe.rpc("hooks/list", { cwds: [cwd] }).then(
-      (data) => this.resources({
-        hooks: items(data.data?.[0]?.hooks).map((h) => h.eventName ?? h.event)
-      })
-    ).catch(() => {
+    void load("hooks", "hooks/list", { cwds: [cwd] }, (data) => {
+      const row2 = workspace2(data);
+      if (!Array.isArray(row2?.hooks)) return;
+      return { rows: items(row2.hooks).map((h) => h.eventName ?? h.event), partial: !!row2.errors?.length };
     });
-    void this.pipe.rpc("config/read", { includeLayers: false, cwd }).then((data) => {
+    void load("agents", "config/read", { includeLayers: false, cwd }, (data) => {
       const roles = data.config?.agents;
-      if (isPacket(roles)) this.resources({ agents: Object.keys(roles).filter((k) => isPacket(roles[k])) });
-    }).catch(() => {
+      if (isPacket(roles)) return { rows: Object.keys(roles).filter((k) => isPacket(roles[k])) };
     });
   }
+  inputs(blocks) {
+    return blocks.map(content).map(
+      (block) => typeof block === "string" ? { type: "text", text: block, text_elements: [] } : { type: "image", url: "data:" + block.mimeType + ";base64," + block.data }
+    );
+  }
+  async steer(blocks, dispatch) {
+    const expectedTurnId = this.turns.get(this.id);
+    if (this.accountChanged || !this.turn || this.turn.controller.signal.aborted || this.turn.compact || !expectedTurnId || this.requests.size) return "promptRequired";
+    const input = this.inputs(blocks);
+    if (dispatch() === false) return "promptRequired";
+    const receipt = await this.pipe.rpc("turn/steer", { threadId: this.id, expectedTurnId, input });
+    if (receipt.turnId !== expectedTurnId) throw failed();
+    return "injected";
+  }
   async start(blocks) {
+    if (this.accountChanged) return this.blocked("auth");
     const threadId = this.id;
     this.lastMessage = void 0;
     this.streamed.clear();
     this.tools.clear();
     this.interrupted.clear();
-    this.manualCompact = blocks.length === 1 && blocks[0]?.type === "text" && blocks[0].text.trim() === "/compact";
-    if (this.manualCompact) {
+    this.threadTokens = void 0;
+    this.compactItem = void 0;
+    const manualCompact = blocks.length === 1 && blocks[0]?.type === "text" && blocks[0].text.trim() === "/compact";
+    if (manualCompact) {
       this.compact("in_progress");
       await this.pipe.rpc("thread/compact/start", { threadId });
       return;
     }
-    const input = blocks.map(content).map(
-      (block) => typeof block === "string" ? { type: "text", text: block, text_elements: [] } : { type: "image", url: "data:" + block.mimeType + ";base64," + block.data }
-    );
+    const input = this.inputs(blocks);
     const turn = this.turn;
+    if (this.effort) this.resources({ effort: { model: this.model, requested: this.effort } });
     const response = await this.pipe.rpc("turn/start", {
       threadId,
       input,
@@ -1217,35 +1773,57 @@ var CodexSession = class extends NativeSession {
   current(p) {
     return this.owns(p.threadId) && identifier(p.turnId) && this.turns.get(p.threadId) === p.turnId;
   }
-  async approval(method, p) {
-    const current = this.current(p) && !!this.turn;
+  async approval(method, p, signal) {
+    const current = !this.accountChanged && this.current(p) && !!this.turn;
     const id3 = p.itemId;
-    if (method === "item/permissions/requestApproval") return { permissions: {}, scope: "turn" };
+    if (method === "item/permissions/requestApproval") {
+      const denied = { permissions: {}, scope: "turn" };
+      if (!current || !identifier(id3)) return denied;
+      const checked = grant.safeParse(p.permissions);
+      if (!checked.success || !identifier(p.cwd) || !isAbsolute3(p.cwd)) {
+        this.resources({ permissionIssue: "unsupported" });
+        return denied;
+      }
+      const { network, fileSystem } = checked.data;
+      if (!network && !fileSystem?.entries?.length && !fileSystem?.read?.length && !fileSystem?.write?.length)
+        return denied;
+      const permissions = { ...network && { network }, ...fileSystem && { fileSystem } };
+      const selected2 = await this.decide(
+        {
+          toolCallId: id3,
+          name: "request_permissions",
+          title: this.translate("Codex \xB7 \u989D\u5916\u6743\u9650\u7533\u8BF7", "Codex \xB7 Additional permissions"),
+          kind: "other",
+          _meta: { "dsh/manualApproval": true },
+          rawInput: {
+            thread: p.threadId,
+            environment: p.environmentId,
+            cwd: p.cwd,
+            reason: p.reason,
+            permissions
+          }
+        },
+        p.threadId,
+        [
+          { optionId: "turn", name: this.translate("\u672C\u8F6E\u5141\u8BB8", "Allow for this turn"), kind: "allow_once" },
+          {
+            optionId: "session",
+            name: this.translate("\u672C\u4F1A\u8BDD\u5141\u8BB8", "Allow for this session"),
+            kind: "allow_always"
+          },
+          { optionId: "no", name: this.translate("\u62D2\u7EDD", "Deny"), kind: "reject_once" }
+        ],
+        signal
+      );
+      if (!this.current(p) || selected2 !== "turn" && selected2 !== "session") return denied;
+      return { permissions, scope: selected2 };
+    }
     if (method === "item/tool/requestUserInput") {
       const qs = items(p.questions);
       if (!current || !qs.length || qs.some((q) => !identifier(q.id) || q.isSecret)) return { answers: {} };
-      const properties = Object.fromEntries(
-        qs.map((q, i) => [
-          "q" + i,
-          {
-            type: "string",
-            title: q.question,
-            description: items(q.options).map((o) => o.label).join(" / ")
-          }
-        ])
-      );
-      const result2 = await this.ask(p.threadId, id3, "Codex", {
-        type: "object",
-        properties,
-        required: Object.keys(properties)
-      });
+      const result2 = await this.questions(p.threadId, id3, "Codex", qs, signal);
       return {
-        answers: result2 && this.current(p) ? Object.fromEntries(
-          qs.map((q, i) => [
-            q.id,
-            { answers: typeof result2["q" + i] === "string" ? [result2["q" + i]] : [] }
-          ])
-        ) : {}
+        answers: result2 && this.current(p) ? Object.fromEntries(qs.map((q, i) => [q.id, { answers: result2[i] }])) : {}
       };
     }
     if (method === "mcpServer/elicitation/request") {
@@ -1256,16 +1834,19 @@ var CodexSession = class extends NativeSession {
           return this.tools.get(JSON.stringify([p.threadId, call2.toolCallId])) === call2 && call2._meta?.is_mcp_tool_call === true && isPacket(raw) && raw.server === p.serverName && raw.tool === name && isDeepStrictEqual(raw.arguments, p._meta.tool_params);
         });
         const call = matches.length === 1 ? matches[0] : void 0;
-        if (current && call && p.mode === "form" && p.message === "Allow the " + p.serverName + ' MCP server to run tool "' + name + '"?' && isDeepStrictEqual(p.requestedSchema, { type: "object", properties: {} }) && await this.allow(call, p.threadId) && this.current(p) && this.tools.get(JSON.stringify([p.threadId, call.toolCallId])) === call)
+        if (current && call && p.mode === "form" && p.message === "Allow the " + p.serverName + ' MCP server to run tool "' + name + '"?' && isDeepStrictEqual(p.requestedSchema, { type: "object", properties: {} }) && await this.allow(call, p.threadId, signal) && this.current(p) && this.tools.get(JSON.stringify([p.threadId, call.toolCallId])) === call)
           return { action: "accept", content: {}, _meta: null };
         return { action: "decline", content: null, _meta: null };
       }
-      const result2 = current && p.mode === "form" && isPacket(p.requestedSchema) ? await this.ask(p.threadId, void 0, p.message, p.requestedSchema) : void 0;
+      const result2 = current && p.mode === "form" && isPacket(p.requestedSchema) ? await this.ask(p.threadId, void 0, p.message, p.requestedSchema, signal) : void 0;
       return result2 && this.current(p) ? { action: "accept", content: result2, _meta: null } : { action: "decline", content: null, _meta: null };
     }
     if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval") {
-      if (!current || !identifier(id3) || Array.isArray(p.availableDecisions) && !p.availableDecisions.includes("accept"))
+      if (!current || !identifier(id3)) return { decision: "decline" };
+      if (p.availableDecisions != null && (!Array.isArray(p.availableDecisions) || !p.availableDecisions.some((d) => d === "accept" || d === "acceptForSession"))) {
+        this.resources({ permissionIssue: "unsupported" });
         return { decision: "decline" };
+      }
       const call = this.tools.get(JSON.stringify([p.threadId, id3]));
       const shell = method === "item/commandExecution/requestApproval";
       if (!call && !(shell && identifier(p.command)) || call && call.kind !== (shell ? "execute" : "edit"))
@@ -1282,7 +1863,39 @@ var CodexSession = class extends NativeSession {
           networkApprovalContext: p.networkApprovalContext
         }
       };
-      const ok = await this.allow(toolCall, p.threadId);
+      if (p.grantRoot != null && (!path.safeParse(p.grantRoot).success || shell)) {
+        this.resources({ permissionIssue: "unsupported" });
+        return { decision: "decline" };
+      }
+      const session2 = shell ? p.availableDecisions?.includes("acceptForSession") === true : p.grantRoot != null;
+      if (session2) {
+        const once = shell && p.availableDecisions.includes("accept");
+        const selected2 = await this.decide(
+          { ...toolCall, _meta: { ...toolCall._meta, "dsh/manualApproval": true } },
+          p.threadId,
+          [
+            ...once ? [
+              {
+                optionId: "yes",
+                kind: "allow_once",
+                name: this.translate("\u4EC5\u5141\u8BB8\u4E00\u6B21", "Allow once")
+              }
+            ] : [],
+            {
+              optionId: "session",
+              kind: "allow_always",
+              name: this.translate("\u672C\u4F1A\u8BDD\u5141\u8BB8", "Allow for this session")
+            },
+            { optionId: "no", kind: "reject_once", name: this.translate("\u62D2\u7EDD", "Deny") }
+          ],
+          signal
+        );
+        if (!this.current(p)) return { decision: "decline" };
+        return {
+          decision: selected2 === "session" ? "acceptForSession" : selected2 === "yes" ? "accept" : "decline"
+        };
+      }
+      const ok = await this.allow(toolCall, p.threadId, signal);
       return { decision: ok && this.current(p) ? "accept" : "decline" };
     }
     return void 0;
@@ -1304,7 +1917,7 @@ var CodexSession = class extends NativeSession {
       if (!uuid(id3) || id3 === owner || id3 === this.id) continue;
       const state = item.agentsStates?.[id3];
       if (!this.childIds.has(id3)) this.child(id3, item.tool, item.prompt, "running", false, owner);
-      if (!this.childIds.has(id3)) continue;
+      if (this.childIds.get(id3) !== owner) continue;
       if (state?.message && !this.streamed.has(id3)) this.text(state.message, item.id, id3);
       const status = state?.status;
       this.child(
@@ -1313,7 +1926,12 @@ var CodexSession = class extends NativeSession {
         item.prompt,
         status === "completed" ? "end_turn" : ["errored", "notFound"].includes(status) ? "error" : ["interrupted", "shutdown"].includes(status) ? "cancelled" : "running",
         this.turns.has(id3),
-        owner
+        owner,
+        {
+          result: status === "completed" ? state?.message : void 0,
+          returned: status === "completed",
+          model: item.model
+        }
       );
     }
   }
@@ -1324,10 +1942,23 @@ var CodexSession = class extends NativeSession {
     if (item.type === "agentMessage" && complete) {
       if (!this.streamed.has(key)) this.text(item.text, item.id, owner);
       if (owner === this.id) this.lastMessage = item.id;
-      else this.streamed.add(owner);
+      else {
+        this.streamed.add(owner);
+        if (item.phase === "final_answer" && typeof item.text === "string")
+          this.childAnswers.set(owner, item.text);
+      }
     }
-    if (item.type === "contextCompaction" && owner === this.id)
-      this.compact(complete ? "completed" : "in_progress");
+    if (item.type === "contextCompaction" && owner === this.id) {
+      if (this.compactItem && this.compactItem !== item.id) return;
+      this.compactItem = item.id;
+      this.compact("in_progress");
+      if (complete) {
+        this.compact(
+          item.status === "failed" || item.error ? "failed" : item.status === "cancelled" ? "cancelled" : "completed"
+        );
+        this.compactItem = void 0;
+      }
+    }
     const call = tool2(item);
     if (!call) return;
     if (!this.tools.has(key)) {
@@ -1335,30 +1966,67 @@ var CodexSession = class extends NativeSession {
       this.tools.set(key, call);
     }
     if (complete) {
-      const outcome = item.status === "declined" ? "rejected" : ["cancelled", "interrupted"].includes(item.status) ? "cancelled" : item.status != null && !["failed", "completed"].includes(item.status) ? "unknown" : void 0;
-      const error = outcome || item.status === "failed" || !!item.error;
-      this.update(
-        {
-          sessionUpdate: "tool_call_update",
-          toolCallId: item.id,
-          status: error ? "failed" : "completed",
-          ...outcome && { _meta: { "dsh/outcome": outcome } },
-          rawOutput: item.type === "commandExecution" ? { output: item.aggregatedOutput, exitCode: item.exitCode, durationMs: item.durationMs } : toolOutput(item.result?.content, item.type === "mcpToolCall" ? item.result : void 0)
-        },
-        owner
-      );
+      this.update(this.receipt(item), owner);
       this.tools.delete(key);
     }
+  }
+  receipt(item) {
+    const failed2 = item.status === "failed" || !!item.error || item.success === false || item.result?.isError === true || Number.isInteger(item.exitCode) && item.exitCode !== 0;
+    const succeeded = item.status === "completed" || item.success === true || item.result?.isError === false || item.exitCode === 0;
+    const outcome = item.status === "declined" ? "rejected" : ["cancelled", "interrupted"].includes(item.status) ? "cancelled" : !failed2 && !succeeded ? "unknown" : void 0;
+    const error = outcome || failed2;
+    return {
+      sessionUpdate: "tool_call_update",
+      toolCallId: item.id,
+      status: error ? "failed" : "completed",
+      ...outcome && { _meta: { "dsh/outcome": outcome } },
+      rawOutput: item.type === "commandExecution" ? { output: item.aggregatedOutput, exitCode: item.exitCode, durationMs: item.durationMs } : toolOutput(item.result?.content, item.type === "mcpToolCall" ? item.result : void 0)
+    };
   }
   event(m) {
     if (!identifier(m.method) || !isPacket(m.params)) return;
     const p = m.params, id3 = p.threadId;
     if (m.id !== void 0) {
-      void this.approval(m.method, p).then(
-        (result2) => this.pipe.send(
+      if (this.requests.has(m.id) || this.requests.size >= 128) throw failed();
+      const row2 = { thread: id3, cancel: new AbortController() };
+      this.requests.set(m.id, row2);
+      void this.approval(m.method, p, row2.cancel.signal).then((result2) => {
+        if (this.requests.get(m.id) !== row2) return;
+        this.requests.delete(m.id);
+        this.pipe.send(
           result2 ? { id: m.id, result: result2 } : { id: m.id, error: { code: -32601, message: "Unsupported request" } }
-        )
-      ).catch(() => this.close());
+        );
+      }).catch(() => this.close());
+      return;
+    }
+    if (this.id && (m.method === "skills/changed" || id3 === this.id && m.method === "mcpServer/startupStatus/updated"))
+      this.catalog(this.launch.cwd);
+    if (m.method === "account/updated") {
+      this.accountChanged = true;
+      this.identity = void 0;
+      this.accountMatches = false;
+      for (const pending of this.requests.values()) pending.cancel.abort("expired");
+    }
+    if (this.accountMatches && m.method === "account/rateLimits/updated" && p.rateLimits?.limitId === "codex")
+      this.limits(items([p.rateLimits.primary, p.rateLimits.secondary]));
+    if (m.method === "serverRequest/resolved") {
+      const pending = this.requests.get(p.requestId);
+      if (pending && pending.thread === id3) {
+        this.requests.delete(p.requestId);
+        pending.cancel.abort("withdrawn");
+      }
+      return;
+    }
+    if (id3 === this.id && m.method === "thread/settings/updated" && isPacket(p.threadSettings))
+      return this.observeSettings(p.threadSettings);
+    if (m.method === "item/completed" && isPacket(p.item) && !this.current(p)) {
+      const token = JSON.stringify([id3, p.turnId, p.item.id]);
+      const pending = this.pendingReceipts.get(token);
+      if (!pending || pending.kind !== tool2(p.item)?.kind) return;
+      const update = this.receipt(p.item);
+      if (update._meta?.["dsh/outcome"] === "unknown") return;
+      this.forgetReceipt(token);
+      pending.observer({ sessionId: id3, update });
       return;
     }
     if (!this.owns(id3) || !this.turn && id3 === this.id) return;
@@ -1370,15 +2038,38 @@ var CodexSession = class extends NativeSession {
     if (m.method === "turn/completed") {
       const turn = p.turn;
       if (!identifier(turn?.id) || this.turns.get(id3) !== turn.id) return;
+      this.retainReceipts(id3, turn.id);
       this.turns.delete(id3);
       const state = turn.status === "completed" ? "end_turn" : turn.status === "interrupted" ? "cancelled" : "error";
       if (id3 !== this.id) {
-        this.child(id3, "Agent", void 0, state);
+        this.child(id3, "Agent", void 0, state, false, void 0, { result: this.childAnswers.get(id3) });
+        this.childAnswers.delete(id3);
         return;
       }
-      if (state === "error") throw failed();
+      const thread = this.threadTokens;
+      const baseline = this.baselineTokens;
+      this.baselineTokens = thread;
+      if (thread !== void 0)
+        this.resources({
+          consumption: {
+            thread,
+            ...baseline !== void 0 && thread >= baseline && { turn: thread - baseline }
+          }
+        });
+      if (state === "error") {
+        const code = turn.error?.codexErrorInfo;
+        if (code === "unauthorized") return this.blocked("auth");
+        if (code === "rateLimitExceeded") return this.blocked("rate");
+        if ([
+          "usageLimitExceeded",
+          "apiKeySpendLimitExceeded",
+          "projectSpendLimitExceeded",
+          "organizationSpendLimitExceeded"
+        ].includes(code))
+          return this.blocked("quota");
+        throw failed();
+      }
       if (state === "end_turn" && this.lastMessage) this.cursor(turn.id, this.lastMessage);
-      if (this.manualCompact && state === "end_turn" && this.turn?.compact) this.compact("completed");
       this.finish({ stopReason: state });
       return;
     }
@@ -1396,7 +2087,11 @@ var CodexSession = class extends NativeSession {
         if (isPacket(p.item)) this.item(id3, p.item, m.method === "item/completed");
         break;
       case "thread/tokenUsage/updated":
-        if (id3 === this.id) this.usage(p.tokenUsage?.last?.totalTokens, p.tokenUsage?.modelContextWindow);
+        if (id3 === this.id) {
+          const total = p.tokenUsage?.total?.totalTokens;
+          this.threadTokens = Number.isSafeInteger(total) && total >= 0 ? total : void 0;
+          this.usage(p.tokenUsage?.last?.totalTokens, p.tokenUsage?.modelContextWindow);
+        }
         break;
       case "thread/compacted":
         if (id3 === this.id && this.turn?.compact) this.compact("completed");

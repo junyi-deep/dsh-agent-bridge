@@ -49,8 +49,9 @@ function reasoningDefaults(config, listedModel, reasoning) {
  * that shortcut asks the subprocess host to tombstone PATH and makes a CLI
  * appear healthy in Remote health while failing when its model list opens.
  */
-export function createNativeProfileProbe(profileId, subprocess, config, log) {
+export function createNativeProfileProbe(profileId, subprocess, config, log, locale) {
     return new AcpStubAdapter({
+        ...(locale && { locale }),
         agents: () => new Map([[`acp-${profileId}`, config]]),
         subprocess,
         ...(log === undefined
@@ -181,7 +182,7 @@ export class ProfileModelCatalog {
         const generation = this.currentProbeGeneration();
         if (generation === undefined)
             throw LlmError.fromFailure({
-                message: `ACP profile "${this.profileId}" is no longer configured`,
+                message: this.locale()?.startsWith('zh') ? '内核配置已移除，请重新选择。' : 'Kernel configuration removed. Choose again.',
                 code: 'ACP_UNKNOWN_PROFILE',
             });
         return this.resolveModelForGeneration(provider, model, generation, signal, false);
@@ -251,7 +252,8 @@ export class ProfileModelCatalog {
  * dispatch WAL. This is intentionally a narrow session-scoped adapter seam:
  * it never changes native routes or DSH permission presets.
  */
-export async function convergeConfig(runtime, options, beforeDispatch) {
+export async function convergeConfig(runtime, options, beforeDispatch, locale) {
+    const zh = /^zh(?:[-_]|$)/i.test(locale ?? '');
     // Legacy embedding fakes without the new runtime property are not an ACP
     // session implementation. Keep their existing contract; the real runtime
     // always declares configOptions, including an explicit undefined value.
@@ -265,7 +267,7 @@ export async function convergeConfig(runtime, options, beforeDispatch) {
     const snapshot = runtime.configOptions;
     if (snapshot === undefined)
         throw LlmError.fromFailure({
-            message: 'ACP session did not advertise configuration options required by the selected model',
+            message: zh ? '当前模型选项不可用。请选择其他模型。' : 'Model settings unavailable. Choose another model.',
             code: 'ACP_CONFIG_UNSUPPORTED',
         });
     const modelOption = acpModelConfigOption(snapshot);
@@ -278,7 +280,7 @@ export async function convergeConfig(runtime, options, beforeDispatch) {
         (modelOption === undefined ||
             (modelOption.currentValue !== selection.value && !acpSelectValues(modelOption).has(selection.value)))) {
         throw LlmError.fromFailure({
-            message: `ACP session does not allow model "${options.model}"`,
+            message: zh ? '内核不支持所选模型。请重新选择。' : 'Unsupported model. Choose a different model.',
             code: 'ACP_CONFIG_UNSUPPORTED',
         });
     }
@@ -287,7 +289,7 @@ export async function convergeConfig(runtime, options, beforeDispatch) {
     const applyOption = async (option, value) => {
         if (runtime.setConfigOption === undefined)
             throw LlmError.fromFailure({
-                message: 'ACP runtime cannot change its model configuration',
+                message: zh ? '内核无法更改模型设置。请另开会话。' : 'Cannot change model settings. Open a new chat.',
                 code: 'ACP_CONFIG_UNSUPPORTED',
             });
         try {
@@ -298,13 +300,13 @@ export async function convergeConfig(runtime, options, beforeDispatch) {
                 throw error;
             throw LlmError.fromFailure({
                 ...(error instanceof LlmError ? error.failure : {}),
-                message: `ACP configuration could not be applied: ${error instanceof Error ? error.message : String(error)}`,
+                message: zh ? '模型设置未确认。请检查当前模型和推理强度。' : 'Model settings unconfirmed. Check the current model and reasoning effort.',
                 code: 'ACP_CONFIG_SYNC_FAILED',
             }, { cause: error });
         }
         if (runtime.configOptions?.find((entry) => entry.id === option.id)?.currentValue !== value) {
             throw LlmError.fromFailure({
-                message: `ACP agent did not confirm configuration "${option.id}"`,
+                message: zh ? '内核未确认模型设置。请检查当前选择。' : 'Kernel did not confirm model settings. Check the current selection.',
                 code: 'ACP_CONFIG_SYNC_FAILED',
             });
         }
@@ -320,7 +322,7 @@ export async function convergeConfig(runtime, options, beforeDispatch) {
     const confirmedSnapshot = runtime.configOptions;
     if (confirmedSnapshot === undefined)
         throw LlmError.fromFailure({
-            message: 'ACP agent did not return a configuration snapshot',
+            message: zh ? '无法读取模型设置。请检查内核连接。' : 'Cannot read model settings. Check the kernel connection.',
             code: 'ACP_CONFIG_SYNC_FAILED',
         });
     const reasoningOption = acpSelectOption(confirmedSnapshot, 'reasoning');
@@ -329,7 +331,7 @@ export async function convergeConfig(runtime, options, beforeDispatch) {
         if (reasoningOption === undefined ||
             (reasoningOption.currentValue !== requestedReasoning && !acpSelectValues(reasoningOption).has(requestedReasoning))) {
             throw LlmError.fromFailure({
-                message: `ACP session does not allow reasoning effort "${String(options.reasoningEffort)}"`,
+                message: zh ? '所选推理强度不可用。请重新选择。' : 'Reasoning effort unavailable. Choose again.',
                 code: 'ACP_CONFIG_UNSUPPORTED',
             });
         }
@@ -353,13 +355,13 @@ export async function convergeConfig(runtime, options, beforeDispatch) {
         }
         catch (rollbackError) {
             throw LlmError.fromFailure({
-                message: `ACP configuration failed and the previous model could not be restored; inspect the Agent session (${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)})`,
+                message: zh ? '模型更改失败，未能恢复原模型。请核对当前模型。' : 'Change failed and the previous model could not be restored. Check the current model.',
                 code: 'ACP_CONFIG_SYNC_FAILED',
             }, { cause: error });
         }
         throw LlmError.fromFailure({
             ...(error instanceof LlmError ? error.failure : { code: 'ACP_CONFIG_SYNC_FAILED' }),
-            message: `ACP reasoning configuration is unavailable for the selected model; the previous model was restored (${error instanceof Error ? error.message : String(error)})`,
+            message: zh ? '所选模型不支持此推理强度，已恢复原模型。请选择其他档位。' : 'Reasoning effort unavailable. Previous model restored. Choose another level.',
         }, { cause: error });
     }
 }

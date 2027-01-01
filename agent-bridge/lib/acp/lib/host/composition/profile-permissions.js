@@ -44,6 +44,10 @@ export function profilePermissionHandlers(sessionId, profile, runtime, host) {
             log: (message) => host.log?.(message, { operation: 'permission' }),
             ...(binding.onUnavailable === undefined ? {} : { onUnavailable: binding.onUnavailable }),
         })(params, lifetime);
+        // Plan transitions and grants lasting a turn or longer cannot be
+        // authorized by a one-time tool rule, even for a routine operation.
+        if (profile.nativeKernel && params.toolCall._meta?.['dsh/manualApproval'] === true)
+            return handle({ humanReviewOnly: true }, signal);
         if (policy?.humanReviewOnly)
             return handle({ humanReviewOnly: true }, signal);
         const review = host.reviewScope();
@@ -101,6 +105,9 @@ export function profilePermissionHandlers(sessionId, profile, runtime, host) {
                 ...(canAsk && { humanQuestionAllowed: canAsk }),
                 ...(isOpenCodeQuestion(agentTool?.agentName, params, agentTool?.toolCall) && { pairedQuestion: 'opencode' }),
                 ...(isClaudeQuestion(agentTool?.agentName, params, agentTool?.toolCall) && { pairedQuestion: 'claude' }),
+                ...(profile.nativeKernel && !hostToolName && params._meta?.['dsh/nativeQuestion'] === true && {
+                    pairedQuestion: 'native',
+                }),
                 customFields,
                 userQuestions: binding.userQuestions,
                 ...(binding.permissionQuestions === undefined ? {} : { permissionQuestions: binding.permissionQuestions }),

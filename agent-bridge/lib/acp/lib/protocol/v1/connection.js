@@ -56,6 +56,7 @@ import { acpSdk, isRequestError } from './sdk.js';
 import { AcpAgentProcess } from '../../runtime/process/agent-process.js';
 import { processWarningReporter } from '../../runtime/process/warnings.js';
 import { ACP_SUBPROCESS_UNAVAILABLE_MESSAGE } from '../../runtime/process/subprocess.js';
+import { acpSelectOption } from '../../contract/config-options.js';
 import { acpConfigOptionsSnapshot, advertisesIndependentModelControls, isModelConfigOption } from './config-options.js';
 import { AcpClientError, AcpDisconnectedError } from './errors.js';
 import { PromptQuotaWindows } from './quota-window.js';
@@ -898,7 +899,16 @@ export class AcpClientConnection {
                 throw markProbePhase(error, 'session');
             }
             const initialConfigOptions = session.configOptions ?? pushedConfigOptions.get(session.sessionId);
+            const evidence = conn.nativePermissions?.(session.sessionId).actual;
+            const mode = acpSelectOption(initialConfigOptions, 'mode');
+            const permissionReadback = spec.nativeKernel
+                ? !!(evidence?.mode || (evidence?.approval && evidence?.sandbox))
+                : !!session.modes?.availableModes.some((mode) => mode.id === session.modes?.currentModeId) ||
+                    !!mode?.options.some((item) => 'options' in item
+                        ? item.options.some((option) => option.value === mode.currentValue)
+                        : item.value === mode.currentValue);
             const catalog = () => ({
+                permissionReadback,
                 sessionId: session.sessionId,
                 agentInfo: init.agentInfo,
                 agentCapabilities: init.agentCapabilities,
@@ -911,7 +921,8 @@ export class AcpClientConnection {
             let modelConfigOptions;
             // A named CodeBuddy peer exposes per-model controls even on manually configured profiles.
             const probeByLaunch = probeModelConfigOptions === 'if-anonymous' && init.agentInfo == null;
-            if (probeModelConfigOptions === true || probeByLaunch || hasModelSpecificConfiguration(init.agentInfo?.name)) {
+            const checkEffort = spec.nativeKernel || acpSelectOption(initialConfigOptions, 'reasoning');
+            if (checkEffort || probeModelConfigOptions === true || probeByLaunch || hasModelSpecificConfiguration(init.agentInfo?.name)) {
                 const sessionCaps = init.agentCapabilities?.sessionCapabilities;
                 try {
                     modelConfigOptions = await probeModelConfigurations(conn, session, initialConfigOptions, {

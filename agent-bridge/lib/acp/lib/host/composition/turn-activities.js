@@ -93,6 +93,7 @@ export function turnActivities(host) {
         }
         const fallbackAnchor = activityOwner.anchor;
         const stableActivityId = `${fallbackAnchor}:${activity.activityId}`;
+        const rawDetailRef = activity.kind === 'tool' ? host.toolPrompt?.link(activity.activityId.slice('tool:'.length)) : undefined;
         const rawPosition = activityPositions.get(activity.activityId);
         const position = rawPosition === undefined ? undefined : Math.max(0, rawPosition - activityOwner.offset);
         activityWriteTail = activityWriteTail.then(async () => {
@@ -112,6 +113,7 @@ export function turnActivities(host) {
                     status: activity.status,
                     presentation: activity.presentation,
                     ...(activity.rawDetail === undefined ? {} : { rawDetail: activity.rawDetail }),
+                    ...(rawDetailRef === undefined ? {} : { rawDetailRef }),
                 });
             }
             catch {

@@ -136,7 +136,9 @@ export class ApprovalReviewScope {
             (reviewer === 'dsh' ? !active.native : !reviewerProfile || !reviewModelValidators[reviewer](model)) ||
             this.modelMissing(active, checkedDevinModels))
             return respond({ humanReviewOnly: 'review-model-unavailable' });
+        const usage = { requestAttempts: 0 };
         const riskReviewer = {
+            usage,
             highRiskAction: active.highRiskAction,
             actor: active.actor,
             actorProfileId: this.id,
@@ -183,7 +185,19 @@ export class ApprovalReviewScope {
                         locale,
                         signal,
                         beforeInference: verifyActor,
-                        ...(activity?.inference && { inference: activity.inference }),
+                        inference: {
+                            requestAttempt() {
+                                usage.requestAttempts++;
+                                activity?.inference?.requestAttempt();
+                            },
+                            usage(counts) {
+                                for (const key of ['inputTokens', 'outputTokens', 'totalTokens']) {
+                                    if (Number.isSafeInteger(counts[key]) && counts[key] >= 0)
+                                        usage[key] = counts[key];
+                                }
+                                activity?.inference?.usage(counts);
+                            },
+                        },
                     };
                     const result = reviewer === 'dsh'
                         ? await active.native.review(input)

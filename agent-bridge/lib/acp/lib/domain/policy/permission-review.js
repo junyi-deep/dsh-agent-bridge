@@ -87,7 +87,7 @@ export async function reviewPermissionRisk(reviewer, params, toolCall, requestId
     }
     if (!current())
         result = cancelled;
-    const facts = { ...attempt, phase: 'ai-review-result', durationMs: Math.max(0, now() - started) };
+    const facts = { ...attempt, ...reviewer.usage, phase: 'ai-review-result', durationMs: Math.max(0, now() - started) };
     const stored = await append({ ...facts, ...result });
     if (!current() || result.status === 'cancelled')
         return { kind: 'cancel' };
@@ -104,7 +104,7 @@ export async function reviewPermissionRisk(reviewer, params, toolCall, requestId
     if (reviewer.modelAvailable?.() === false)
         return { kind: 'human', reason: (copy) => copy.reviewFailures['model-unavailable'] };
     const explanation = (copy) => result.alternative ? copy.reviewAlternative(result.reason, result.alternative) : result.reason;
-    if (result.status === 'unknown')
+    if (result.status === 'unknown' || (result.status === 'not_high' && result.effect !== 'routine'))
         return { kind: 'human', reason: (copy) => copy.reviewEffectUnknown(explanation(copy)) };
     if (result.taskScope === 'unclear')
         return { kind: 'human', reason: (copy) => copy.reviewScopeUnclear(explanation(copy)) };

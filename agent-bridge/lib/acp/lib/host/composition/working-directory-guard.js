@@ -28,7 +28,7 @@ export function installWorkingDirectoryGuard(ctx, adapterFor, isForeignProvider,
             return;
         const adapter = adapterFor(profileId);
         if (adapter === undefined)
-            return new HarnessError(`ACP_WORKING_DIRECTORY_UNAVAILABLE: ${acpForkMessage(hostLocale(ctx), 'directoryRouteUnavailable')}`, 'ACP_WORKING_DIRECTORY_UNAVAILABLE');
+            return new HarnessError(acpForkMessage(hostLocale(ctx), 'directoryRouteUnavailable'), 'ACP_WORKING_DIRECTORY_UNAVAILABLE');
         const denial = adapter.workingDirectoryChangeDenial(agent.id, agent.session);
         if (denial !== undefined)
             return new HarnessError(denial, 'ACP_WORKING_DIRECTORY_UNSUPPORTED');

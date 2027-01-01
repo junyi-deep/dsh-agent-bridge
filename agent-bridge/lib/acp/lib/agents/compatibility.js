@@ -37,6 +37,8 @@ export function hasModelSpecificConfiguration(agentName) {
 }
 /** Named peers report their model on creation and restoration. Only verified launches qualify anonymously. */
 function switchablePeer(agentName, profile) {
+    if (profile?.nativeKernel === 'codex' && agentName === 'dsh-agent-bridge-codex')
+        return 'codex';
     if (isOpenCodePeer(agentName))
         return 'opencode';
     if (agentName === undefined ? isAnonymousCodeBuddyLaunch(profile) : isCodeBuddyPeer(agentName))
