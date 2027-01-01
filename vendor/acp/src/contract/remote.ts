@@ -732,6 +732,7 @@ export interface AcpTeamInteractionView {
 
 /** ACP team management facts; unknown model state is explicit, never inherited from the Lead. */
 export interface AcpTeamMemberView {
+  readonly settlement?: 'completed' | 'aborted' | 'error' | 'unknown'
   readonly profileId: string | null
   readonly sessionId: string
   readonly name: string
