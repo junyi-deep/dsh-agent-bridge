@@ -13,7 +13,7 @@ import { failed, identifier, invalid, items, type NativeProcess, type Packet } f
 import { NativeRequestError } from '#bridge-acp'
 import type { NativeAccess, NativeEvidence, NativeLaunch as Launch } from '#bridge-acp'
 
-export type Model = { name: string; value: string; efforts?: string[]; defaultEffort?: string }
+export type Model = { images?: boolean; name: string; value: string; efforts?: string[]; defaultEffort?: string }
 
 export function content(block: ContentBlock) {
   if (block.type === 'text') return block.text
@@ -45,6 +45,7 @@ export function httpServers(servers: readonly McpServer[]) {
 }
 
 type Turn = ReturnType<typeof Promise.withResolvers<PromptResponse>> & {
+  questions: Set<string>
   controller: AbortController
   compact?: string
 }
@@ -123,7 +124,7 @@ export abstract class NativeSession {
         name: 'Model',
         currentValue: this.model,
         ...(this.incompleteCatalog && { description: 'Incomplete model list' }),
-        options: this.models.map(({ name, value }) => ({ name, value })),
+        options: this.models.map(({ name, value, images }) => ({ name, value, ...(images !== undefined && { _meta: { 'dsh/images': images } }) })),
       },
     ]
     const efforts = this.models.find((m) => m.value === this.model)?.efforts
@@ -251,15 +252,24 @@ export abstract class NativeSession {
     questions: Packet[],
     cancel: AbortSignal,
   ) {
+    const key = JSON.stringify([sessionId, id])
+    const seen = this.turn?.questions
+    if (!seen || seen.has(key) || !identifier(id) || cancel.aborted || seen.size >= 1024) return
+    seen.add(key)
+    const ids = questions.map((q) => kernel === 'Claude Code' ? q.question : q.id)
+    if (new Set(ids).size !== questions.length) return
     const properties: Packet = {}
     const required: string[] = []
     for (const [i, q] of questions.entries()) {
       const key = 'q' + i
+      if (!identifier(q.question)) return
       const options = items(q.options).map(({ label, description }) => ({
         const: label,
         title: label,
         description,
       }))
+      if (q.options != null && (!Array.isArray(q.options) || q.options.length !== options.length)) return
+      if (options.some((o) => !identifier(o.const)) || new Set(options.map((o) => o.const)).size !== options.length) return
       if (!options.length) {
         properties[key] = { type: 'string', title: q.question }
       } else {
@@ -300,7 +310,7 @@ export abstract class NativeSession {
       const custom = result['q' + i + '_custom']
       if (typeof custom === 'string' && custom.trim() && (kernel === 'Claude Code' || q.isOther))
         answer.push(custom)
-      if (!answer.length || (!q.multiSelect && answer.length > 1)) return
+      if (!answer.length || new Set(answer).size !== answer.length || (!q.multiSelect && answer.length > 1)) return
       answers.push(answer)
     }
     return answers
@@ -381,6 +391,7 @@ export abstract class NativeSession {
     if (this.busy || this.turn || this.closed || !blocks.length) throw invalid()
     const turn = (this.turn = {
       ...Promise.withResolvers<PromptResponse>(),
+      questions: new Set<string>(),
       controller: new AbortController(),
     })
     void this.start(blocks).catch(() => {

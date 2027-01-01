@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import type { ManagerRow } from '../shared/manager.ts'
 import type { ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
-import { Action } from './action.tsx'
+import { Action, Disclosure } from './action.tsx'
 import { IconAction } from './glyph.tsx'
 import { names } from '../shared/schema.ts'
 import { accountAlias, providerLabel } from '../shared/profiles.ts'
@@ -77,6 +77,15 @@ function useSubmissionApproval(
   return { challenge, decide: (answer?: Decision) => choose.current?.(answer) }
 }
 
+export function ExcerptPreview({ excerpt }: { excerpt: string }) {
+  return (
+    <details>
+      <Disclosure title="预览发送内容">预览摘录 · {excerpt.length} 字符</Disclosure>
+      <pre style={{ maxHeight: '25vh', overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{excerpt}</pre>
+    </details>
+  )
+}
+
 function TransferDecision({
   account,
   target,
@@ -99,9 +108,9 @@ function TransferDecision({
         {names[target.kernel as keyof typeof names]} · {plan.resume ? '恢复已绑定线程' : '建立独立线程'}
       </p>
       <small>
-        将从当前账号的 {plan.messages} 条可见消息中摘录最多 12,000
-        字符，只传对话文字。排除工具、附件、审批和检测到的凭据。授权不会改变工具权限。
+        将发送 {plan.messages} 条消息的文字摘录，省略号表示截断。排除工具、附件、审批和检测到的凭据。授权不会改变工具权限。
       </small>
+      <ExcerptPreview excerpt={plan.excerpt} />
       <Action title="仅随这条消息传递摘录" onClick={() => decide('once')}>
         仅本次允许
       </Action>

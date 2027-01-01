@@ -818,3 +818,65 @@ test('a Claude billing rejection does not claim that usage was exhausted', async
   )
   await assert.rejects(prompt('bill'), (e: any) => e.cause?.data?.reason === 'billing')
 })
+
+test('a second RPC for an answered Codex item cannot collect the answer twice', async (t) => {
+  const peer = fixture.replace(
+    "assert.deepEqual(m.result.answers,{q:{answers:['Red']}})",
+    `assert.deepEqual(m.result.answers,{q:{answers:['Red']}})
+      emit({id:'again',method:'item/tool/requestUserInput',params:{threadId:id,turnId:'turn',itemId:'form',questions}})
+      continue
+    } else if(m.id==='again'){
+      assert.deepEqual(m.result.answers,{})`,
+  )
+  const { prompt, forms } = await launch(t, 'codex', peer)
+  assert.equal((await prompt('form')).stopReason, 'end_turn')
+  assert.equal(forms.length, 1)
+})
+
+test('a successful Claude terminal result wins the race with a local stop request', async (t) => {
+  const { agent, sessionId, prompt, asked } = await launch(t, 'claude', fixture.replace(
+    "if(request.subtype==='interrupt') claude({type:'result',subtype:'error_during_execution',is_error:true})",
+    "if(request.subtype==='interrupt') claude({type:'result',subtype:'success',result:'already done'})",
+  ))
+  const pending = prompt('cancel')
+  await asked.promise
+  await agent.cancel(sessionId)
+  assert.equal((await pending).stopReason, 'end_turn')
+})
+
+test('live Codex steering carries the expected turn and waits for its receipt without interrupting', async (t) => {
+  const { agent, sessionId, prompt, notices } = await launch(t, 'codex', fixture.replace(
+    "if (input === 'cancel') continue", "if (input === 'cancel') {event('item/agentMessage/delta',{itemId:'ready',delta:'ready'}); continue}"
+  ).replace(
+    "if (m.method === 'turn/interrupt') {",
+    `if (m.method === 'turn/steer') {
+      assert.equal(p.expectedTurnId,'turn')
+      assert.equal(p.threadId,id)
+      assert.equal(p.input[0].text,'clarify')
+      result({turnId:'turn'})
+      end('completed')
+    } else if (m.method === 'turn/interrupt') {`,
+  ))
+  const steer = () => agent.steer(sessionId, [{ type: 'text', text: 'clarify' }])
+  assert.equal(await steer(), 'promptRequired')
+  const pending = prompt('cancel')
+  await import('node:timers/promises').then(async ({ setTimeout }) => {
+    for (let i = 0; i < 100 && !notices.some(({ update }) => update.sessionUpdate === 'agent_message_chunk'); i++) await setTimeout(10)
+  })
+  assert.equal(await steer(), 'injected')
+  assert.equal((await pending).stopReason, 'end_turn')
+  assert.equal(await steer(), 'promptRequired')
+})
+
+test('a text-only Codex model refuses images before dispatch and keeps the same thread usable', async (t) => {
+  const { agent, sessionId, prompt } = await launch(t, 'codex', fixture.replace(
+    "model:'m',defaultReasoningEffort:", "model:'m',inputModalities:['text'],defaultReasoningEffort:",
+  ))
+  let sent = false
+  await assert.rejects(agent.prompt(sessionId, [
+    { type: 'text', text: 'allow' },
+    { type: 'image', mimeType: 'image/png', data: 'QQ==' },
+  ], undefined, { beforeDispatch: () => { sent = true } }), /图片|image/)
+  assert.equal(sent, false)
+  assert.equal((await prompt('allow')).stopReason, 'end_turn')
+})

@@ -1278,6 +1278,8 @@ export class AcpSessionRuntime {
         } catch (error) {
           this.modelProjection = undefined
           if (!remoteTurnMayHaveStarted && setupSignal.aborted) throw new AcpPromptNotDispatchedError(true)
+          if (!remoteTurnMayHaveStarted && error instanceof AcpClientError)
+            throw new AcpPromptNotDispatchedError(false, { message: error.message })
           throw error
         }
       })()

@@ -44,6 +44,7 @@ export interface NativeDriver {
   ready(): Promise<void>
   configure(id: string, value: unknown): Promise<Protocol.SetSessionConfigOptionResponse>
   prompt(input: Protocol.ContentBlock[]): Promise<Protocol.PromptResponse>
+  steer?(input: Protocol.ContentBlock[], dispatch: () => void | false): Promise<'injected' | 'promptRequired'>
   owns(id: string): boolean
   cancel(id: string): Promise<void>
   close(): Promise<void> | undefined

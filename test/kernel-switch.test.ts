@@ -1590,3 +1590,59 @@ test('main sessions restore each model effort, reject withdrawn choices before a
   assert.ok((await choose('opus')).ok)
   assert.equal(f.model.current()?.reasoningEffort, 'auto')
 })
+
+test('an owner can inspect exactly the bounded text sent to the new account', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  for (let i = 0; i < 25; i++) f.accept(claude, i + '<' + 'z'.repeat(2400))
+  a.select(second)
+  const plan = (await a.request('admit')).switch!
+  assert.ok(plan.messages < 52)
+  assert.equal(JSON.parse(plan.excerpt).length, plan.messages)
+  assert.match(plan.excerpt, / … /)
+  assert.equal((await a.request('admit', { decision: 'once', revision: plan.revision })).ok, true)
+  const message = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: 'go' }],
+  })
+  const extra = (await f.threads.prepare(f.agent, message, signal, second)).extra
+  const part = extra[0]!.content[0]!
+  assert.ok(part.type === 'text' && part.text.endsWith('\n' + plan.excerpt))
+})
+
+test('queued input retains its admitted model and account even when the default changes', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  assert.ok((await a.request('admit', { rpcId: 'waiting' })).ok)
+  a.select(second)
+  const input = createUserMessage({
+    source: { kind: 'user', rpcId: 'waiting' as never },
+    content: [{ type: 'text', text: 'first' }],
+  })
+  assert.equal(await f.threads.verifyDelivery(f.agent, claude, [input]), 'ready')
+  await assert.rejects(f.threads.verifyDelivery(f.agent, { ...claude, model: 'other' }, [input]), /队列/)
+  await assert.rejects(f.threads.verifyDelivery(f.agent, second, [input]), /队列/)
+  a.records.get(claude.provider)!.available = false
+  await assert.rejects(f.threads.verifyDelivery(f.agent, claude, [input]), /队列/)
+})
+
+test('a later account waits in the same DSH queue and receives only the excerpt confirmed at submission', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.inbox.nextTurn.push({ id: 'already-queued' })
+  a.select(second)
+  const preview = await a.request('admit', { rpcId: 'later' })
+  assert.ok(preview.switch, preview.note)
+  assert.equal((await a.request('admit', { rpcId: 'later', decision: 'once', revision: preview.switch.revision })).ok, true)
+  assert.deepEqual(f.model.current(), claude)
+  f.accept(claude, 'private-later')
+  const input = createUserMessage({ source: { kind: 'user', rpcId: 'later' as never }, content: [{ type: 'text', text: 'first' }] })
+  f.inbox.nextTurn.splice(0, 1, input)
+  assert.equal(await f.threads.verifyDelivery(f.agent, claude, [input]), 'defer')
+  assert.equal(await f.threads.advanceQueue(f.agent), true)
+  assert.deepEqual(f.model.current(), second)
+  assert.equal(await f.threads.verifyDelivery(f.agent, second, [input]), 'ready')
+  const msg = await f.threads.prepare(f.agent, input, signal, second)
+  assert.match(JSON.stringify(msg.extra), /original/)
+  assert.doesNotMatch(JSON.stringify(msg.extra), /private-later/)
+})

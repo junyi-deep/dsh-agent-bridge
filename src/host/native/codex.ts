@@ -267,6 +267,7 @@ export class CodexSession extends NativeSession {
       .filter((m) => identifier(m.model) && !m.hidden)
       .map((m) => ({
         value: m.model,
+        ...(Array.isArray(m.inputModalities) && { images: m.inputModalities.includes('image') }),
         name: identifier(m.displayName) ? m.displayName : m.model,
         defaultEffort: items(m.supportedReasoningEfforts).some(
           (e) => identifier(e.reasoningEffort) && e.reasoningEffort === m.defaultReasoningEffort,
@@ -364,6 +365,24 @@ export class CodexSession extends NativeSession {
       if (isPacket(roles)) return { rows: Object.keys(roles).filter((k) => isPacket(roles[k])) }
     })
   }
+  private inputs(blocks: ContentBlock[]) {
+    return blocks
+      .map(content)
+      .map((block) =>
+        typeof block === 'string'
+          ? { type: 'text', text: block, text_elements: [] }
+          : { type: 'image', url: 'data:' + block.mimeType + ';base64,' + block.data },
+      )
+  }
+  async steer(blocks: ContentBlock[], dispatch: () => void | false) {
+    const expectedTurnId = this.turns.get(this.id)
+    if (!this.turn || this.turn.controller.signal.aborted || this.turn.compact || !expectedTurnId || this.requests.size) return 'promptRequired' as const
+    const input = this.inputs(blocks)
+    if (dispatch() === false) return 'promptRequired' as const
+    const receipt = await this.pipe.rpc('turn/steer', { threadId: this.id, expectedTurnId, input })
+    if (receipt.turnId !== expectedTurnId) throw failed()
+    return 'injected' as const
+  }
   protected async start(blocks: ContentBlock[]) {
     const threadId = this.id
     this.lastMessage = undefined
@@ -379,13 +398,7 @@ export class CodexSession extends NativeSession {
       await this.pipe.rpc('thread/compact/start', { threadId })
       return
     }
-    const input = blocks
-      .map(content)
-      .map((block) =>
-        typeof block === 'string'
-          ? { type: 'text', text: block, text_elements: [] }
-          : { type: 'image', url: 'data:' + block.mimeType + ';base64,' + block.data },
-      )
+    const input = this.inputs(blocks)
     const turn = this.turn
     if (this.effort) this.resources({ effort: { model: this.model, requested: this.effort } })
     const response = await this.pipe.rpc('turn/start', {

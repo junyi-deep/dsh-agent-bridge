@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { rememberedEffort } from '#bridge-acp'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { message } from './manager-store.ts'
@@ -23,7 +24,28 @@ declare module '@deepseek-ai/dsh-llm' {
 }
 
 type Agent = Awaited<ReturnType<NativeHost['agent']>>
-type Target = { provider: string; model: string }
+type Target = { provider: string; model: string; reasoningEffort?: string }
+export const delivery = z.strictObject({
+  workspace: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  reasoningEffort: z.string().optional(),
+  identity: z.string().optional(),
+  deferredFrom: z.string().optional(),
+})
+type Delivery = z.infer<typeof delivery>
+type Receipts = {
+  get(key: string): Delivery | undefined
+  put(key: string, value: Delivery): Promise<void>
+  delete(key: string): Promise<boolean>
+}
+const receiptKey = (sid: string, rpcId: string) => JSON.stringify([sid, rpcId])
+const requestOf = (m: UserMessage) =>
+  m.source.kind === 'user' && 'rpcId' in m.source && (!m.source.principal || m.source.principal.kind === 'owner')
+    ? m.source.rpcId : undefined
+const identityHash = (p?: ProfileIdentity) =>
+  p && createHash('sha256').update(JSON.stringify(identityKey(p))).digest('hex')
+const paused = () => Error('队列已暂停。接收方、模型或授权已变化，请核对后继续，或取回待发消息。')
 type HistoryGrant = { key: string; source: ProfileIdentity; target: ProfileIdentity }
 type Admission = { rpcId?: string; scope: HistoryGrant; decision?: 'once' | 'remember' | 'auto' | 'none' }
 function identityKey(p: ProfileIdentity) {
@@ -170,6 +192,7 @@ export class Threads {
     {
       rpcId?: string
       entered: number
+      through?: number
       from: number
       digest: string
       scope: HistoryGrant
@@ -184,7 +207,126 @@ export class Threads {
     private host: NativeHost,
     private signal: AbortSignal,
     private links: Links,
+    private receipts?: Receipts,
   ) {}
+
+  // A queued switch cannot claim a slot until the previous writer is idle.
+  // Keep only the recipient durable. Restart must never resurrect consent.
+  private queued = new Map<string, {
+    from: number; through: number; digest: string; scope: HistoryGrant
+    decision: NonNullable<Admission['decision']>
+    plan: NonNullable<ThreadsResult['switch']>
+  }>()
+
+  private pins = new Map<string, Delivery>()
+  private readPin(sid: string, id: string) {
+    const key = receiptKey(sid, id)
+    return this.receipts ? this.receipts.get(key) : this.pins.get(key)
+  }
+
+  async retire(sid: string, message: UserMessage) {
+    const id = requestOf(message)
+    if (!id) return
+    const key = receiptKey(sid, id)
+    this.queued.delete(key)
+    if (this.receipts) await this.receipts.delete(key)
+    else this.pins.delete(key)
+  }
+
+  private async admit(input: Extract<ThreadsRequest, { action: 'admit' }>) {
+    const result = await this.accountRequest(input)
+    const { sid, rpcId } = input
+    if (!rpcId || !result.ok || result.switch) return result
+    const agent = this.ctx.agents.get(sid as SessionId)
+    const current = agent?.model.current()
+    if (!agent || !current || route(current.provider) === 'dsh') return result
+    const key = receiptKey(sid, rpcId)
+    const waiting = this.queued.get(key)
+    const { provider, model, reasoningEffort } = waiting ?
+      { provider: waiting.scope.target.provider, model: waiting.plan.model, reasoningEffort: current.reasoningEffort } : current
+    const workspace = this.ctx.workspaceRegistry.list().find((w) => w.sessionIds.includes(agent.id))
+    const profile = this.ctx.get('bridgeProfiles', false)?.lookup?.(provider)
+    if (!workspace || (profile && !profile.available)) return invalid('接收方已变化，请重新核对。')
+    const pin = { provider, model, reasoningEffort, workspace: workspace.id, identity: identityHash(profile), deferredFrom: waiting?.scope.source.provider }
+    if (this.receipts) await this.receipts.put(key, pin)
+    else this.pins.set(key, pin)
+    return result
+  }
+
+  // A queue splice is observable by DSH before the provider is called.
+  // Throwing at pre-step returns the claim to DSH. A plain 'reject' drops it.
+  async verifyDelivery(agent: Agent, target: Target, messages: readonly UserMessage[]) {
+    const inputs = messages.filter((m) => m.source.kind === 'user')
+    const profiles = this.ctx.get('bridgeProfiles', false)
+    let pinned = 0
+    for (const input of inputs) {
+      const id = requestOf(input)
+      const pin = id && this.readPin(agent.id, id)
+      if (!pin) continue
+      if (pin.provider !== target.provider && pin.deferredFrom === target.provider && inputs.length === 1) {
+        if (!this.queued.has(receiptKey(agent.id, id!))) throw paused()
+        return 'defer'
+      }
+      if (pin.provider !== target.provider || pin.model !== target.model ||
+          pin.reasoningEffort !== target.reasoningEffort || !this.inWorkspace(agent.id, pin.workspace)) throw paused()
+      if (pin.identity) {
+        await profiles?.manager?.verifyRecipient?.(pin.provider)
+        const profile = profiles?.lookup?.(pin.provider)
+        if (!profile?.available || identityHash(profile) !== pin.identity) throw paused()
+      }
+      if (!this.host.resolveSelection(pin.provider, await this.host.models(pin.provider), pin.model)) throw paused()
+      pinned++
+    }
+    return pinned && pinned === inputs.length ? 'ready' : 'unchecked'
+  }
+
+  async advanceQueue(agent: Agent) {
+    const { id: sid, session } = agent
+    const first = agent.inbox.nextTurn[0]
+    const id = first && requestOf(first)
+    const pending = id && this.queued.get(receiptKey(sid, id))
+    const pin = id && this.readPin(sid, id)
+    const store = this.ctx.get('agentBridgeKernelSwitch', false)
+    if (!id || !pending || !pin || !store || this.busy.has(sid)) return false
+    const { scope, plan, from, through, digest, decision } = pending
+    const { provider, model, workspace, reasoningEffort } = pin
+    const profiles = this.ctx.get('bridgeProfiles', false)
+    const entered = session.seq
+    const current = (selection?: Target) => {
+      const recipient = profiles?.lookup?.(provider)
+      const origin = store.identity(sid, scope.source.provider)
+      return !this.signal.aborted && this.ctx.agents.get(sid) === agent && this.inWorkspace(sid, workspace)
+        && agent.status === 'idle' && agent.inbox.nextTurn[0] === first && !agent.inbox.nextStep.length
+        && this.queued.get(receiptKey(sid, id)) === pending && session.seq === entered + Number(!!selection)
+        && agent.model.current()?.provider === (selection?.provider ?? scope.source.provider)
+        && !!origin && !!recipient?.available && direction(origin, recipient).key === scope.key
+        && (decision !== 'auto' || store.grants().some(g => g.key === scope.key))
+        && (!selection || (selection.model === model && selection.reasoningEffort === reasoningEffort))
+    }
+    if (!current()) return false
+    this.busy.add(sid)
+    try {
+      await profiles?.manager?.verifyRecipient?.(provider)
+      const target = { provider, model, ...(reasoningEffort && { reasoningEffort }) }
+      const latest = store.preview(agent, workspace, target)
+      if (latest.model !== model || latest.resume !== plan.resume || latest.from > from ||
+          !this.host.resolveSelection(provider, await this.host.models(provider), model)) return false
+      const children = await this.ctx.subagents.listDescendants(sid, this.signal)
+      const native = await this.ctx.get('agentBridgeChildren', false)?.list(sid)
+      if (children.some(c => c.kind === 'child' && c.activity === 'running') ||
+          native?.some(c => ['running', 'waiting', 'cancelling'].includes(c.state))) return false
+      await store.change(agent, workspace, target, {
+        revision: latest.revision, destination: scope.target, from, digest, share: false,
+        grant: decision === 'remember' || decision === 'auto' ? scope.key : undefined,
+        remember: decision === 'remember' ? scope : undefined,
+      }, current)
+      if (decision !== 'none') this.singleUse.set(sid, { rpcId: id, entered, scope, plan, from, through, digest })
+      this.queued.delete(receiptKey(sid, id))
+      return true
+    } finally {
+      this.busy.delete(sid)
+    }
+  }
 
   private async lines(sid: string, showProvider = false) {
     const snapshot = await this.ctx.sessionQuery.readSurface(sid as SessionId)
@@ -308,6 +450,23 @@ export class Threads {
     const stable = source.persistent && target.persistent
     if (input.decision === 'remember' && !stable) return invalid('该账号只支持单次授权。')
     let decision: Admission['decision'] = input.decision
+    if (input.rpcId && (agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length)) {
+      if (!this.host.resolveSelection(target.provider, await this.host.models(target.provider), current.model))
+        return invalid('所选模型在目标账号下不可用。请改选模型。')
+      const parked = store.parked(sid).find(row => row.provider === target.provider)
+      const from = Math.max(parked?.nativeId ? parked.left : 0, store.active(sid)?.entered_at ?? 0)
+      const through = agent.session.seq
+      const lines = (await this.lines(sid)).filter(l => l.seq >= from && l.seq < through && transferable(l, store))
+      const digest = anchor(lines)
+      const revision = createHash('sha256').update(JSON.stringify([scope.key, digest, current, parked])).digest('hex')
+      const excerpt = packHistory(lines)
+      const plan = { model: current.model, revision, resume: !!parked?.nativeId, messages: JSON.parse(excerpt).length as number, excerpt }
+      if (!decision && plan.messages && (!stable || !store.grants().some(g => g.key === scope.key))) return { ok: true, account, switch: plan }
+      if (decision && input.revision !== revision) return invalid('排队期间历史已变化，请重新确认。')
+      if (this.account(sid, current.provider)?.target?.provider !== target.provider) return invalid('接收方已变化，请重新核对。')
+      this.queued.set(receiptKey(sid, input.rpcId), { scope, from, through, plan, digest, decision: decision ?? (plan.messages ? 'auto' : 'none') })
+      return { ok: true, account }
+    }
     if (!decision || !input.revision) {
       const preview = await this.changeKernel({ action: 'switch-preview', ...request }, { scope })
       if (!preview.switch) return preview
@@ -382,10 +541,12 @@ export class Threads {
         .update(plan.revision + digest + (admission?.scope.key ?? ''))
         .digest('hex')
       if (!current()) return invalid('会话已变化，请重新选择内核。')
+      const excerpt = packHistory(context)
+      const preview = { revision, model: plan.model, resume: plan.resume, messages: JSON.parse(excerpt).length as number, excerpt }
       if (input.action === 'switch-preview') {
         return {
           ok: true,
-          switch: { revision, model: plan.model, resume: plan.resume, messages: context.length },
+          switch: preview,
         }
       }
       if (input.revision !== revision) return invalid('历史或绑定已变化，请重新选择内核。')
@@ -428,7 +589,7 @@ export class Threads {
           from,
           digest,
           scope: admission.scope,
-          plan: { revision, model: plan.model, resume: plan.resume, messages: context.length },
+          plan: preview,
         })
       return { ok: true, sid }
     } catch (error) {
@@ -601,6 +762,7 @@ export class Threads {
   async run(input: ThreadsRequest): Promise<ThreadsResult> {
     try {
       if (input.action === 'abandon') {
+        this.queued.delete(receiptKey(input.sid, input.rpcId))
         const pending = this.singleUse.get(input.sid)
         if (pending?.rpcId === input.rpcId) pending.rpcId = undefined
         return { ok: true }
@@ -646,7 +808,7 @@ export class Threads {
           return invalid('保存未确认，请检查会话当前的模型。')
         return { ok: true }
       }
-      if (input.action === 'admit') return await this.accountRequest(input)
+      if (input.action === 'admit') return await this.admit(input)
       if (input.action === 'switch-preview' || input.action === 'switch')
         return await this.changeKernel(input)
       if (input.action === 'native' || input.action === 'fork') return await this.native(input)
@@ -905,7 +1067,7 @@ export class Threads {
         )
     ) {
       const lines = (await this.lines(agent.id)).filter(
-        (l) => l.seq >= slot.share_from! && l.seq < slot.entered_at && transferable(l, switcher!),
+        (l) => l.seq >= slot.share_from! && l.seq < (pending?.through ?? slot.entered_at) && transferable(l, switcher!),
       )
       const grant = slot.grant_key ? switcher?.grants().find((g) => g.key === slot.grant_key) : pending?.scope
       const recipient = this.ctx.get('bridgeProfiles', false)?.lookup?.(selected.provider)

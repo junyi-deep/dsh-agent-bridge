@@ -96,7 +96,7 @@ export const threadsResult = z.object({
     )
     .optional(),
   switch: z
-    .strictObject({ model: id, resume: z.boolean(), revision, messages: z.int().nonnegative() })
+    .strictObject({ model: id, resume: z.boolean(), revision, messages: z.int().nonnegative(), excerpt: z.string().max(12000) })
     .optional(),
   lines: z.array(line).optional(),
   earlier: z.boolean().optional(),

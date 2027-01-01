@@ -3504,8 +3504,8 @@ export class AcpProfileAdapter extends LlmAdapter {
               handoff.request()
               return
             }
-            interruptedForInput = true
-            inputAbort.abort(new Error('ACP interrupted for pending DSH input'))
+            // DSH retains this input at the next step boundary. A pending
+            // question or a non-steering kernel must not turn it into Stop.
           })
         let stopWatchingInput = watchInput()
         const stopWatchingDirectory = session?.watchWorkingDirectory?.((cwd) => {

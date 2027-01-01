@@ -8,7 +8,7 @@ import type { KernelId, ManagerRow, ManagerView } from '../shared/manager.ts'
 import { BridgeResources } from './bridge-resources.ts'
 import type {} from './bridge-runtime.ts'
 import type { SessionRequest, SessionView } from '../shared/bridge-session.ts'
-import { Threads } from './threads.ts'
+import { delivery, Threads } from './threads.ts'
 import { nativeProfile } from './native-feed.ts'
 import { localClaudeUsage } from './claude-usage.ts'
 import { link, type Link, type ThreadsRequest } from '../shared/threads.ts'
@@ -384,7 +384,23 @@ export async function apply(ctx: Context, config: BridgeConfig) {
   ctx.effect(() => () => {
     void links.close()
   })
-  const threads = new Threads(ctx, host, abort.signal, links.table('links'))
+  const receipts = await ctx.storageDomain.open(defineDomain({
+    name: 'agent_bridge_delivery',
+    version: 1,
+    tables: { recipients: domainTable<string, typeof delivery._output>(delivery) },
+  }))
+  ctx.effect(() => () => { void receipts.close() })
+  const threads = new Threads(ctx, host, abort.signal, links.table('links'), receipts.table('recipients'))
+  ctx.on('session/event', (session, event) => {
+    if (event.type === 'user/message') void threads.retire(session.id, event.data).catch(() => {})
+  }, { global: true })
+  const deferred = new WeakSet<Parameters<Threads['advanceQueue']>[0]>()
+  ctx.on('agent/status', ({ agent, status }) => {
+    if (status !== 'idle' || !deferred.delete(agent)) return
+    void threads.advanceQueue(agent).then((ready) => {
+      if (ready && agent.status === 'idle' && !abort.signal.aborted) agent.wake()
+    }).catch(() => ctx.logger.warn('队列已暂停。请核对接收方后继续。'))
+  }, { global: true })
   const mailbox = new LiveMailbox(
     [claudeLive(), codexLive()],
     (sid) => {
@@ -429,17 +445,23 @@ export async function apply(ctx: Context, config: BridgeConfig) {
   ctx.on(
     'agent/pre-step',
     async ({ agent, modelSelection, signal, step, messages }, next) => {
+      const pinned = await threads.verifyDelivery(agent, modelSelection, messages)
+      if (pinned === 'defer') {
+        if (step !== 1 || messages.length !== 1 || signal.aborted) throw Error('请在队列中单独继续切换账号后的消息。')
+        agent.inbox.prepend('next-turn', messages[0]!)
+        deferred.add(agent)
+        return { kind: 'reject' }
+      }
       const previous = agent.session.requestHeader()?.config.provider
       if (
         !threads.allowRoute(
           agent,
           modelSelection,
           previous,
-          step === 1 && messages?.some((m) => m.source.kind === 'user'),
+          pinned !== 'ready' && step === 1 && messages?.some((m) => m.source.kind === 'user'),
         )
       ) {
-        ctx.logger.warn('Kernel switch is not authorized for this session.')
-        return { kind: 'reject' }
+        throw Error('队列已暂停，请核对接收账号、所选模型和权限。')
       }
       let decision = await next()
       if (decision.kind !== 'enter' || signal.aborted) return decision

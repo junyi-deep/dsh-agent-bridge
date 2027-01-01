@@ -1,3 +1,4 @@
+import { ExcerptPreview } from './transfer-approval.tsx'
 import { isBridgeProvider, selectable } from './profile-directory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { InputTriggerSource, ReferenceInsert } from '@deepseek-ai/dsh-client-input-trigger/client'
@@ -443,7 +444,7 @@ export function ThreadPicker({
                 {destination && !alternatives && plan && (
                   <>
                     <p>
-                      {plan.resume ? '返回此内核的原线程。' : '保留当前会话、草稿和分支。'}
+                      {plan.resume ? '返回此内核的原线程。' : '建立独立线程，保留当前会话、草稿和分支。'}
                       {isBridgeProvider(to.provider)
                         ? '发送下一条消息时连接，原生工具权限由目标内核管理。'
                         : '发送时 DSH 会将当前会话上下文交给所选服务商，可能包含工具结果。'}
@@ -451,6 +452,7 @@ export function ThreadPicker({
                     {plan.resume && plan.model !== to.model && (
                       <p>原线程无法直接切换到所选模型。返回时保留原模型，或另开分支使用所选模型。</p>
                     )}
+                    {plan.messages > 0 && <ExcerptPreview excerpt={plan.excerpt} />}
                     {plan.messages > 0 && (
                       <Action
                         type="button"
