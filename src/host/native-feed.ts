@@ -7,7 +7,7 @@ import type { Line } from '../shared/threads.ts'
 import { regular, visibleText } from './history-files.ts'
 
 type Kernel = 'codex' | 'claude'
-export type NativeSource = { kernel: Kernel; id: string; cwd: string }
+export type NativeSource = { kernel: Kernel; id: string; cwd: string; directory?: string }
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i
 const maxBytes = 192 * 1024 * 1024
 const lineLimit = 2 * 1024 * 1024
@@ -18,10 +18,22 @@ export function nativeProfile(ctx: Context, provider: string) {
   if (!provider.startsWith('acp-')) return
   const profiles = ctx.get('bridgeProfiles', false)
   const scope = profiles?.commandScope?.(provider.slice(4))
-  if (!scope || scope.projectOnly || (scope.kernel !== 'claude' && scope.kernel !== 'codex')) return
+  if (!scope || (scope.kernel !== 'claude' && scope.kernel !== 'codex')) return
   const identity = profiles?.lookup?.(provider)
-  if (!identity?.available || identity.account !== 'default' || identity.kernel !== scope.kernel) return
+  if (!identity?.available || identity.kernel !== scope.kernel) return
+  if (identity.account !== 'default') {
+    if (!managedDirectory(ctx, provider)) return
+  } else if (scope.projectOnly) return
   return scope.kernel
+}
+
+export function managedDirectory(ctx: Context, provider: string) {
+  const profiles = ctx.get('bridgeProfiles', false)
+  const identity = profiles?.lookup?.(provider)
+  if (!identity?.available || !identity.persistent) return
+  return profiles
+    ?.historySources?.()
+    .find((s) => s.agent === identity.kernel && s.account === identity.account)?.directory
 }
 
 // Resolve an ID obtained from the host, never a client-provided path. Codex
@@ -29,16 +41,17 @@ export function nativeProfile(ctx: Context, provider: string) {
 export async function transcriptPath(source: NativeSource, home = homedir()) {
   const { kernel, cwd, id } = source
   if (!uuid.test(id)) return
-  const root = await realpath(home)
+  const root = await realpath(source.directory ?? home)
+  if (source.directory && source.directory !== root) return
   if (kernel === 'claude') {
     const folder = resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-')
-    return join(root, '.claude/projects', folder, id + '.jsonl')
+    return join(root, source.directory ? 'projects' : '.claude/projects', folder, id + '.jsonl')
   }
   const timestamp = parseInt(id.replaceAll('-', '').slice(0, 12), 16)
   const paths = [0, -1, 1].map((offset) =>
     join(
       root,
-      '.codex/sessions',
+      source.directory ? 'sessions' : '.codex/sessions',
       new Date(timestamp + offset * 86400000).toISOString().slice(0, 10).replaceAll('-', '/'),
     ),
   )
@@ -54,9 +67,14 @@ export async function transcriptPath(source: NativeSource, home = homedir()) {
 // Claude does not enforce a per-thread writer lock on all CLI versions.
 // Honor the CLI's own live registry, including background sessions, without
 // opening peer sockets, invoking tools, or sending any IPC.
-export async function activeClaude(id: string, home = homedir(), ownsLiveRuntime = false) {
+export async function activeClaude(
+  id: string,
+  home = homedir(),
+  ownsLiveRuntime = false,
+  directory?: string,
+) {
   let own = ownsLiveRuntime
-  const sessions = join(await realpath(home), '.claude/sessions')
+  const sessions = join(await realpath(directory ?? home), directory ? 'sessions' : '.claude/sessions')
   const dir = await opendir(sessions).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error
   })

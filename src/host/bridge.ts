@@ -40,7 +40,7 @@ import { unwrapCommand } from '../shared/native-command.ts'
 import { boundNativeIds, LiveMailbox } from './live.ts'
 import { claudeLive } from './live-claude.ts'
 import { codexLive } from './live-codex.ts'
-import type { LiveRequest } from '../shared/live.ts'
+import { deliveryRecords, type DeliveryRecords, type LiveRequest } from '../shared/live.ts'
 
 import { createProfiles } from './profiles.ts'
 import { applyAdapter, registrationIssues, type BridgeConfig } from './acp.ts'
@@ -387,7 +387,10 @@ export async function apply(ctx: Context, config: BridgeConfig) {
     defineDomain({
       name: 'agent_bridge_threads',
       version: 1,
-      tables: { links: domainTable<string, Link>(link) },
+      tables: {
+        links: domainTable<string, Link>(link),
+        receipts: domainTable<string, DeliveryRecords>(deliveryRecords),
+      },
     }),
   )
   ctx.effect(() => () => links.close())
@@ -413,6 +416,7 @@ export async function apply(ctx: Context, config: BridgeConfig) {
       return boundNativeIds(home('dsh-agent-bridge'))
     },
     abort.signal,
+    links.table('receipts'),
   )
   const fiber = ctx.plugin(
     class extends BridgeService {

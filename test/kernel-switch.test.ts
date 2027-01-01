@@ -515,7 +515,19 @@ test('a restored direct profile registers an exact ordinary fork without consumi
       links.set(id, value)
     },
   })
-  const result = await threads.run({ action: 'fork', sid, through })
+  const snapshot = await threads.run({ action: 'native', sid })
+  const cut = snapshot.turns?.find((t) => t.seq === through)
+  assert(cut)
+  const request = {
+    action: 'fork' as const,
+    sid,
+    through,
+    revision: cut.revision,
+    operation: '00000000-0000-4000-8000-000000000099',
+  }
+  assert.equal((await threads.run({ ...request, revision: '0'.repeat(64) })).ok, false)
+  const result = await threads.run(request)
+  assert.equal((await threads.run(request)).sid, child)
   assert.equal(result.sid, child, result.note)
   assert.equal(childSession.preset, 'read-only')
   assert.doesNotMatch(JSON.stringify(seed), /after cut/)
@@ -1393,7 +1405,7 @@ test('a live Claude writer prevents loading an existing session under an opaque 
     join(registry, process.pid + '.json'),
     JSON.stringify({ sessionId: 'native-' + id, pid: process.pid }),
   )
-  await assert.rejects(send(a), /另一个 Claude Code 客户端/)
+  await assert.rejects(send(a), /其他客户端/)
   assert.equal(calls.length, 4)
 })
 

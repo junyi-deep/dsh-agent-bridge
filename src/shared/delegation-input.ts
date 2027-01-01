@@ -9,7 +9,7 @@ export function delegationInput(content: readonly { type: string; text?: string 
     steering ||
     !prompt ||
     content.some((c) => c.type !== 'text') ||
-    /dsh-session:|bridge-delegate:/i.test(prompt) ||
+    /dsh-session:|bridge-reference:|bridge-delegate:/i.test(prompt) ||
     prompt.startsWith('/')
   )
     return { error: '委派仅接收本条纯文本任务，请移除附件、会话引用或命令，单独排队发送。' }

@@ -155,3 +155,12 @@
   flex: none;
   white-space: normal;
 }
+.sab-threads .sab-quote {
+  user-select: text;
+}
+.sab-threads footer {
+  flex-wrap: wrap;
+}
+.sab.sab-threads {
+  overflow: auto;
+}

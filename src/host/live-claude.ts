@@ -119,14 +119,18 @@ async function endpoint(root: string, pid: number, signal: AbortSignal) {
   }
 }
 
-async function discover(signal: AbortSignal): Promise<LivePeer[]> {
+async function discover(signal: AbortSignal, reportUnavailable = false): Promise<LivePeer[]> {
+  const unavailable = () => {
+    if (reportUnavailable) throw Error('Unavailable')
+    return []
+  }
   const root = await configRoot().catch(() => undefined)
-  if (!root || signal.aborted) return []
+  if (!root || signal.aborted) return unavailable()
   const PATH = [process.env.PATH, join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin']
     .filter(Boolean)
     .join(':')
   const executable = await findCli({ cli: 'claude', variable: 'CLAUDE_CODE_EXECUTABLE' }, { PATH })
-  if (!executable) return []
+  if (!executable) return unavailable()
   let list: unknown
   try {
     const { stdout } = await run(executable, ['agents', '--json'], {
@@ -138,9 +142,9 @@ async function discover(signal: AbortSignal): Promise<LivePeer[]> {
     })
     list = JSON.parse(stdout)
   } catch {
-    return []
+    return unavailable()
   }
-  if (!Array.isArray(list)) return []
+  if (!Array.isArray(list)) return unavailable()
   const peers: LivePeer[] = []
   for (const item of list.slice(0, 256)) {
     if (signal.aborted) break

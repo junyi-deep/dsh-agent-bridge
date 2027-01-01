@@ -333,7 +333,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
   const [error, setError] = useState('')
   const [notice, notify] = useState('')
   const [saving, setSaving] = useState(false)
-  const [point, setPoint] = useState<number>()
+  const [point, setPoint] = useState<{ seq: number; revision: string; operation: string }>()
   const [revision, reload] = useState(0)
   const epoch = useRef(0)
   const remote = actions.remote
@@ -341,7 +341,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
   const runtime = data?.runtime
   const usage = runtime?.usage
   const fallback = usage ?? fallbackUsage(host, data)
-  const selected = log?.turns?.find((r) => r.seq === point)
+  const selected = log?.turns?.find((r) => r.seq === point?.seq && r.revision === point.revision)
   const active =
     locked || !!data?.children.some((c) => ['running', 'cancelling', 'waiting'].includes(c.state))
   const scroll = useRef<HTMLDivElement>(null)
@@ -454,8 +454,14 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
     setSaving(true)
     notify('')
     try {
-      if (kind === 'fork' && selected && !active) {
-        const result = await remote.threads({ action: 'fork', sid, through: selected.seq })
+      if (kind === 'fork' && point && selected && !active) {
+        const result = await remote.threads({
+          action: 'fork',
+          sid,
+          through: selected.seq,
+          revision: point.revision,
+          operation: point.operation,
+        })
         if (id !== epoch.current || !anchor.current) return
         if (result.ok && result.value.sid) {
           close(false)
@@ -702,7 +708,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
               {tab === '原生记录' && log?.ok && (
                 <>
                   <small>
-                    {log.note ?? '同步原生可见消息'}
+                    {log.note ?? '来自本机原生记录，外部更新不代表当前内核已经读取'}
                     {log.earlier ? ' · 仅显示最近记录' : ''}
                   </small>
                   {log.lines?.map((line, i) => (
@@ -716,16 +722,20 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                   {!log.lines?.length && <p>暂无可读取的原生消息。</p>}
                   {!!log.turns?.length && (
                     <>
-                      <h3>从回复创建分支</h3>
+                      <h3>从这里创建分支</h3>
                       {log.turns.map((t) => (
                         <Action
                           key={t.seq}
                           type="button"
                           className="sab-turn"
                           title={t.latest ? '从最新回复派生原生分支' : '回到这轮回复并保留原对话'}
-                          aria-pressed={t.seq === point}
+                          aria-pressed={t.seq === point?.seq}
                           disabled={saving || active || !!error}
-                          onClick={() => setPoint(t.seq === point ? undefined : t.seq)}
+                          onClick={() =>
+                            setPoint(
+                              t.seq === point?.seq ? undefined : { ...t, operation: crypto.randomUUID() },
+                            )
+                          }
                         >
                           <Glyph name={t.latest ? 'graph' : 'history'} />
                           <b>{t.text}</b>
@@ -739,7 +749,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
             </div>
             {selected && tab === '原生记录' && (
               <footer>
-                <small>首次发送时创建原生分支，保留原对话。不会回滚文件。</small>
+                <small>首次发送时连接原生分支，保留原对话和文件。需要文字摘录时可从时间线创建分支。</small>
                 <Action
                   title="在所选回复处创建分支，保留原会话"
                   className="main"
@@ -747,7 +757,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                   disabled={active || saving || !!error}
                   onClick={() => void perform('fork')}
                 >
-                  {saving ? '创建中…' : selected.latest ? '创建分支' : '回到此轮'}
+                  {saving ? '创建中…' : '创建原生分支'}
                 </Action>
               </footer>
             )}

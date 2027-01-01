@@ -1,3 +1,4 @@
+import { copySessionPrefix } from '../shared/history.ts'
 import { followBlankModel } from './session-submission.ts'
 import { pressureOf } from './context-meter.ts'
 import { acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
@@ -226,12 +227,30 @@ export function KernelPicker({
           推理强度待确认 · 恢复默认
         </Action>
       )}
+      {error && blank && sid.startsWith(copySessionPrefix) && (
+        <Action
+          type="button"
+          title="保留草稿，不再给本会话的模型附加导入摘录"
+          disabled={switching || locked}
+          onClick={async () => {
+            const response = await actions.remote.history({ action: 'skip', sid }).catch(() => undefined)
+            setError(
+              response?.ok && response.value.kind === 'opened' ? '' : '无法确认摘录状态，请重新打开会话。',
+            )
+          }}
+        >
+          不再附加摘录
+        </Action>
+      )}
       {(offline || error) && !switching && (
         <IconAction name="设置" label="检查内核连接或重新扫描" onClick={settings} />
       )}
-      {session && known?.has(current) && profileID.safeParse(acpAgentIdFromRoute(current)).success && (
-        <TransferApproval session={session} remote={actions.remote} onError={setError} />
-      )}
+      {session &&
+        (sid.startsWith(copySessionPrefix) ||
+          sid.startsWith('session-bridge-native-') ||
+          (known?.has(current) && profileID.safeParse(acpAgentIdFromRoute(current)).success)) && (
+          <TransferApproval session={session} remote={actions.remote} onError={setError} />
+        )}
       <ThreadPicker
         controls={
           <>

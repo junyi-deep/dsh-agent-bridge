@@ -2412,7 +2412,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           )
             throw LlmError.fromFailure({
               code: 'ACP_NATIVE_SESSION_IN_USE',
-              message: '另一个 Claude Code 客户端正在使用原会话，请先在那边关闭。消息未发送。',
+              message: '其他客户端正在使用或可能仍持有原会话，请先核对占用情况。消息未发送。',
             })
           const editedHistorySource =
             continuationSource !== undefined && acpCanonicalHash16(binding) === acpCanonicalHash16(continuationSource)
@@ -2909,7 +2909,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                 if (await native.occupied(options.provider, id, true))
                   throw LlmError.fromFailure({
                     code: 'ACP_NATIVE_SESSION_IN_USE',
-                    message: '另一个 Claude Code 客户端已打开原会话，消息未发送。',
+                    message: '其他客户端已打开原会话，消息未发送。',
                   })
               } else {
                 await runtime.start(options.signal)
