@@ -1950,3 +1950,30 @@ test('retiring a configuration drains the in-flight reply before the owned proce
     ['prompt:native-nova'],
   )
 })
+
+test('a queued one-shot handoff cannot silently resume without approval across a host restart', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  const rows = new Map()
+  const receipts = {
+    put: async (k: string, v: unknown) => {
+      rows.set(k, v)
+    },
+    get: (k: string) => rows.get(k),
+    delete: async (k: string) => rows.delete(k),
+  }
+  const open = () =>
+    new Threads(f.ctx, f.host, signal, { get: () => undefined, put: async () => {} }, receipts)
+  const before = open()
+  const request = { action: 'admit', sid: f.agent.id, rpcId: 'once' } as const
+  const plan = (await before.run(request)).switch!
+  assert.ok((await before.run({ ...request, decision: 'once', revision: plan.revision })).ok)
+  const message = createUserMessage({
+    source: { kind: 'user', rpcId: 'once' as never },
+    content: [{ type: 'text', text: 'send it' }],
+  })
+  assert.equal(await before.verifyDelivery(f.agent, second, [message]), 'ready')
+  assert.doesNotMatch(JSON.stringify([...rows.values()]), /original|send it/)
+  await assert.rejects(open().verifyDelivery(f.agent, second, [message]), /队列/)
+})

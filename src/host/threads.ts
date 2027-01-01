@@ -48,6 +48,7 @@ export const delivery = z.strictObject({
   reasoningEffort: z.string().optional(),
   identity: z.string().optional(),
   deferredFrom: z.string().optional(),
+  handoff: z.boolean().optional(),
 })
 type Delivery = z.infer<typeof delivery>
 type Receipts = {
@@ -430,6 +431,7 @@ export class Threads {
       workspace: workspace.id,
       identity: identityHash(profile),
       deferredFrom: waiting?.scope.source.provider,
+      handoff: waiting ? waiting.decision !== 'none' : this.singleUse.get(sid)?.rpcId === rpcId,
     }
     if (this.receipts) await this.receipts.put(key, pin)
     else this.pins.set(key, pin)
@@ -472,6 +474,12 @@ export class Threads {
       const id = requestOf(input)
       const pin = id && this.readPin(agent.id, id)
       if (!pin) continue
+      if (
+        pin.handoff &&
+        !this.queued.has(receiptKey(agent.id, id!)) &&
+        this.singleUse.get(agent.id)?.rpcId !== id
+      )
+        throw paused()
       if (pin.provider !== target.provider && pin.deferredFrom === target.provider && inputs.length === 1) {
         if (!this.queued.has(receiptKey(agent.id, id!))) throw paused()
         return 'defer'

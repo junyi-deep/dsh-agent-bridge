@@ -564,6 +564,20 @@ validation: try {
     await button('仅覆盖当前会话').click()
     await access.waitFor()
     await page.getByRole('dialog', { name: '权限' }).waitFor({ state: 'hidden' })
+    if (process.argv.includes('--delivery')) {
+      await page
+        .locator('input[type=file][multiple]')
+        .last()
+        .setInputFiles({
+          name: 'pixel.png',
+          mimeType: 'image/png',
+          buffer: Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+            'base64',
+          ),
+        })
+      await page.getByRole('button', { name: /^发送/, disabled: false }).first().waitFor({ timeout: 8000 })
+    }
     writeFileSync(signedOut, '')
     await send('Alpha private message')
     await page
@@ -573,6 +587,7 @@ validation: try {
       .catch(async (error) => {
         console.log(
           'Synthetic admission',
+          await page.locator('body').innerText(),
           requests().length,
           await page.getByRole('alert').allInnerTexts(),
           errors,
@@ -605,6 +620,7 @@ validation: try {
     }
 
     if (process.argv.includes('--delivery')) {
+      assert.equal(first.input.filter((block) => block.type === 'image').length, 1)
       await send('web-hold')
       await page.getByText('Web pending response', { exact: true }).first().waitFor()
       await send('web-pending')
@@ -622,7 +638,15 @@ validation: try {
           console.log('Queue observation', requests().length, await page.locator('body').innerText(), errors)
           throw e
         })
-      await page.locator('[data-queue-dock]').filter({ hasText: 'web-next-account' }).waitFor()
+      await page
+        .getByRole('status')
+        .filter({ hasText: /已排队 · 2/ })
+        .first()
+        .waitFor({ timeout: 7000 })
+        .catch(async (e) => {
+          console.log('Queue count', requests().length, await page.locator('body').innerText(), errors)
+          throw e
+        })
       await button('停止生成').click()
       await page
         .getByText('队列暂停', { exact: true })

@@ -174,7 +174,6 @@ test('steering while awaiting approval queues the same prompt and leaves an exis
   assert.deepEqual(calls, ['queue', 'moved'])
 })
 
-
 test('a composer wrapped by another plugin keeps one current admission across crossed unloads', async () => {
   const seen: string[] = []
   const input = [
