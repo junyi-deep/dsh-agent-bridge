@@ -908,6 +908,8 @@ export class Threads {
         return invalid('请在会话空闲时重新选择目标内核。')
       const target = { provider, model }
       const plan = store.preview(agent, space.id, target)
+      if (admission && plan.model !== model)
+        return invalid('目标账号的旧线程使用其他模型，草稿已保留。请改选原模型或另开会话。')
       const external = route(provider) !== 'dsh'
       const available = admission ? await this.host.models(provider) : undefined
       if (available && !this.host.resolveSelection(provider, available, plan.model))

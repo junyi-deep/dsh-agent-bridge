@@ -307,6 +307,8 @@ const messages = {
   '当前会话无法切换内核。可另开分支。': 'This chat cannot switch kernels. Create a branch instead.',
   '会话正在切换或派生，请稍候。': 'A switch or branch is in progress. Please wait.',
   '请在会话空闲时重新选择目标内核。': 'Select the target kernel again when the chat is idle.',
+  '目标账号的旧线程使用其他模型，草稿已保留。请改选原模型或另开会话。':
+    'The target account’s saved thread uses a different model. Your draft was kept. Select the original model or start a new chat.',
   '目标账号无法使用已选模型，草稿已保留。请改选模型或检查登录。':
     'The target account cannot use this model. Your draft was kept. Choose another model or check sign-in.',
   '会话已变化，请重新选择内核。': 'The chat changed. Select the kernel again.',

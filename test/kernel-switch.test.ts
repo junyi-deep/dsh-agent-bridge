@@ -1162,6 +1162,21 @@ test('only kernel defaults can route a submission and an unavailable default kee
   assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
 })
 
+test('automatic account selection cannot restore a parked model in place of the requested model', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const request = { ...second, model: 'gpt' }
+  assert.ok((await f.change(request)).ok)
+  f.accept(request, 'different model')
+  await f.bind(request, 'native-second')
+  assert.equal((await f.preview(claude)).switch?.model, 'sonnet')
+  const result = await a.request('admit')
+  assert.equal(result.ok, false)
+  assert.match(result.note!, /草稿.*改选/)
+  assert.deepEqual(f.model.current(), request)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-second')
+})
+
 test('a missing explicit model stops admission without changing the selected recipient or binding', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
