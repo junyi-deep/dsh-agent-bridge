@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '../../lib/acp/lib/typert.remote-client.js'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import { engine } from './profile-directory.ts'
-import { commandToken, nativeSpelling, parseToken } from '../shared/native-command.ts'
+import { draftToken, draftName, commandToken, nativeSpelling, parseToken } from '../shared/native-command.ts'
 import { kernelName } from './kernels.ts'
 import { AgentIcon } from './icons.tsx'
 import { directoryFor, searchCommands, type NativeEntry } from './native-directory.ts'
@@ -63,16 +63,23 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
       cache.set(binding, { provider, until: Date.now() + 1500, items })
       return items
     }
-    const claim = (id: SessionId, token: string, connection?: string): CommandClaim | undefined => {
-      const route = parseToken(token)
-      if (!route) return
-      const { provider, name } = route
+    const picked = new WeakMap<SessionBinding, { provider: string; name: string; connection?: string }>()
+    const claim = (id: SessionId, value: string): CommandClaim | undefined => {
+      const name = draftName(value) ?? parseToken(value)?.name
+      if (!name) return
+      const token = draftToken(name)
+      const binding = sessions.binding(id)
+      const proof = binding && picked.get(binding)
+      const provider = proof?.provider ?? current(id)?.provider ?? ''
+      const connection = proof?.connection
       return {
         name: token.slice(1),
         token: token + ' ',
         attachments: true,
         hint: kernelName(provider) + ' · ' + nativeSpelling(provider, name),
         async submit(args, actx, attachments) {
+          if (!proof || proof.name !== name || !binding || picked.get(binding) !== proof)
+            return refused(changed)
           const selected = current(id)
           if (
             !selected ||
@@ -91,19 +98,18 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
             )
               return refused(changed)
             const item = items.find((x) => x.name === name)
-            if (!item || (connection && connection !== item.connection))
+            if (!connection) return refused('本地预览尚未加载。连接内核后请重新选择。')
+            if (!item || connection !== item.connection)
               return refused('当前连接的命令目录已变化，请重新选择。')
             const text = token + (args ? ' ' + args : '')
-            const requestId = ('bridge-command-' + crypto.randomUUID()) as SessionRequestId
+            const requestId = ('bridge-command-' + crypto.randomUUID() + '.' + connection) as SessionRequestId
             const result = await now.binding.session.prompt(
               [{ type: 'text', text }, ...(attachments as readonly PromptContentPart[])],
               'queue',
               undefined,
               requestId,
             )
-            return result.ok
-              ? { kind: 'success' }
-              : refused(result.error.message || '命令未发送，草稿已保留。')
+            return result.ok ? { kind: 'success' } : refused('命令未发送，草稿已保留。')
           } catch {
             return refused('命令未发送，请检查内核连接。')
           }
@@ -141,7 +147,8 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
         const [token, connection] = JSON.parse(candidate.value) as [string, string | null]
         const route = parseToken(token)
         if (!selected || !route || route.provider !== selected.provider) return 'handled'
-        return { claim: claim(session.sessionId, token, connection ?? undefined)! }
+        picked.set(selected.binding, { ...route, connection: connection ?? undefined })
+        return { claim: claim(session.sessionId, draftToken(route.name))! }
       },
       async matchClaim({ sessionId }, token) {
         return claim(sessionId, token)

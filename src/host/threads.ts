@@ -1,3 +1,4 @@
+import { rememberedEffort } from '#bridge-acp'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { ProfileIdentity } from '../shared/profiles.ts'
 import type { Context } from '@deepseek-ai/cordis'
@@ -235,6 +236,24 @@ export class Threads {
     const current = agent.model.current()
     if (!current || agent.session.header.origin !== undefined) return invalid('请先选择主会话内核。')
     const account = this.account(sid, current.provider)
+    if (
+      current.reasoningEffort &&
+      route(current.provider) !== 'dsh' &&
+      (!account || account.target?.provider === current.provider)
+    ) {
+      try {
+        await this.ctx.llm.resolveCallConfig(current)
+      } catch {
+        return invalid('无法确认所选推理强度，草稿已保留。请重新选择或恢复默认。')
+      }
+      const latest = agent.model.current()
+      if (
+        latest?.provider !== current.provider ||
+        latest.model !== current.model ||
+        latest.reasoningEffort !== current.reasoningEffort
+      )
+        return invalid('选择已变化，草稿已保留。')
+    }
     if (!account) return input.decision ? invalid('无法确认账号，请在管理页重新选择。') : { ok: true }
     const { source, target } = account
     const store = this.ctx.get('agentBridgeKernelSwitch', false)
@@ -589,10 +608,15 @@ export class Threads {
         if (!space || !service || this.busy.has(sid)) return invalid('请等待主会话空闲。')
         const agent = await this.host.agent(sid)
         const seq = agent.session.seq
+        const effort =
+          reasoningEffort ??
+          (agent.model.current()?.model !== model
+            ? rememberedEffort(agent.session.snapshotEvents(), input)
+            : undefined)
         const target = {
           provider,
           model,
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort: ReasoningEffortId(reasoningEffort) }),
+          ...(effort === undefined ? {} : { reasoningEffort: ReasoningEffortId(effort) }),
         }
         if (agent.model.current()?.provider !== provider || route(provider) === 'dsh')
           return invalid('请先确认目标内核。')

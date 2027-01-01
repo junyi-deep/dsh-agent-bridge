@@ -1,3 +1,4 @@
+import { rememberedEffort } from '../../contract/model-effort.ts'
 import { readObservedEvents } from '../composition/observation-events.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -141,7 +142,11 @@ export class HandoffPickerDefault {
     const sessions = handoffSessions(this.ctx)
     const initialSeq = agent.session.seq
     await agent.runMaintenance(async (signal) => {
-      const selected = await checkHandoffModel(this.ctx, target)
+      const current = agent.model.current()
+      const effort = target.reasoningEffort ?? (target.provider.startsWith('acp-') &&
+        (target.provider !== current?.provider || target.model !== current.model)
+        ? rememberedEffort(agent.session.snapshotEvents(), target) : undefined)
+      const selected = await checkHandoffModel(this.ctx, effort ? { ...target, reasoningEffort: effort } : target)
       using observed = await observeHandoffSession(this.ctx, agent.id, signal)
       const events = await readObservedEvents(observed)
       signal.throwIfAborted()

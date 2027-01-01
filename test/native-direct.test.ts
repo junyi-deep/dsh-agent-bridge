@@ -572,3 +572,249 @@ test('Codex command offers the exact native per-session decision only when adver
     ['yes', 'session', 'no'],
   )
 })
+
+test('Codex inventories report loading, missing and partial results independently', async (t) => {
+  const { notices, prompt } = await launch(
+    t,
+    'codex',
+    fixture.replace(
+      "if (m.method === 'turn/start')",
+      `if (m.method === 'skills/list') result({data:[{skills:[{name:'qa'}],errors:[{path:'TEST_SECRET'}]}]})
+     else if (m.method === 'mcpServerStatus/list') result({data:[{name:'docs',runtimeStatus:'ready',tools:{lookup:{}}}]})
+     else if (m.method === 'hooks/list') result({data:[{hooks:[]}]})
+     else if (m.method === 'turn/start')`,
+    ),
+  )
+  await prompt('allow')
+  const snapshots = notices.map((n) => n.update._meta?.['dsh/resources']).filter(Boolean) as any[]
+  assert.ok(snapshots.some((s) => s.status?.skills === 'loading'))
+  assert.ok(snapshots.some((s) => s.status?.skills === 'partial' && s.skills[0] === 'qa'))
+  assert.ok(snapshots.some((s) => s.status?.agents === 'unavailable'))
+  assert.ok(snapshots.some((s) => s.hooks?.length === 0))
+  assert.ok(snapshots.some((s) => s.mcp?.[0].tools[0] === 'lookup'))
+  assert.doesNotMatch(JSON.stringify(snapshots), /TEST_SECRET/)
+})
+
+test('a successful turn without a matching compact item is not a compaction receipt', async (t) => {
+  const { prompt, notices } = await launch(
+    t,
+    'codex',
+    fixture.replace(
+      "event('item/completed',{item:{type:'contextCompaction',id:'compact'}})",
+      "event('item/started',{item:{type:'contextCompaction',id:'a'}}); event('item/completed',{item:{type:'contextCompaction',id:'b'}})",
+    ),
+  )
+  await prompt('/compact')
+  assert.deepEqual(
+    notices.flatMap((n) => (n.update.sessionUpdate === 'compaction_update' ? [n.update.status] : [])),
+    ['in_progress'],
+  )
+})
+
+test('a disposable probe checks each model before advertising its own effort levels', async (t) => {
+  const { AcpClientConnection } = await import(
+    new URL('../lib/acp/lib/protocol/v1/connection.js', import.meta.url).href
+  )
+  const peer = fixture.replace(
+    "models:[{value:'m'",
+    "models:[{value:'default',supportsEffort:true,supportedEffortLevels:['medium','auto','off']},{value:'m'",
+  )
+  const {
+    options: { cwd },
+  } = await launch(t, 'claude', peer)
+  const cli = join(cwd, process.platform === 'win32' ? 'fixture.cmd' : 'fixture.mjs')
+  const result = await AcpClientConnection.probe(nativeSpec('claude', cli, cwd, nativeDriver), { cwd })
+  assert.deepEqual(
+    result.modelConfigOptions?.default?.[0].options.map((o: any) => o.value),
+    ['medium', 'auto', 'off'],
+  )
+  assert.deepEqual(
+    result.modelConfigOptions?.m?.[0].options.map((o: any) => o.value),
+    ['medium', 'high', 'low'],
+  )
+})
+
+test('Codex separates a thread total from the last context and excludes pre-resume consumption', async (t) => {
+  const { prompt, agent, sessionId, options, notices } = await launch(
+    t,
+    'codex',
+    fixture
+      .replace('let input', 'let input,count=0')
+      .replace('last:{totalTokens:10}', 'last:{totalTokens:10},total:{totalTokens:++count*25}'),
+  )
+  const read = () =>
+    notices.flatMap((n) => {
+      const costs = (n.update._meta?.['dsh/resources'] as any)?.consumption
+      return costs ? [costs] : []
+    })
+  await prompt('allow')
+  await prompt('allow')
+  assert.deepEqual(read(), [
+    { thread: 25, turn: 25 },
+    { thread: 50, turn: 25 },
+  ])
+  await agent.closeSession(sessionId)
+  await agent.resumeSession(sessionId, options)
+  await prompt('allow')
+  assert.deepEqual(read().at(-1), { thread: 25 })
+})
+
+test('Claude counts only disjoint complete parent messages, excluding repeated blocks and child usage', async (t) => {
+  const { prompt, notices } = await launch(
+    t,
+    'claude',
+    fixture
+      .replace("id:'child-msg',", "id:'child-msg',usage:{input_tokens:100,output_tokens:200},")
+      .replace(
+        "claude({type:'stream_event',event:{type:'message_start'",
+        `for(let i=0;i<2;i++) claude({type:'assistant',message:{id:'first',content:[],usage:{input_tokens:9,output_tokens:1,cache_read_input_tokens:4,cache_creation_input_tokens:1}}})
+      claude({type:'stream_event',event:{type:'message_start'`,
+      )
+      .replace(
+        'usage:{input_tokens:9,output_tokens:1}}})',
+        'usage:{input_tokens:9,output_tokens:1,cache_read_input_tokens:0,cache_creation_input_tokens:0}}})',
+      ),
+  )
+  await prompt('allow')
+  assert.ok(notices.some((n) => (n.update._meta?.['dsh/resources'] as any)?.consumption?.turn === 25))
+})
+
+test('native quota appears only for a verified identity and is invalidated on account change', async (t) => {
+  const peer = fixture
+    .replace(
+      "if (m.method === 'model/list')",
+      `if(m.method==='account/read') result({userId:'test',workspaceRouting:{chatgptAccountId:'org',backendOrigin:'https://chatgpt.com'}})
+    else if (m.method === 'model/list')`,
+    )
+    .replace(
+      "if(input==='form'){",
+      `
+      event('account/rateLimits/updated',{rateLimits:{limitId:'codex',primary:{usedPercent:85,resetsAt:4102444800,windowDurationMins:300}}})
+      if(input==='deny') event('account/updated',{})
+      if(input==='form'){`,
+    )
+  const under = (provider: string) =>
+    launch(
+      t,
+      'codex',
+      peer.replace(
+        'result({approvalPolicy,sandbox,thread:',
+        'result({modelProvider:' + JSON.stringify(provider) + ',approvalPolicy,sandbox,thread:',
+      ),
+    )
+  const unmatched = await under('other')
+  await unmatched.prompt('allow')
+  assert.equal(unmatched.agent.nativePermissions!(unmatched.sessionId).quota, undefined)
+  const { agent, sessionId, prompt } = await under('openai')
+  await prompt('allow')
+  const read = () => agent.nativePermissions!(sessionId).quota
+  assert.deepEqual(read()?.windows, [{ remaining: 15, minutes: 300, reset: 4102444800000 }])
+  await prompt('deny')
+  assert.equal(read(), undefined)
+})
+
+test('structured Codex limit rejections differ from connection loss without echo or resend', async (t) => {
+  for (const [code, reason] of [
+    ['rateLimitExceeded', 'rate'],
+    ['usageLimitExceeded', 'quota'],
+    ['unauthorized', 'auth'],
+  ]) {
+    const { prompt, requests } = await launch(
+      t,
+      'codex',
+      fixture.replace(
+        "if(input==='form'){",
+        `
+      event('turn/completed',{turn:{id:'turn',status:'failed',error:{codexErrorInfo:'${code}',message:'TEST_SECRET'}}})
+      continue
+      if(input==='form'){`,
+      ),
+    )
+    await assert.rejects(
+      prompt('allow'),
+      (e: any) => e.cause?.data?.reason === reason && !JSON.stringify(e).includes('TEST_SECRET'),
+    )
+    assert.equal(requests.length, 0)
+  }
+})
+
+test('Claude reports the last verified setting after rejecting an effort without presenting the rejected value as applied', async (t) => {
+  const { agent, sessionId, notices } = await launch(t, 'claude')
+  await agent.setConfigOption(sessionId, 'reasoning_effort', 'high')
+  await assert.rejects(agent.setConfigOption(sessionId, 'reasoning_effort', 'low'))
+  const evidence = notices.flatMap((n) => {
+    const value = (n.update._meta?.['dsh/resources'] as any)?.effort
+    return value ? [value] : []
+  })
+  assert.deepEqual(evidence.at(-1), { model: 'm', requested: 'low', confirmed: 'high' })
+})
+
+test('an explicitly advertised Codex effort needs no invented default to reach turn/start', async (t) => {
+  const { session, sessionId, agent, prompt } = await launch(
+    t,
+    'codex',
+    fixture
+      .replace(
+        "defaultReasoningEffort:'high',supportedReasoningEfforts:[{reasoningEffort:'high'}]",
+        "supportedReasoningEfforts:[{reasoningEffort:'ultra'},{reasoningEffort:'off'}]",
+      )
+      .replace('input = p.input[0].text', "assert.equal(p.effort,'ultra'); input = p.input[0].text"),
+  )
+  const control = session.configOptions?.find((o) => o.id === 'reasoning_effort')
+  assert.ok(control && control.type === 'select')
+  assert.deepEqual(
+    control.options.map((o) => 'value' in o && o.value),
+    ['ultra', 'off'],
+  )
+  assert.ok(!control.options.some((o) => 'value' in o && o.value === control.currentValue))
+  await agent.setConfigOption(sessionId, 'reasoning_effort', 'ultra')
+  await prompt('allow')
+})
+
+test('only an isolated Claude model call supplies disjoint request statistics to DSH', async (t) => {
+  const { prompt, notices } = await launch(
+    t,
+    'claude',
+    fixture.replace(
+      "if(input==='/compact')",
+      `
+      if(input==='single' || input==='multiple'){
+        const usage={input_tokens:12,output_tokens:4,cache_creation_input_tokens:5,cache_read_input_tokens:8}
+        claude({type:'assistant',message:{id:input,content:[{type:'text',text:'ok'}],usage}})
+        claude({type:'result',num_turns:input==='single'?1:2,subtype:'success',total_cost_usd:0.002,usage,modelUsage:{m:{contextWindow:100}}})
+        continue
+      }
+      if(input==='/compact')`,
+    ),
+  )
+  const result = await prompt('single')
+  assert.deepEqual(result._meta?.['dsh/usage'], {
+    inputTokens: 12,
+    outputTokens: 4,
+    cacheReadTokens: 8,
+    cacheWriteTokens: 5,
+    totalTokens: 29,
+  })
+  assert.equal((await prompt('multiple'))._meta?.['dsh/usage'], undefined)
+  assert.ok(
+    notices.some((n) => (n.update._meta?.['dsh/resources'] as any)?.consumption?.reportedUsd === 0.002),
+  )
+})
+
+test('a Claude billing rejection does not claim that usage was exhausted', async (t) => {
+  const { prompt } = await launch(
+    t,
+    'claude',
+    fixture.replace(
+      "if(input==='/compact')",
+      `
+      if(input==='bill'){
+        claude({type:'assistant',error:'billing_error',message:{id:input,content:[]}})
+        claude({type:'result',is_error:true,subtype:'error_during_execution'})
+        continue
+      }
+      if(input==='/compact')`,
+    ),
+  )
+  await assert.rejects(prompt('bill'), (e: any) => e.cause?.data?.reason === 'billing')
+})

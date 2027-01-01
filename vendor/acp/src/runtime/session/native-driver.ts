@@ -33,6 +33,7 @@ export interface NativeAccess {
 export interface NativeEvidence {
   actual: NativeAccess
   identity?: string
+  quota?: { at:number; windows:Array<{remaining:number;minutes:number;reset?:number}> }
   bypassAvailable?: boolean
 }
 export interface NativeDriver {

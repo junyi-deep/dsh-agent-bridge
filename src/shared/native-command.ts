@@ -6,6 +6,15 @@ export function commandName(value: string) {
   if (name.endsWith('/') || name.includes('//') || name.split('/').includes('..')) return
   return name
 }
+// Only this public spelling enters DSH drafts and history. The selected
+// live announcement travels independently on the owner's request.
+export function draftToken(name: string) {
+  return '/kernel:' + name
+}
+export function draftName(value: string) {
+  const name = value.startsWith('/kernel:') ? value.slice(8) : undefined
+  return name && commandName(name) === name ? name : undefined
+}
 export function commandToken(provider: string, name: string) {
   return '/' + provider + ':' + name
 }
@@ -22,6 +31,8 @@ export function nativeSpelling(_provider: string, name: string) {
 
 export function unwrapCommand(provider: string, text: string) {
   const token = text.split(/\s/u, 1)[0]!
+  const name = draftName(token)
+  if (name) return nativeSpelling(provider, name) + text.slice(token.length)
   const route = parseToken(token)
   if (!route) return
   if (route.provider !== provider) return false

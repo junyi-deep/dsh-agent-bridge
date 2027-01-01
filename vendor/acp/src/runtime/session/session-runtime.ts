@@ -244,6 +244,8 @@ export interface AcpPermissionReviewContext {
 
 /** Options for one `prompt()` call. */
 export interface AcpPromptOptions {
+  readonly observation?: { turn: number; model: string }
+  readonly commandRevision?: string | undefined
   readonly bridgeCommand?: string | undefined
   readonly traceChild?: (taskId: string, cycle: number, parentTaskId?: string) => {
     observe(update: Record<string, unknown>, mcp?: object): void
@@ -405,6 +407,7 @@ export class AcpSessionRuntime {
   private configSnapshot: acp.SessionConfigOption[] | undefined
   private currentMode: string | undefined
   private modeSnapshot: acp.SessionModeState | undefined
+  bridgeSample?: { turn: number; model: string; source: 'reported' | 'estimate' } | undefined
   private usageSnapshot: AcpRuntimeContextUsage | undefined
   // Receipts are transport-local, including when resume returns the same ACP id.
   private modelProjection: { key: string; confirmed: boolean } | undefined
@@ -426,10 +429,12 @@ export class AcpSessionRuntime {
   bridgeFollowup = 'none'
   bridgeTurn = 'idle'
   bridgeManualCompaction?: string | undefined
+  private compactionId?: string | undefined
+  private completedCompactions = new Set<string>()
   private bridgeCompaction?: string | undefined
   private promptActive = false
   private activeReview:
-    Pick<AcpPromptOptions, 'bridgeCommand' | 'reviewInput' | 'traceApproval' | 'onReviewReply' | 'onDelegationBlocked'> | undefined
+    Pick<AcpPromptOptions, 'observation' | 'bridgeCommand' | 'reviewInput' | 'traceApproval' | 'onReviewReply' | 'onDelegationBlocked'> | undefined
   /** One map per active prompt. Tool call ids are only meaningful inside this
    * lifetime for permission enrichment and must never leak into another turn. */
   private readonly promptRejections = new Set<string>()
@@ -1141,8 +1146,10 @@ export class AcpSessionRuntime {
       this.activeReview = promptOptions
       this.bridgeFollowup = 'none'
       this.bridgeTurn = 'idle'
+      this.bridgeSample = undefined
+      this.usageSnapshot = undefined
       this.bridgeManualCompaction = undefined
-      if (this.bridgeCompaction !== 'running') this.bridgeCompaction = undefined
+      if (!this.compactionId) this.bridgeCompaction = undefined
       this.promptActive = true
       this.promptAbort = promptAbort
       this.promptSignal = signal
@@ -1218,7 +1225,7 @@ export class AcpSessionRuntime {
             await new Promise((resolve) => setTimeout(resolve, 25))
           }
           const blocks = command
-            ? commandBlocks(command, content, this.nativeCommands, AcpPromptNotDispatchedError)
+            ? commandBlocks(command, content, this.nativeCommands, AcpPromptNotDispatchedError, promptOptions.commandRevision, this.agentInfo?.name)
             : [...context, ...candidate.content]
           const recheck = promptOptions.recheckAccess
           const response = await connection.prompt(
@@ -1232,6 +1239,8 @@ export class AcpSessionRuntime {
               beforeDispatchSignal: setupSignal,
               ...(recheck && { recheckAccess: () => raceAbort(recheck(setupSignal), setupSignal, () => undefined) }),
               beforeDispatch: () => {
+                if (promptOptions.commandRevision && this.nativeCommands?.connectionId !== promptOptions.commandRevision)
+                  throw new AcpPromptNotDispatchedError()
                 promptOptions.beforeDispatch?.()
                 // Host work has drained. Resolve ownership and consume the pending reasons
                 // here so a rejected local admission leaves them for the real next prompt.
@@ -1292,7 +1301,12 @@ export class AcpSessionRuntime {
       } finally {
         stopWatching()
         this.bridgeTurn = turnOutcome(remoteTurnMayHaveStarted, promptResponse)
-        if (this.bridgeCompaction === 'running' && this.bridgeTurn !== 'finished') this.bridgeCompaction = 'failed'
+        if (this.bridgeCompaction === 'running') this.bridgeCompaction = 'unknown'
+        if (remoteTurnMayHaveStarted && /^\/compact(?:\s|$)/.test(promptOptions.bridgeCommand ?? '') &&
+          (!this.bridgeManualCompaction || this.bridgeManualCompaction === 'running')) {
+          this.bridgeManualCompaction = this.bridgeTurn === 'cancelled' ? 'cancelled' : 'unknown'
+          this.bridgeCompaction = this.bridgeManualCompaction
+        }
         // Permission requests are scoped to this prompt, not merely to the
         // process connection. Natural completion must cancel an unresolved host
         // question just as Stop does, before another turn can begin.
@@ -1856,7 +1870,7 @@ export class AcpSessionRuntime {
           !this.sessionCreation
         ) {
           this.replaceCommandDirectory({
-            connectionId: this.commandDirectory?.connectionId ?? randomUUID(),
+            connectionId: randomUUID(),
             commands: commandList(notification.update.availableCommands),
           })
         }
@@ -2051,10 +2065,28 @@ export class AcpSessionRuntime {
           this.modeSnapshot = { ...this.modeSnapshot, currentModeId: update.currentModeId }
       }
     }
-    this.bridgeCompaction = compactionStatus(this.bridgeCompaction, update)
-    if (this.promptActive && this.activeReview?.bridgeCommand)
-      this.bridgeManualCompaction = compactionStatus(this.bridgeManualCompaction, update)
+    if (update.sessionUpdate === 'compaction_update') {
+      const id = update.compactionId
+      if (!id || this.completedCompactions.has(id) || (this.compactionId && this.compactionId !== id)) return
+      if (update.status === 'in_progress') {
+        if (this.compactionId) return
+        this.compactionId = id
+        if (this.promptActive && /^\/compact(?:\s|$)/.test(this.activeReview?.bridgeCommand ?? ''))
+          this.bridgeManualCompaction = 'running'
+      } else {
+        if (this.compactionId !== id || !update.status) return
+        this.compactionId = undefined
+        this.completedCompactions.add(id)
+        if (this.completedCompactions.size > 256) this.completedCompactions.delete(this.completedCompactions.values().next().value!)
+        if (update.status === 'completed') this.usageSnapshot = undefined
+        if (this.bridgeManualCompaction === 'running')
+          this.bridgeManualCompaction = compactionStatus(this.bridgeManualCompaction, update)
+      }
+      this.bridgeCompaction = compactionStatus(this.bridgeCompaction, update)
+    }
     if (update.sessionUpdate === 'usage_update') {
+      const observation = this.promptActive && this.activeReview?.observation
+      this.bridgeSample = observation ? { ...observation, source: update._meta?.['dsh/estimate'] === true ? 'estimate' : 'reported' } : undefined
       const cost = update.cost
       this.usageSnapshot = {
         used: update.used,

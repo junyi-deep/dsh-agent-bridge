@@ -90,7 +90,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       message: {
         id: 'answer',
         content: [{ type: 'text', text: 'Web Stream JSON reply' }],
-        usage: { input_tokens: 15000, cache_read_input_tokens: 500, output_tokens: 100 },
+        usage: { input_tokens: 15000, cache_read_input_tokens: 500, cache_creation_input_tokens: 0, output_tokens: 100 },
       },
     })
     emit({

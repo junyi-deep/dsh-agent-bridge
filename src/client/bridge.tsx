@@ -4,7 +4,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { Action } from './action.tsx'
 import { Glyph } from './glyph.tsx'
 import { marketBridge } from './market.ts'
-import { commandToken } from '../shared/native-command.ts'
+import { draftToken } from '../shared/native-command.ts'
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import { installThreads } from './threads.tsx'
 import { installLive } from './live.tsx'
@@ -297,6 +297,7 @@ export async function apply(ctx: Context) {
                       if (
                         !confirmation.ok ||
                         !confirmation.value?.runtime?.compact ||
+                        !confirmation.value.runtime.directory ||
                         (scope.sessions as unknown as ISessions).binding(sessionId) !== binding ||
                         child.modelDirectories.directoryFor(sessionId).store.getSnapshot().current
                           ?.provider !== provider
@@ -304,10 +305,13 @@ export async function apply(ctx: Context) {
                         return false
                       return (
                         await binding.session.prompt(
-                          [{ type: 'text', text: commandToken(provider, 'compact') }],
+                          [{ type: 'text', text: draftToken('compact') }],
                           'queue',
                           undefined,
-                          ('bridge-command-' + crypto.randomUUID()) as SessionRequestId,
+                          ('bridge-command-' +
+                            crypto.randomUUID() +
+                            '.' +
+                            confirmation.value.runtime.directory) as SessionRequestId,
                         )
                       ).ok
                     },
