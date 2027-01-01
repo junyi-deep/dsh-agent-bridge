@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-session-query'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage, fileHandleText, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { createHash, randomUUID } from 'node:crypto'
+import { deliveryTarget, hasReference, separateReference } from '../shared/threads.ts'
 import type { Line, Link, ThreadRow, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import type {} from '@deepseek-ai/dsh-session-reference'
 import { deliveryText, route, type NativeHost } from './runtime.ts'
@@ -44,6 +45,7 @@ declare module '@deepseek-ai/dsh-llm' {
 type Agent = Awaited<ReturnType<NativeHost['agent']>>
 type Target = { provider: string; model: string; reasoningEffort?: string }
 export const delivery = z.strictObject({
+  destination: deliveryTarget.optional(),
   workspace: z.string(),
   provider: z.string(),
   model: z.string(),
@@ -313,9 +315,18 @@ export class Threads {
       this.reviewed.set(agent, review)
       return { ok: true, note: '已复核。可以继续队列或发送新消息。' }
     }
-    const waiting = agent.inbox.nextTurn.filter((m) => requestOf(m)).map((m) => m.id)
+    const pending = agent.inbox.nextTurn.filter((m) => requestOf(m))
+    const waiting = pending.map((m) => m.id)
+    const queuedTargets = pending.map((m) => this.readPin(sid, requestOf(m)!)?.destination ?? null)
+    const selection = agent.model.current()
+    const runningTarget = agent.status === 'running' && selection
+      ? deliveryTarget.parse(recipient(this.ctx, selection, '')) : undefined
+    // A DSH edit replaces content without changing the message ID.
+    const queueRevision = createHash('sha256')
+      .update(JSON.stringify([sid, pending.map((m) => [m.id, requestOf(m), m.content])]))
+      .digest('hex')
     if (review && this.reviewed.get(agent) !== review)
-      return { ok: true, waiting, review, note: '上次请求结果未确认。请先检查轨迹和原线程，避免重复执行。' }
+      return { ok: true, waiting, queuedTargets, queueRevision, review, note: '上次请求结果未确认。请先检查轨迹和原线程，避免重复执行。' }
     const runtime = this.ctx.get('agentBridgeRuntime', false)?.read(sid, provider)
     const paused = agent.status === 'idle' && waiting.length > 0
     const state = runtime?.turn
@@ -334,7 +345,7 @@ export class Threads {
                   ? '等待内核确认。'
                   : ''
     const queue = waiting.length ? (paused ? '队列暂停' : '已排队') + ' · ' + waiting.length : ''
-    return { ok: true, note: status + queue, waiting }
+    return { ok: true, note: status + queue, waiting, queuedTargets, runningTarget, queueRevision, deliveryState: state }
   }
 
   private pins = new Map<string, Delivery>()
@@ -370,6 +381,8 @@ export class Threads {
       !/^bridge-command-[a-f0-9-]{36}\.[a-f0-9-]{36}$/i.test(rpcId)
     )
       return '内核命令或连接已变化，请重新选择。'
+    if (command.name.startsWith('$') && runtime.commands.filter((name) => name === command.name).length > 1)
+      return '同名技能无法指定来源，请先在内核中停用重复项。'
     if (kernel.engine === 'codex' && command.name === 'compact' && (command.args || attachments))
       return '当前内核压缩不接受参数或附件，请移除后重试。'
   }
@@ -431,6 +444,7 @@ export class Threads {
     const profile = this.ctx.get('bridgeProfiles', false)?.lookup?.(provider)
     if (!workspace || (profile && !profile.available)) return invalid('接收方已变化，请重新核对。')
     const pin = {
+      destination: deliveryTarget.parse(recipient(this.ctx, { provider, model }, workspace.id)),
       provider,
       model,
       reasoningEffort,
@@ -695,6 +709,7 @@ export class Threads {
       const runtime = this.ctx.get('agentBridgeRuntime', false)?.read(sid, current.provider)
       if (input.queuedId) {
         const queued = agent.inbox.nextTurn.find((m) => m.id === input.queuedId)
+        if (queued && hasReference(queued)) return invalid(separateReference)
         const queuedRequest = queued && requestOf(queued)
         if (
           !queued ||
@@ -908,6 +923,8 @@ export class Threads {
         return invalid('请在会话空闲时重新选择目标内核。')
       const target = { provider, model }
       const plan = store.preview(agent, space.id, target)
+      if (admission && plan.model !== model)
+        return invalid('目标账号的旧线程使用其他模型，草稿已保留。请改选原模型或另开会话。')
       const external = route(provider) !== 'dsh'
       const available = admission ? await this.host.models(provider) : undefined
       if (available && !this.host.resolveSelection(provider, available, plan.model))
@@ -1730,6 +1747,7 @@ export class Threads {
     const text = input.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n')
     const marker = /\[\[bridge-reference:([a-f0-9-]{36})\]\]/g
     const references = [...text.matchAll(marker)].map((m) => m[1]!)
+    if (hasReference(input) && !references.length) throw Error(separateReference)
     if (references.length) {
       const resolver = this.ctx.get('sessionReferenceResolver', false)
       if (!resolver?.prepare || references.length > 3 || /bridge-delegate:|dsh-session:/i.test(text))

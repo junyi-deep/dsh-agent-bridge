@@ -15,7 +15,7 @@ import type { SessionRequest, SessionView } from '../shared/bridge-session.ts'
 import { delivery, Threads } from './threads.ts'
 import { nativeProfile } from './native-feed.ts'
 import { localClaudeUsage } from './claude-usage.ts'
-import { link, type Link, type ThreadsRequest } from '../shared/threads.ts'
+import { hasReference, separateReference, link, type Link, type ThreadsRequest } from '../shared/threads.ts'
 import { SessionHistory } from './history.ts'
 import type { HistoryRequest } from '../shared/history.ts'
 import { createRequire } from 'node:module'
@@ -601,17 +601,16 @@ export async function apply(ctx: Context, config: BridgeConfig) {
         item.content.some((c) => c.type === 'text' && /\[\[bridge-delegate:[a-f0-9-]{36}\]\]/.test(c.text)),
       )
       const direct = inputs[0]?.source
-      if (
-        delegation &&
-        (step !== 1 ||
-          inputs.length !== 1 ||
-          !direct ||
-          direct.kind !== 'user' ||
-          !('rpcId' in direct) ||
-          (direct.principal && direct.principal.kind !== 'owner') ||
-          String(direct.rpcId).startsWith('bridge-command-'))
-      )
+      const standalone =
+        step === 1 &&
+        inputs.length === 1 &&
+        direct?.kind === 'user' &&
+        'rpcId' in direct &&
+        (!direct.principal || direct.principal.kind === 'owner') &&
+        !String(direct.rpcId).startsWith('bridge-command-')
+      if (delegation && !standalone)
         throw Error(notice(ctx, '请将模型委派单独发送，不能混入命令或插话。'))
+      if (!standalone && inputs.some(hasReference)) throw Error(notice(ctx, separateReference))
       if (step !== 1) return decision
       const m = inputs[0]
       if (!m || inputs.length !== 1 || m.source.kind !== 'user' || !('rpcId' in m.source)) return decision

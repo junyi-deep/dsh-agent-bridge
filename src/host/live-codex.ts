@@ -126,7 +126,7 @@ async function connected<T>(
   try {
     await ready.promise
     clearTimeout(timeout)
-    if ((await endpoint()).identity !== identity) throw unavailable()
+    if ((await endpoint(directory)).identity !== identity) throw unavailable()
     await rpc('initialize', {
       clientInfo: { name: 'dsh_agent_bridge', version: '1.0' },
       capabilities: { experimentalApi: true },

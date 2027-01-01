@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
-import type { NativeAccess } from '#bridge-acp'
+import type { NativeAccess, NativeLaunch } from '#bridge-acp'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { ContentBlock, ToolCall } from '@agentclientprotocol/sdk/unstable'
@@ -148,6 +148,7 @@ export class CodexSession extends NativeSession {
     this.updated?.resolve()
   }
   protected override async setPermissions({ mode, approval, sandbox }: NativeAccess) {
+    if (this.accountChanged) throw invalid()
     if (mode || (approval && !approvals.includes(approval)) || (sandbox && !sandboxes.has(sandbox)))
       throw invalid()
     if (!approval && !sandbox && !this.overridden) return
@@ -173,7 +174,7 @@ export class CodexSession extends NativeSession {
       })
       timer = setTimeout(() => receipt.reject(failed()), 3000)
       await receipt.promise
-      if (!check()) throw failed()
+      if (this.accountChanged || !check()) throw failed()
       this.overridden = override
     } finally {
       this.updated = undefined
@@ -185,7 +186,34 @@ export class CodexSession extends NativeSession {
   private interrupted = new Set<string>()
   private streamed = new Set<string>()
   private tools = new Map<string, ToolCall>()
+  private pendingReceipts = new Map<string, {
+    kind: ToolCall['kind']
+    observer: NonNullable<ReturnType<NonNullable<NativeLaunch['captureReceipt']>>>
+    timer: NodeJS.Timeout
+  }>()
+  private retainReceipts(owner: string, turn: string) {
+    const observer = this.launch.captureReceipt?.(owner)
+    if (!observer) return
+    for (const [key, call] of this.tools) {
+      if (key !== JSON.stringify([owner, call.toolCallId])) continue
+      this.tools.delete(key)
+      const token = JSON.stringify([owner, turn, call.toolCallId])
+      if (this.pendingReceipts.size >= 128) this.forgetReceipt(this.pendingReceipts.keys().next().value!)
+      this.forgetReceipt(token)
+      const timer = setTimeout(() => this.pendingReceipts.delete(token), 60_000).unref()
+      this.pendingReceipts.set(token, { kind: call.kind, observer, timer })
+    }
+  }
+  private forgetReceipt(token: string) {
+    clearTimeout(this.pendingReceipts.get(token)?.timer)
+    this.pendingReceipts.delete(token)
+  }
+  override close() {
+    for (const token of this.pendingReceipts.keys()) this.forgetReceipt(token)
+    return super.close()
+  }
   private lastMessage?: string
+  private accountChanged = false
   private accountMatches = false
   private compactItem?: string
   private baselineTokens?: number
@@ -230,7 +258,9 @@ export class CodexSession extends NativeSession {
     if (cursor && history.at(-1)?.id !== cursor) throw failed()
     this.baseline = { approvalPolicy: response.approvalPolicy, sandboxPolicy: response.sandbox }
     this.observeSettings(this.baseline)
+    this.accountChanged = false
     const identity = await this.pipe.rpc('account/read', { refreshToken: false }).catch(() => undefined)
+    if (this.accountChanged) throw failed()
     if (identifier(identity?.userId) && identifier(identity?.workspaceRouting?.chatgptAccountId))
       this.identity = createHash('sha256')
         .update(
@@ -336,14 +366,25 @@ export class CodexSession extends NativeSession {
       const row = workspace(data)
       if (!Array.isArray(row?.skills)) return
       const skills = items(row.skills).filter((s) => identifier(s.name) && s.enabled !== false)
+      const counts = new Map<string, number>()
+      for (const skill of skills) counts.set(skill.name, (counts.get(skill.name) ?? 0) + 1)
       this.commands([
         compact,
         ...skills.map((s) => ({
           name: '$' + s.name,
+          _meta: {
+            ...(['repo', 'user', 'system', 'admin'].includes(s.scope) && { 'dsh/skillSource': s.scope }),
+            ...(counts.get(s.name)! > 1 && { 'dsh/ambiguousSkill': true }),
+          },
           description: typeof s.description === 'string' ? s.description : s.name,
         })),
       ])
-      return { rows: skills.map((s) => s.name), partial: !!row.errors?.length }
+      return {
+        rows: skills.map((s) =>
+          counts.get(s.name)! > 1 && ['repo', 'user', 'system', 'admin'].includes(s.scope)
+            ? s.name + ' (' + s.scope + ')' : s.name),
+        partial: !!row.errors?.length || skills.length >= 512,
+      }
     })
     void load('mcp', 'mcpServerStatus/list', { threadId: this.id }, (data) => {
       if (!Array.isArray(data.data)) return
@@ -377,7 +418,7 @@ export class CodexSession extends NativeSession {
   }
   async steer(blocks: ContentBlock[], dispatch: () => void | false) {
     const expectedTurnId = this.turns.get(this.id)
-    if (!this.turn || this.turn.controller.signal.aborted || this.turn.compact || !expectedTurnId || this.requests.size) return 'promptRequired' as const
+    if (this.accountChanged || !this.turn || this.turn.controller.signal.aborted || this.turn.compact || !expectedTurnId || this.requests.size) return 'promptRequired' as const
     const input = this.inputs(blocks)
     if (dispatch() === false) return 'promptRequired' as const
     const receipt = await this.pipe.rpc('turn/steer', { threadId: this.id, expectedTurnId, input })
@@ -385,6 +426,7 @@ export class CodexSession extends NativeSession {
     return 'injected' as const
   }
   protected async start(blocks: ContentBlock[]) {
+    if (this.accountChanged) return this.blocked('auth')
     const threadId = this.id
     this.lastMessage = undefined
     this.streamed.clear()
@@ -428,7 +470,7 @@ export class CodexSession extends NativeSession {
     return this.owns(p.threadId) && identifier(p.turnId) && this.turns.get(p.threadId) === p.turnId
   }
   private async approval(method: string, p: Packet, signal: AbortSignal) {
-    const current = this.current(p) && !!this.turn
+    const current = !this.accountChanged && this.current(p) && !!this.turn
     const id = p.itemId
     if (method === 'item/permissions/requestApproval') {
       const denied = { permissions: {}, scope: 'turn' }
@@ -669,41 +711,41 @@ export class CodexSession extends NativeSession {
       this.tools.set(key, call)
     }
     if (complete) {
-      const failed =
-        item.status === 'failed' ||
-        !!item.error ||
-        item.success === false ||
-        item.result?.isError === true ||
-        (Number.isInteger(item.exitCode) && item.exitCode !== 0)
-      const succeeded =
-        item.status === 'completed' ||
-        item.success === true ||
-        item.result?.isError === false ||
-        item.exitCode === 0
-      const outcome =
-        item.status === 'declined'
-          ? 'rejected'
-          : ['cancelled', 'interrupted'].includes(item.status)
-            ? 'cancelled'
-            : !failed && !succeeded
-              ? 'unknown'
-              : undefined
-      const error = outcome || failed
-      this.update(
-        {
-          sessionUpdate: 'tool_call_update',
-          toolCallId: item.id,
-          status: error ? 'failed' : 'completed',
-          ...(outcome && { _meta: { 'dsh/outcome': outcome } }),
-          rawOutput:
-            item.type === 'commandExecution'
-              ? { output: item.aggregatedOutput, exitCode: item.exitCode, durationMs: item.durationMs }
-              : toolOutput(item.result?.content, item.type === 'mcpToolCall' ? item.result : undefined),
-        },
-        owner,
-      )
+      this.update(this.receipt(item), owner)
       this.tools.delete(key)
     }
+  }
+  private receipt(item: Packet) {
+    const failed =
+      item.status === 'failed' ||
+      !!item.error ||
+      item.success === false ||
+      item.result?.isError === true ||
+      (Number.isInteger(item.exitCode) && item.exitCode !== 0)
+    const succeeded =
+      item.status === 'completed' ||
+      item.success === true ||
+      item.result?.isError === false ||
+      item.exitCode === 0
+    const outcome =
+      item.status === 'declined'
+        ? 'rejected'
+        : ['cancelled', 'interrupted'].includes(item.status)
+          ? 'cancelled'
+          : !failed && !succeeded
+            ? 'unknown'
+            : undefined
+    const error = outcome || failed
+    return {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: item.id,
+      status: error ? 'failed' : 'completed',
+      ...(outcome && { _meta: { 'dsh/outcome': outcome } }),
+      rawOutput:
+        item.type === 'commandExecution'
+          ? { output: item.aggregatedOutput, exitCode: item.exitCode, durationMs: item.durationMs }
+          : toolOutput(item.result?.content, item.type === 'mcpToolCall' ? item.result : undefined),
+    } as const
   }
   private event(m: Packet) {
     if (!identifier(m.method) || !isPacket(m.params)) return
@@ -731,7 +773,12 @@ export class CodexSession extends NativeSession {
       (m.method === 'skills/changed' || (id === this.id && m.method === 'mcpServer/startupStatus/updated'))
     )
       this.catalog(this.launch.cwd)
-    if (m.method === 'account/updated') this.identity = undefined
+    if (m.method === 'account/updated') {
+      this.accountChanged = true
+      this.identity = undefined
+      this.accountMatches = false
+      for (const pending of this.requests.values()) pending.cancel.abort('expired')
+    }
     if (this.accountMatches && m.method === 'account/rateLimits/updated' && p.rateLimits?.limitId === 'codex')
       this.limits(items([p.rateLimits.primary, p.rateLimits.secondary]))
     if (m.method === 'serverRequest/resolved') {
@@ -744,6 +791,16 @@ export class CodexSession extends NativeSession {
     }
     if (id === this.id && m.method === 'thread/settings/updated' && isPacket(p.threadSettings))
       return this.observeSettings(p.threadSettings)
+    if (m.method === 'item/completed' && isPacket(p.item) && !this.current(p)) {
+      const token = JSON.stringify([id, p.turnId, p.item.id])
+      const pending = this.pendingReceipts.get(token)
+      if (!pending || pending.kind !== tool(p.item)?.kind) return
+      const update = this.receipt(p.item)
+      if (update._meta?.['dsh/outcome'] === 'unknown') return
+      this.forgetReceipt(token)
+      pending.observer({ sessionId: id, update })
+      return
+    }
     if (!this.owns(id) || (!this.turn && id === this.id)) return
     if (m.method === 'turn/started') {
       this.started(id, p.turn?.id)
@@ -753,6 +810,7 @@ export class CodexSession extends NativeSession {
     if (m.method === 'turn/completed') {
       const turn = p.turn
       if (!identifier(turn?.id) || this.turns.get(id) !== turn.id) return
+      this.retainReceipts(id, turn.id)
       this.turns.delete(id)
       const state =
         turn.status === 'completed' ? 'end_turn' : turn.status === 'interrupted' ? 'cancelled' : 'error'

@@ -144,7 +144,7 @@ async function closeSettings() {
 function checkObservation(protocol, turns) {
   const all = read(join(dsh, 'events.jsonl'))
   const calls = all.filter((e) => e.protocol === protocol)
-  assert.equal(calls.length, turns.length * 2)
+  assert.equal(calls.length, turns.length * 2 + Number(protocol === 'app-server'))
   const sessionId = calls[0].sessionId
   assert(sessionId)
   const session = all.filter((e) => e.sessionId === sessionId)
@@ -152,13 +152,19 @@ function checkObservation(protocol, turns) {
   assert(!all.slice(all.indexOf(session[0])).some((e) => e.type.startsWith('tools/')))
   assert(!session.some((e) => e.type === 'tool/call' || e.type === 'tool/result'))
   for (const turn of turns) {
-    const events = session.filter((e) => e.turn === turn)
+    const observed = session.filter((e) => e.turn === turn)
+    const late = protocol === 'app-server' && turn === 2
+    if (late) {
+      assert.equal(observed.at(-1).state, 'failed')
+      assert.equal(observed.at(-1).callId, observed[1].callId)
+    }
+    const events = late ? observed.slice(0, -1) : observed
     assert.deepEqual(
       events.map((e) => e.state ?? e.type),
       [
         'turn/start',
         'in_progress',
-        protocol === 'app-server' && turn === 2 ? 'failed' : 'completed',
+        late ? 'unknown' : 'completed',
         'assistant/message',
         'turn/end',
       ],
@@ -242,7 +248,7 @@ async function start(keepBrowser = false) {
       page = browser.pages()[0] ?? (await browser.newPage())
     } else {
       browser = await chromium.launch(launch)
-      page = await browser.newPage(context)
+      page = await (await browser.newContext(context)).newPage()
     }
     page.on('pageerror', (e) => errors.push(e.name))
     page.on('console', (event) => {
@@ -326,6 +332,24 @@ validation: try {
   const review = settingsDialog().getByRole('region', { name: 'AI 辅助审批' })
   await review.getByText('已关闭', { exact: true }).waitFor()
   assert.equal(await review.getByRole('button', { name: '启用审查' }).isDisabled(), true)
+  if (process.argv.includes('--interaction')) {
+    for (const width of [390, 1200]) {
+      await page.setViewportSize({ width, height: 816 })
+      const checkboxes = await review.getByRole('checkbox').evaluateAll((inputs) =>
+        inputs.map((input) => {
+          const box = input.getBoundingClientRect()
+          const label = input.closest('label')
+          const text = document.createRange()
+          text.selectNodeContents(label.lastChild)
+          const start = text.getClientRects()[0]
+          return { left: box.left, width: box.width, gap: start.left - box.right }
+        }))
+      assert(checkboxes.length >= 2)
+      for (const box of checkboxes)
+        assert(box.left === checkboxes[0].left && box.width <= 22 && box.gap >= 4 && box.gap <= 12,
+          JSON.stringify({ width, checkboxes }))
+    }
+  }
   const management = page.getByRole('region', { name: '内核管理' })
   await management.getByRole('button', { name: '安装', exact: true }).first().waitFor()
   assert.equal(await management.getByText('未安装', { exact: true }).count(), 5)
@@ -832,6 +856,25 @@ validation: try {
       if (await menu.isVisible()) await page.keyboard.press('Escape')
       await menu.waitFor({ state: 'hidden' })
       const device = await page.context().newCDPSession(page)
+      await page.setViewportSize({ width: 480, height: 356 })
+      const input = page.locator('[contenteditable=true]:visible').last()
+      await input.click()
+      await page.keyboard.insertText('@scroll-')
+      await page.getByText(/委派模型 · 发送后启动 DSH 子代理/).first().waitFor({ timeout: 5000 })
+      await page.mouse.move(1, 1)
+      for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowDown')
+      await wait(280)
+      const selected = page.getByRole('option', { selected: true }).filter({ hasText: /scroll-/ })
+      const activeModel = (await selected.innerText({ timeout: 2000 })).match(/scroll-\d+/)?.[0]
+      assert(activeModel)
+      const hint = page.getByRole('tooltip').filter({ hasText: activeModel })
+      await hint.waitFor({ timeout: 1500 })
+      const box = await hint.boundingBox()
+      assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 480 && box.y + box.height <= 356)
+      await page.keyboard.press('Escape')
+      await input.fill('')
+      await page.setViewportSize({ width: 1200, height: 816 })
+      console.log('Long keyboard hints followed the active delegation through scrolling in a short window.')
       // Exercise the CSS viewport and device scale of 150% zoom without
       // changing the user's Chrome profile.
       await device.send('Emulation.setDeviceMetricsOverride', {
@@ -1092,7 +1135,27 @@ validation: try {
         })
       const delivery = page.getByRole('dialog', { name: '消息投递' })
       await delivery.getByText(/不会撤销/).waitFor()
+      assert.deepEqual(await delivery.getByRole('listitem').allTextContents(), [
+        'Codex · Alpha · web-fast',
+        'Codex · Beta · web-fast',
+      ])
       assert.equal(requests().length, 2)
+      // DSH keeps a message's ID when editing its text. A confirmation
+      // must expire even when another tab leaves the queue count unchanged.
+      await delivery.getByRole('button', { name: /清空队列/ }).click()
+      await delivery.getByRole('button', { name: /确认清空/ }).waitFor()
+      const other = await page.context().newPage()
+      await other.goto(page.url())
+      const dock = other.locator('[data-queue-dock]')
+      await dock.getByRole('button', { expanded: false }).click({ timeout: 6000 })
+      const queued = dock.getByRole('listitem').filter({ hasText: 'web-pending' })
+      await queued.hover()
+      await queued.getByRole('button', { name: '编辑排队消息' }).click()
+      await dock.getByRole('textbox').fill('web-pending-edited')
+      await dock.getByRole('button', { name: '保存排队消息' }).click()
+      await dock.getByText('web-pending-edited', { exact: true }).waitFor()
+      await delivery.getByRole('button', { name: /清空队列.*2/ }).waitFor({ timeout: 4500 })
+      await other.close()
       await button('继续队列').click()
       await page
         .getByText(/^Web-reply-/)
@@ -1113,7 +1176,7 @@ validation: try {
       assert.equal(requests()[2].account, first.account)
       if (applyRestriction) assert.equal(requests()[2].sandbox.type, 'readOnly')
       assert.equal(requests()[2].model, first.model)
-      assert.match(JSON.stringify(requests()[2].input), /web-pending/)
+      assert.match(JSON.stringify(requests()[2].input), /web-pending-edited/)
       await page.reload()
       await sessionReady()
       await button('引用会话与查看时间线').click()
@@ -1129,6 +1192,25 @@ validation: try {
       )
       break validation
     }
+
+    await composer.click()
+    await page.keyboard.insertText('/webqa')
+    const skills = page.getByRole('option').filter({ hasText: '$webqa' })
+    await skills.nth(1).waitFor({ timeout: 5000 })
+    const sources = await skills.allTextContents()
+    assert.equal(sources.length, 2)
+    assert(sources.some((s) => s.includes('repo')))
+    assert(sources.some((s) => s.includes('user')))
+    assert(sources.every((s) => s.includes('同名技能')))
+    await skills.nth(1).hover()
+    await tip('同名技能无法指定来源')
+    await page.keyboard.press('Escape')
+    await composer.focus()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('Backspace')
+    assert.equal((await composer.innerText()).trim(), '')
+    assert.equal(requests().length, 1)
+    console.log('Distinct Codex skill sources and ambiguity hints are visible without a model request.')
 
     // Choose Beta once. No model turn, even when dismissing the transfer prompt.
     await selectDefault('Beta')
@@ -1154,6 +1236,11 @@ validation: try {
     assert.match(JSON.stringify(second.input), /Beta no history/)
     assert.doesNotMatch(JSON.stringify(second.input), /Alpha private message/)
     assert(!JSON.stringify(second.input).includes(first.text))
+    const corrected = () => read(join(dsh, 'events.jsonl')).some(
+      (event) => event.protocol === 'app-server' && event.turn === 2 && event.state === 'failed',
+    )
+    for (let i = 0; i < 100 && !corrected(); i++) await wait(50)
+    assert(corrected(), 'The late tool result must reach the original trace')
     const trajectory = async () => {
       await page.getByText('轨迹', { exact: true }).first().click()
       const tools = page.locator('tr[data-kind=tool]')

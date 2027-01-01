@@ -41,6 +41,8 @@ ctx.on('dsh-agent-bridge/tool-activity', event => {
 
 **统计时按调用更新，不能按通知条数累加。** 宿主执行以 `tools/result` 为准。收到 `origin: 'dsh'` 时用同一会话的 `hostCallId` 关联，保留内核报告的结果和宿主实际结果两份事实。MCP 服务为每次调用返回独立的 `_meta['dsh/call']` 回执，限当前请求、同一工具和一个内核调用 ID 使用。对端可能丢弃元数据，或授权在返回前已撤销。这时保留未关联活动，不按名称、参数、时间或顺序猜测，不把这类通知当成额外的宿主执行。活动通知不持久化，不提供重连补发。当前连接的工具卡片最多保留 64 条。
 
+Codex 直连在回合结束后保留最多 128 条未决调用的关联信息，最长 60 秒。原连接随后报告匹配原线程、轮次、工具标识与类别的完成回执时，活动通知可更正同一 `callId` 的 `unknown`。此回执只更新原活动记录，不会触发工具执行或改变下一轮的审批。
+
 ## 恢复轨迹和接入现有插件
 
 DSH 0.4.0-rc.1 通过公开的 `uiConversation.events.register` 在内置轨迹中配对每一轮的调用和回执。展示层使用 `bridge:` 加调用 ID 定位，关闭插件后该层消失。只要会话记录仍在，重新开启插件仍能读取。不会补发工具事件，不向模型写入工具请求、响应或助手消息。
@@ -72,7 +74,7 @@ DSH 0.4.0-rc.1 通过公开的 `uiConversation.events.register` 在内置轨迹�
 
 | 路径 | 活动通知 | 宿主工具执行 | 会话提交 |
 | --- | --- | --- | --- |
-| App Server 命令、ACP 自带工具 | 同一调用从 `in_progress` 到 `completed`，App Server 第二轮复用相同 ID 且返回 `failed` | 无 | 用户消息与助手消息位于回合中，另有只读轨迹摘要 |
+| App Server 命令、ACP 自带工具 | 同一调用从 `in_progress` 到 `completed`，App Server 第二轮复用相同 ID，在回合结束时先记 `unknown`，迟到回执将同一轮的结果更正为 `failed` | 无 | 用户消息与助手消息位于回合中，另有只读轨迹摘要 |
 | Stream JSON 模拟 Bash 返回错误 | 同一调用从 `in_progress` 到 `failed` | 无 | 工具失败后本回合仍可正常回复，另有只读轨迹摘要 |
 | 同回合 MCP 调用 `get_goal` | 从 `mcp` 更新为 `dsh`，调用 ID 不变 | 四个管线阶段依次各一次，均与回执的 `hostCallId` 匹配 | 无 `tool/call`、`tool/result` |
 | 导入并再次打开含工具记录的 Claude 历史 | 无 | 无 | 仅一次 `plugin:dsh-agent-bridge/history`，无回合或消息 |

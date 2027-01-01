@@ -1,3 +1,4 @@
+import { hasReference, separateReference } from '../shared/threads.ts'
 import { delegationInput } from '../shared/delegation-input.ts'
 import type { ISession, SubmissionHandle } from '@deepseek-ai/dsh-api-session-controller/client'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -110,7 +111,7 @@ export function guardSubmissions(
       if (!id && check && content.length) id = crypto.randomUUID() as SubmissionHandle['requestId']
       let success = ''
       const task = delegationInput(content, mode === 'steer')
-      const blocked = task?.error
+      const blocked = mode === 'steer' && hasReference({ content }) ? separateReference : task?.error
       if (blocked) current?.[1].notify?.(blocked)
       if (check && content.length) {
         const result =

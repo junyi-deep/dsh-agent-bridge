@@ -1162,6 +1162,21 @@ test('only kernel defaults can route a submission and an unavailable default kee
   assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
 })
 
+test('automatic account selection cannot restore a parked model in place of the requested model', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const request = { ...second, model: 'gpt' }
+  assert.ok((await f.change(request)).ok)
+  f.accept(request, 'different model')
+  await f.bind(request, 'native-second')
+  assert.equal((await f.preview(claude)).switch?.model, 'sonnet')
+  const result = await a.request('admit')
+  assert.equal(result.ok, false)
+  assert.match(result.note!, /草稿.*改选/)
+  assert.deepEqual(f.model.current(), request)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-second')
+})
+
 test('a missing explicit model stops admission without changing the selected recipient or binding', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
@@ -1700,6 +1715,34 @@ test('a later account waits in the same DSH queue and receives only the excerpt 
   assert.doesNotMatch(JSON.stringify(msg.extra), /private-later/)
 })
 
+test('delivery names the running account separately from the fixed recipient of each queued message', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  Object.assign(a.records.get(claude.provider)!, { label: 'Alpha' })
+  Object.assign(a.records.get(second.provider)!, { label: 'Beta' })
+  Object.assign(f.agent, { status: 'running' })
+  const add = async (rpcId: string) => {
+    const result = await a.request('admit', { rpcId })
+    if (result.switch) assert.ok((await a.request('admit', {
+      rpcId, decision: 'none', revision: result.switch.revision,
+    })).ok)
+    else assert.ok(result.ok)
+    f.inbox.nextTurn.push(createUserMessage({
+      source: { kind: 'user', rpcId: rpcId as never },
+      content: [{ type: 'text', text: 'private input' }],
+    }))
+  }
+  await add('first')
+  a.select(second)
+  await add('second')
+  const state = await a.request('delivery')
+  assert.equal(state.runningTarget?.label, 'Claude Code · Alpha · sonnet')
+  assert.deepEqual(state.queuedTargets?.map((row) => row?.label), [
+    'Claude Code · Alpha · sonnet', 'Claude Code · Beta · sonnet',
+  ])
+  assert.doesNotMatch(JSON.stringify(state), /private input|acp-/)
+})
+
 test('a direct steer follows the running account and falls back to its queue while questions are open', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
@@ -1712,6 +1755,14 @@ test('a direct steer follows the running account and falls back to its queue whi
   assert.deepEqual(f.model.current(), claude)
   runtime.steering = true
   assert.equal((await a.request('admit', { mode: 'steer', rpcId: 'extra' })).mode, 'steer')
+  const queued = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: '[[bridge-reference:00112233-4455-4677-8899-aabbccddeeff]]' }],
+  })
+  f.inbox.nextTurn.push(queued)
+  const denied = await a.request('admit', { mode: 'steer', queuedId: queued.id })
+  assert.equal(denied.ok, false)
+  assert.match(denied.note!, /固定引文/)
   assert.deepEqual(f.model.current(), claude)
 })
 
@@ -1835,6 +1886,13 @@ test('DSH queue and kernel receipt are separate, and Stop leaves pending user me
   assert.deepEqual(result.waiting, [queued.id])
   assert.equal((await a.request('admit', { rpcId: 'new' })).ok, false)
   assert.deepEqual(f.inbox.nextTurn, [queued])
+  assert.equal(result.deliveryState, 'cancelled')
+  assert.ok(result.queueRevision)
+  assert.equal((await a.request('delivery')).queueRevision, result.queueRevision)
+  f.inbox.nextTurn[0] = { ...queued, content: [{ type: 'text', text: 'different' }] }
+  assert.notEqual((await a.request('delivery')).queueRevision, result.queueRevision)
+  f.inbox.nextTurn[0] = { ...queued, id: 'replacement' as typeof queued.id }
+  assert.notEqual((await a.request('delivery')).queueRevision, result.queueRevision)
 })
 
 test('merged inputs cannot consume a one-time transfer or bypass the owner grant', async (t) => {

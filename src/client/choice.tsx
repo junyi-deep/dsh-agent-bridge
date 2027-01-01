@@ -220,7 +220,8 @@ export function MenuCaption({
   clear?: string
 }) {
   const ref = useRef<HTMLSpanElement>(null)
-  const [bounds, set] = useState<DOMRect>()
+  const [anchor, set] = useState<HTMLButtonElement>()
+  const bubble = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     if (!disabled) return
     const row = ref.current?.closest('button')
@@ -246,7 +247,7 @@ export function MenuCaption({
       dismissMenuHint?.()
       dismissMenuHint = hide
       clearTimeout(timer)
-      if (row?.isConnected) set(row.getBoundingClientRect())
+      if (row?.isConnected) set(row)
     }
     const focus = () => {
       if (row?.matches(':focus-visible')) show()
@@ -287,7 +288,10 @@ export function MenuCaption({
     highlight?.observe(target, { attributes: true, attributeFilter: ['aria-selected'] })
     if (highlight && target.getAttribute('aria-selected') === 'true') show()
     target.addEventListener('pointerenter', enter)
-    row.addEventListener('pointerleave', hide)
+    const leave = () => {
+      if (!target.matches(':focus-visible, [aria-selected=true]')) hide()
+    }
+    row.addEventListener('pointerleave', leave)
     row.addEventListener('focus', focus)
     row.addEventListener('blur', hide)
     row.addEventListener('pointerdown', hide)
@@ -297,27 +301,43 @@ export function MenuCaption({
       clearTimeout(timer)
       highlight?.disconnect()
       target.removeEventListener('pointerenter', enter)
-      target.removeEventListener('pointerleave', hide)
+      target.removeEventListener('pointerleave', leave)
       target.removeEventListener('focus', focus)
       target.removeEventListener('blur', hide)
       target.removeEventListener('pointerdown', hide)
     }
   }, [clear])
-  useEffect(() => {
-    if (!bounds) return
-    const hide = () => set(undefined)
+  useLayoutEffect(() => {
+    const tip = bubble.current
+    if (!anchor || !tip) return
+    const position = () => {
+      const row = anchor.getBoundingClientRect()
+      const box = tip.getBoundingClientRect()
+      const width = document.documentElement.clientWidth
+      const height = document.documentElement.clientHeight
+      const above = row.top - box.height - 4
+      const below = row.bottom + 4
+      const top = above >= 8 && (below + box.height > height - 8 || row.top > height / 2)
+        ? above : below
+      tip.style.left = Math.max(8, Math.min(row.left, width - box.width - 8)) + 'px'
+      tip.style.top = Math.max(8, Math.min(top, height - box.height - 8)) + 'px'
+    }
     const transfer = (event: FocusEvent) => {
-      if (!clear && event.target !== ref.current?.closest('button')) hide()
+      if (!clear && event.target !== anchor) set(undefined)
     }
+    position()
+    const resize = new ResizeObserver(position)
+    resize.observe(tip)
     document.addEventListener('focusin', transfer)
-    window.addEventListener('resize', hide)
-    document.addEventListener('scroll', hide, true)
+    window.addEventListener('resize', position)
+    document.addEventListener('scroll', position, true)
     return () => {
+      resize.disconnect()
       document.removeEventListener('focusin', transfer)
-      window.removeEventListener('resize', hide)
-      document.removeEventListener('scroll', hide, true)
+      window.removeEventListener('resize', position)
+      document.removeEventListener('scroll', position, true)
     }
-  }, [bounds])
+  }, [anchor, clear, hint])
   return (
     <span
       hidden={!!clear}
@@ -327,17 +347,12 @@ export function MenuCaption({
       aria-label={label}
     >
       {children}
-      {bounds &&
+      {anchor &&
         createPortal(
           <span
             role="tooltip"
             className="sab-choice-hint"
-            style={{
-              left: Math.max(8, Math.min(bounds.left, innerWidth - 308)),
-              ...(bounds.top > innerHeight / 2
-                ? { bottom: innerHeight - bounds.top + 4 }
-                : { top: bounds.bottom + 4 }),
-            }}
+            ref={bubble}
           >
             {hint}
           </span>,

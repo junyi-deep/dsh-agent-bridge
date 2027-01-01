@@ -1,6 +1,11 @@
-import { delegation } from './delegation-history.ts'
+import { delegation, recipientFlags } from './delegation-history.ts'
 import { z } from 'zod'
 import { session } from './schema.ts'
+
+export function hasReference({ content }: { content: readonly { type: string; text?: string }[] }) {
+  return content.some((part) => part.type === 'text' && part.text?.includes('[[bridge-reference:'))
+}
+export const separateReference = '请取回会话引用单独排队发送，或改用固定引文。'
 
 const id = z.string().min(1).max(512)
 const sid = { sid: id }
@@ -125,10 +130,15 @@ const identity = z.object({
   accountProvider: id,
   persistent: z.boolean(),
 })
+export const deliveryTarget = recipientFlags.extend({ label: z.string() })
 export const threadsResult = z.object({
+  runningTarget: deliveryTarget.optional(),
+  queuedTargets: z.array(deliveryTarget.nullable()).optional(),
   mode,
   review: revision.optional(),
   waiting: z.array(id).optional(),
+  queueRevision: revision.optional(),
+  deliveryState: z.enum(['idle', 'running', 'stopping', 'cancelled', 'finished', 'unknown']).optional(),
   ok: z.boolean(),
   grants: z.array(z.object({ key: revision, source: identity, target: identity })).optional(),
   account: z.object({ source: identity, target: identity.optional() }).optional(),
@@ -151,13 +161,7 @@ export const threadsResult = z.object({
   delegations: z.array(delegation).optional(),
   recipients: z
     .array(
-      z.object({
-        key: revision,
-        label: z.string(),
-        defaultAccount: z.boolean().optional(),
-        automaticModel: z.boolean().optional(),
-        external: z.boolean().optional(),
-      }),
+      recipientFlags.extend({ key: revision, label: z.string() }),
     )
     .optional(),
   incomplete: z

@@ -256,6 +256,9 @@
 }
 .sab-choice-hint {
   position: fixed;
+  width: max-content;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   z-index: 2147483646;
   pointer-events: none;
   background: var(--dsw-alias-label-primary, CanvasText);

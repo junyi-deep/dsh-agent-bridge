@@ -166,6 +166,9 @@ test('steering while awaiting approval queues the same prompt and leaves an exis
     undefined,
     (note) => notes.push(note),
   )
+  const reference = '[[bridge-reference:00112233-4455-4677-8899-aabbccddeeff]]'
+  assert.equal((await session.prompt([{ type: 'text', text: reference }], 'steer')).ok, false)
+  assert.deepEqual(calls, [])
   assert.ok((await session.prompt([{ type: 'text', text: '补充' }], 'steer')).ok)
   await session.updateQueue('item' as never, { kind: 'steer' })
   assert.deepEqual(calls, ['queue'])

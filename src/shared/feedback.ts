@@ -251,6 +251,7 @@ const messages = {
   '等待内核确认。': 'Waiting for the kernel to confirm.',
   队列暂停: 'Queue paused',
   已排队: 'Queued',
+  '同名技能无法指定来源，请先在内核中停用重复项。': 'Multiple skills share this name. Disable duplicates in the kernel before sending.',
   '内核命令或连接已变化，请重新选择。': 'The kernel command or connection changed. Select the command again.',
   '当前内核压缩不接受参数或附件，请移除后重试。':
     'This kernel does not accept arguments or attachments for compaction. Remove them and try again.',
@@ -307,6 +308,8 @@ const messages = {
   '当前会话无法切换内核。可另开分支。': 'This chat cannot switch kernels. Create a branch instead.',
   '会话正在切换或派生，请稍候。': 'A switch or branch is in progress. Please wait.',
   '请在会话空闲时重新选择目标内核。': 'Select the target kernel again when the chat is idle.',
+  '目标账号的旧线程使用其他模型，草稿已保留。请改选原模型或另开会话。':
+    'The target account’s saved thread uses a different model. Your draft was kept. Select the original model or start a new chat.',
   '目标账号无法使用已选模型，草稿已保留。请改选模型或检查登录。':
     'The target account cannot use this model. Your draft was kept. Choose another model or check sign-in.',
   '会话已变化，请重新选择内核。': 'The chat changed. Select the kernel again.',
@@ -374,6 +377,8 @@ const messages = {
   '交接来源已变化或不可访问，请返回原会话确认。':
     'The handoff source changed or is inaccessible. Check the original chat.',
   '交接范围已变化，请重新预览。': 'Handoff scope changed. Preview it again.',
+  '请取回会话引用单独排队发送，或改用固定引文。':
+    'Retrieve the chat reference and queue it separately, or use a fixed quote.',
   '请单独引用最多三条会话，或改用固定引文。':
     'Reference up to three chats in a separate message or use a fixed quote.',
   '引用已失效或接收方已改变，请重新选择。': 'The reference expired or the recipient changed. Choose again.',

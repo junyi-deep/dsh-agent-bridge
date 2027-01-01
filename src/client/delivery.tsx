@@ -1,8 +1,10 @@
-import { chinese, useText } from './i18n.tsx'
+import { recipientLabel } from '../shared/delegation-history.ts'
+import { useDialog } from './use-dialog.ts'
+import { useText } from './i18n.tsx'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import type { ThreadsResult } from '../shared/threads.ts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Action } from './action.tsx'
 import { IconAction } from './glyph.tsx'
@@ -15,10 +17,9 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
   const [open, expand] = useState(false)
   const [error, notify] = useState(false)
   const [busy, save] = useState(false)
-  const [confirm, ask] = useState(false)
+  const [confirm, ask] = useState<{ revision: string; ids: string[] }>()
   const [revision, refresh] = useState(0)
   const [recent, flash] = useState(false)
-  const panel = useRef<HTMLDivElement>(null)
   const t = (cn: string, en: string) => (zh ? cn : en)
   useEffect(() => {
     if (!note) return
@@ -32,7 +33,10 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
     const read = async () => {
       const result = await remote.threads({ action: 'delivery', sid }, ctrl.signal).catch(() => undefined)
       if (ctrl.signal.aborted) return
-      if (result?.ok && result.value.ok) show(result.value)
+      if (result?.ok && result.value.ok) {
+        show(result.value)
+        ask((prev) => prev?.revision === result.value.queueRevision ? prev : undefined)
+      } else ask(undefined)
       if (locked || open) timer = setTimeout(read, 1200)
     }
     void read()
@@ -43,19 +47,7 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
       off()
     }
   }, [session, sid, remote, locked, open, revision])
-  useEffect(() => {
-    if (!open) return
-    const previous = document.activeElement
-    panel.current?.querySelector('button')?.focus()
-    const away = (e: PointerEvent) => {
-      if (e.target instanceof Node && !panel.current?.contains(e.target)) expand(false)
-    }
-    document.addEventListener('pointerdown', away, true)
-    return () => {
-      document.removeEventListener('pointerdown', away, true)
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
-    }
-  }, [open])
+  const dialog = useDialog(open, () => expand(false))
   const pending = !locked && state?.waiting?.length
   const detail = [recent && tr.message(note), tr.message(state?.note)].filter(Boolean).join(' ')
   if (
@@ -64,7 +56,8 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
     !pending &&
     !locked &&
     !recent &&
-    !chinese.message(state?.note).includes('停止')
+    state?.deliveryState !== 'stopping' &&
+    state?.deliveryState !== 'cancelled'
   )
     return null
   const act = async (action: 'review' | 'clear' | 'resume') => {
@@ -77,10 +70,15 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
         if (!r.ok || !r.value.ok) throw Error()
       }
       if (action === 'resume' && !(await session.resumeQueue()).ok) throw Error()
-      if (action === 'clear')
-        for (const id of state?.waiting ?? []) {
+      if (action === 'clear') {
+        ask(undefined)
+        const latest = await remote.threads({ action: 'delivery', sid })
+        if (!confirm || !latest.ok || !latest.value.ok || latest.value.queueRevision !== confirm.revision)
+          throw Error()
+        for (const id of confirm.ids) {
           if (!(await session.updateQueue(id as never, { kind: 'remove' })).ok) throw Error()
         }
+      }
       expand(false)
     } catch {
       notify(true)
@@ -103,7 +101,7 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
         aria-label={label}
         aria-expanded={open}
         onClick={() => {
-          ask(false)
+          ask(undefined)
           notify(false)
           expand(!open)
         }}
@@ -113,27 +111,31 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
       {open &&
         createPortal(
           <div
-            ref={panel}
+            {...dialog}
             role="dialog"
             aria-label={t('消息投递', 'Delivery')}
             className="sab sab-threads sab-transfer"
-            onKeyDown={(e) => {
-              if (
-                e.key === 'Escape' &&
-                !e.defaultPrevented &&
-                !e.nativeEvent.isComposing &&
-                e.keyCode !== 229
-              ) {
-                e.stopPropagation()
-                expand(false)
-              }
-            }}
           >
             <header>
               <strong>{t('消息投递', 'Delivery')}</strong>
               <IconAction name="close" label={t('关闭', 'Close')} onClick={() => expand(false)} />
             </header>
             <p>{detail}</p>
+            {state?.runningTarget && (
+              <p>
+                {t('当前任务与实时插话', 'Current task and live input')} ·{' '}
+                {recipientLabel(state.runningTarget.label, state.runningTarget, zh)}
+              </p>
+            )}
+            {!!state?.queuedTargets?.length && (
+              <ol aria-label={t('待发接收方', 'Queued recipients')}>
+                {state.queuedTargets.map((target, index) => (
+                  <li key={state.waiting?.[index] ?? index}>
+                    {target ? recipientLabel(target.label, target, zh) : t('接收方待核对', 'Recipient unverified')}
+                  </li>
+                ))}
+              </ol>
+            )}
             <small>
               {t(
                 '原路径仅作引用。上传文件提供只读副本路径，图片作为模型输入。实际读取、工具和子任务结果请在轨迹核对。',
@@ -164,7 +166,11 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
                 <Action
                   disabled={busy}
                   title={t('仅移除列出的待发消息，保留草稿', 'Remove pending messages and keep the draft')}
-                  onClick={() => (confirm ? void act('clear') : ask(true))}
+                  onClick={() => {
+                    if (confirm) return void act('clear')
+                    if (state?.queueRevision && state.waiting)
+                      ask({ revision: state.queueRevision, ids: [...state.waiting] })
+                  }}
                 >
                   {confirm ? t('确认清空', 'Confirm removal') : t('清空队列', 'Clear queue')} · {pending}
                 </Action>

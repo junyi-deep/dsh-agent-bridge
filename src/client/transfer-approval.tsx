@@ -1,3 +1,4 @@
+import { useDialog } from './use-dialog.ts'
 import { accountName, useText } from './i18n.tsx'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -184,15 +185,14 @@ export function TransferApproval({ session, remote, onError, locked, zh }: Props
   const tr = useText()
   const [view, setView] = useState<ThreadsResult>()
   const [rows, setRows] = useState<ManagerRow[]>([])
-  const panel = useRef<HTMLDivElement>(null)
   const { status, decide, challenge } = useSubmissionApproval(session, remote, setView, onError)
   const account = view?.account
   const plan = view?.switch
   const close = () => decide()
+  const dialog = useDialog(challenge, close)
   useEffect(() => {
     if (!challenge) return
     const ctrl = new AbortController()
-    const previous = document.activeElement
     setRows([])
     void remote
       .manage({ action: 'list' }, ctrl.signal)
@@ -200,16 +200,7 @@ export function TransferApproval({ session, remote, onError, locked, zh }: Props
         if (!ctrl.signal.aborted && r.ok) setRows(r.value.rows)
       })
       .catch(() => {})
-    const away = (e: PointerEvent) => {
-      if (e.target instanceof Node && !panel.current?.contains(e.target)) close()
-    }
-    panel.current?.querySelector('button')?.focus()
-    document.addEventListener('pointerdown', away, true)
-    return () => {
-      ctrl.abort()
-      document.removeEventListener('pointerdown', away, true)
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
-    }
+    return () => ctrl.abort()
   }, [challenge, remote])
   const label = (a: Account['source']) =>
     tr(
@@ -227,20 +218,9 @@ export function TransferApproval({ session, remote, onError, locked, zh }: Props
         createPortal(
           <div
             className="sab sab-threads sab-transfer"
-            ref={panel}
+            {...dialog}
             role="dialog"
             aria-label={tr('交接对话摘录')}
-            onKeyDown={(e) => {
-              if (
-                e.key === 'Escape' &&
-                !e.defaultPrevented &&
-                !e.nativeEvent.isComposing &&
-                e.keyCode !== 229
-              ) {
-                e.stopPropagation()
-                close()
-              }
-            }}
           >
             <header>
               <strong>{tr('交接对话摘录')}</strong>

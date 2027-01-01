@@ -304,6 +304,9 @@ test('live Codex refuses nonprivate sockets and symlinks to unverified endpoints
 
 test('续接先检查 Codex 已加载线程，占用核验不读取消息也不提交任务', unix, async (t) => {
   const { state, calls } = await fixture(t)
+  const isolated = process.env.CODEX_HOME!
+  process.env.CODEX_HOME = join(isolated, 'local-login')
+  await mkdir(process.env.CODEX_HOME, { mode: 0o700 })
   const { SessionHistory } = await import('../src/host/history.ts')
   type Ctx = import('@deepseek-ai/cordis').Context
   let history!: Ctx['agentBridgeHistory']
@@ -318,7 +321,7 @@ test('续接先检查 Codex 已加载线程，占用核验不读取消息也不�
             commandScope: () => ({ kernel: 'codex' }),
             lookup: () => ({ kernel: 'codex', available: true, account: 'isolated', persistent: true }),
             historySources: () => [
-              { agent: 'codex', account: 'isolated', directory: process.env.CODEX_HOME },
+              { agent: 'codex', account: 'isolated', directory: isolated },
             ],
           }
         : undefined,

@@ -1,6 +1,7 @@
 // English fallback for Bridge-owned Chinese copy. Numbered placeholders
 // identify arguments and may be reordered without altering their content.
 export const english = {
+  '同名技能无法指定来源，请先在内核中停用重复项。': 'Multiple skills share this name. Disable duplicates in the kernel before sending.',
   '管理内核、账号和历史会话': 'Manage kernels, accounts and session history',
   'Agent 内核': 'Agent kernels',
   内核设置: 'Kernel settings',

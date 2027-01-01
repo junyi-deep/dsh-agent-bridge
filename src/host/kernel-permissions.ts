@@ -38,7 +38,7 @@ export class KernelPermissions {
     string,
     { keys: string[]; controller: WeakRef<AbortController>; read: WeakRef<() => NativeEvidence> }
   >()
-  private confirmations = new Map<string, string>()
+  private confirmations = new Map<string, { version: string; identity?: string }>()
   private observations = new Map<
     string,
     { revision: string; state: AccessView['state']; actual?: AccessView['actual']; identity?: string }
@@ -130,8 +130,10 @@ export class KernelPermissions {
       if (elevated(choice) && !confirm) throw Error('Explicit confirmation required')
       const version = randomUUID()
       const key = current.keys[scope]
+      const prior = this.observations.get(current.keys.session)
+      const identity = prior ? prior.identity : current.record?.identity
       await this.table.put(key, { choice, version, target: current.target(scope) })
-      if (elevated(choice)) this.confirmations.set(current.keys.session, version)
+      if (elevated(choice)) this.confirmations.set(current.keys.session, { version, identity })
       for (const [session, entry] of this.live) {
         const controller = entry.controller.deref()
         if (!controller) this.live.delete(session)
@@ -158,7 +160,9 @@ export class KernelPermissions {
       this.observations.set(keys.session, { revision, state, actual, identity })
     }
     if (source && record && elevated(choice)) {
-      const confirmed = this.confirmations.get(keys.session) === record.version
+      const consent = this.confirmations.get(keys.session)
+      const confirmed =
+        consent?.version === record.version && (!consent.identity || consent.identity === identity)
       this.confirmations.delete(keys.session)
       if (record.target !== target(source) || (!confirmed && (!identity || record.identity !== identity))) {
         remember('confirm')

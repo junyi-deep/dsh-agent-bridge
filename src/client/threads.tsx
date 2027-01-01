@@ -1,3 +1,4 @@
+import { recipientLabel } from '../shared/delegation-history.ts'
 import { currentText, useLanguage, useText } from './i18n.tsx'
 import { ExcerptPreview } from './transfer-approval.tsx'
 import { DelegationHistory } from './delegation-history.tsx'
@@ -111,13 +112,7 @@ export function installThreads(ctx: Context, remote: BridgeRemote) {
           const target = r.value.recipients?.[i]
           if (!target) return []
           const collision = r.value.recipients?.some((t, j) => j !== i && t.label === target.label)
-          // These flags refer to Bridge-generated segments. Identically
-          // spelled account names and model ids elsewhere remain literal.
-          let caption = target.label
-          if (target.defaultAccount)
-            caption = caption.replace(' · 本机默认 · ', ' · ' + tr('本机默认') + ' · ')
-          if (target.external) caption = caption.replace(/^外部内核 · /, tr('外部内核') + ' · ')
-          if (target.automaticModel) caption = caption.replace(/ · 跟随内核默认$/, ' · ' + tr('跟随内核默认'))
+          const caption = recipientLabel(target.label, target, zh)
           const label =
             caption + (collision ? ' · ' + target.key.slice(0, 6) : '') + (copies > 1 ? ' × ' + copies : '')
           const description = zh

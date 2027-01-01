@@ -258,8 +258,9 @@ export class KernelManager {
       const mode = managedChoice(id, profile)
       if (!mode) return
       const { kernel, account } = mode
-      const accountProvider = selected(settings, kernel).accounts.find((a) => a.id === account)?.provider
-      if (!accountProvider) return
+      const record = selected(settings, kernel).accounts.find((a) => a.id === account)
+      if (!record) return
+      const { provider: accountProvider, label } = record
       let available = false
       try {
         const runtime = this.runtime(kernel, account)
@@ -278,6 +279,7 @@ export class KernelManager {
         id,
         provider,
         ...mode,
+        label,
         accountProvider,
         available,
         persistent: accountProvider !== 'default' && accountProvider !== 'cc-switch',

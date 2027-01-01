@@ -11,6 +11,7 @@ import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import { engine } from './profile-directory.ts'
 import { draftToken, draftName, commandToken, nativeSpelling, parseToken } from '../shared/native-command.ts'
 import { kernelName } from './kernels.ts'
+import { MenuCaption } from './choice.tsx'
 import { AgentIcon } from './icons.tsx'
 import { directoryFor, searchCommands, type NativeEntry } from './native-directory.ts'
 
@@ -105,6 +106,7 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
             )
               return refused(currentText(scope)(changed))
             const item = items.find((x) => x.name === name)
+            if (item?.ambiguous) return refused(currentText(scope)('同名技能无法指定来源，请先在内核中停用重复项。'))
             if (!connection) return refused(currentText(scope)('本地预览尚未加载。连接内核后请重新选择。'))
             if (!item || connection !== item.connection)
               return refused(currentText(scope)('当前连接的命令目录已变化，请重新选择。'))
@@ -138,18 +140,31 @@ export function installNativeCommands(ctx: Context, remote: BridgeRemote) {
         const items = await read(binding, provider)
         const now = current(sessionId)
         if (signal.aborted || now?.binding !== binding || now.provider !== provider) return []
-        const icon = () => <AgentIcon agent={engine(provider)} />
         const tr = currentText(scope)
         const brand = kernelName(provider, undefined, tr)
-        return searchCommands(items, provider, query).map((item) => ({
-          name: nativeSpelling(provider, item.name),
-          icon,
-          value: JSON.stringify([commandToken(provider, item.name), item.connection]),
-          section: brand + (item.connection ? tr(' · 命令与技能') : tr(' · 本地预览')),
-          description: [item.kind === 'skill' ? tr('技能') : '', item.inputHint, item.description]
+        return searchCommands(items, provider, query).map((item, index) => {
+          const name = nativeSpelling(provider, item.name)
+          const description = [
+            item.kind === 'skill' ? tr('技能') : '',
+            item.skillSource,
+            item.ambiguous ? tr('同名技能无法指定来源，请先在内核中停用重复项。') : '',
+            item.inputHint,
+            item.description,
+          ]
             .filter(Boolean)
-            .join(' · '),
-        }))
+            .join(' · ')
+          return {
+            name,
+            description,
+            icon: () => (
+              <MenuCaption label={name} hint={[name, description].filter(Boolean).join(' · ')}>
+                <AgentIcon agent={engine(provider)} />
+              </MenuCaption>
+            ),
+            value: JSON.stringify([commandToken(provider, item.name), item.connection, index]),
+            section: brand + (item.connection ? tr(' · 命令与技能') : tr(' · 本地预览')),
+          }
+        })
       },
       onPick({ session, candidate }) {
         const selected = current(session.sessionId)

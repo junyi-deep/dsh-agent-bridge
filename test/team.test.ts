@@ -167,6 +167,17 @@ test('receiver identity is pinned at choice and rechecked before every activatio
   assert.equal(t.calls.length, 0)
 })
 
+test('delegation history retains the verified account and a localizable kernel default', async (t) => {
+  const session = await freshSession(t, new Context(), 'root')
+  const fixture = team(session)
+  fixture.config.models.push('dsh-acp:current-config')
+  await fixture.send(await fixture.pick('dsh-acp:current-config'))
+  const history = await team(session).request({ action: 'delegations' })
+  const receipt = history.delegations?.[0]?.items[0]
+  assert.match(receipt!.name, /Work/)
+  assert.equal(receipt!.automaticModel, true)
+})
+
 test('parent history preserves separate execution and verification outcomes, truncation and child links', async (t) => {
   const session = await freshSession(t, new Context(), 'root')
   const fixture = team(session)

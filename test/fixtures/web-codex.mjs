@@ -36,8 +36,10 @@ for await (const line of createInterface({ input: process.stdin })) {
   const result = (value) => emit({ id, result: value })
   if (method === 'thread/start' || method === 'thread/resume')
     result({ approvalPolicy, sandbox, thread: { id: params.threadId || randomUUID(), turns: [] }, model })
+  else if (method === 'skills/list')
+    result({ data: [{ skills: ['user', 'repo'].map(scope => ({ scope, name: 'webqa', description: 'QA' })) }] })
   else if (method === 'model/list')
-    result({ data: [{ model }, { model: 'web-large' }, { model: 'web-fast' }, { model: 'web-small' }] })
+    result({ data: [{ model }, { model: 'web-large' }, { model: 'web-fast' }, { model: 'web-small' }, ...Array.from({length: 16}, (_, i) => ({model: 'scroll-' + (i + 1)}))] })
   else if (method === 'thread/settings/update') {
     approvalPolicy = params.approvalPolicy ?? approvalPolicy
     sandbox = params.sandboxPolicy ?? sandbox
@@ -103,7 +105,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       JSON.stringify(input).includes('Beta no history') && !JSON.stringify(input).includes('Back on Alpha')
         ? 'failed'
         : 'completed'
-    event('item/completed', { item: { ...item, status, aggregatedOutput: 'receipt' } })
+    const complete = () => event('item/completed', { item: { ...item, status, aggregatedOutput: 'receipt' } })
+    if (status !== 'failed') complete()
     if (JSON.stringify(input).includes('web-child-test')) {
       const child = randomUUID()
       event('item/completed', {
@@ -119,5 +122,6 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     event('item/completed', { item: { type: 'agentMessage', id: randomUUID(), text } })
     event('turn/completed', { turn: { id: turnId, status: 'completed' } })
+    if (status === 'failed') setTimeout(complete, 350)
   } else result({})
 }

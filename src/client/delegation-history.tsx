@@ -1,3 +1,4 @@
+import { recipientLabel } from '../shared/delegation-history.ts'
 import { useText } from './i18n.tsx'
 import { useEffect, useState } from 'react'
 import type { ThreadsResult } from '../shared/threads.ts'
@@ -112,7 +113,7 @@ export function DelegationHistory({
           {batch.items.map((item, i) => (
             <div key={i}>
               <b>
-                {i + 1} · {item.name}
+                {i + 1} · {recipientLabel(item.name, item, zh)}
               </b>{' '}
               {item.child && (
                 <IconAction

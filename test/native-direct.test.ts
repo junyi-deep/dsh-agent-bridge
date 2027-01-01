@@ -242,6 +242,10 @@ async function launch(t: TestContext, kernel: 'claude' | 'codex', peer = fixture
       return { action: 'accept', content: { q0: kernel === 'claude' ? ['Red', 'Blue'] : 'Red' } }
     },
     async onPermissionRequest(params, signal) {
+      if (answer === 'grant-session' && signal) {
+        signal.addEventListener('abort', () => reasons.push(signal.reason), { once: true })
+        await new Promise((resolve) => setTimeout(resolve, 35))
+      }
       if (answer === 'withdraw' && signal) {
         await new Promise<void>((resolve) =>
           signal.addEventListener(
@@ -524,6 +528,28 @@ for (const kernel of ['claude', 'codex'] as const)
     ])
     assert.equal(requests.length, 0)
   })
+test('a late Codex receipt is delivered once to the old observer without touching a reused item', async (t) => {
+  const peer = fixture.replace("      input = p.input[0].text", `
+      input = p.input[0].text
+      result({turn:{id:input}})
+      event('turn/started',{turn:{id:input}})
+      event('item/started',{turnId:input,item:tool})
+      if(input==='next'){
+        for(const turnId of ['foreign','first','first','next'])
+          event('item/completed',{turnId,item:{...tool,status:turnId==='next'?'failed':'completed'}})
+      }
+      event('turn/completed',{turn:{id:input,status:'completed'}})
+      continue`)
+  const { agent, sessionId, prompt, notices } = await launch(t, 'codex', peer)
+  await prompt('first')
+  const updates: AcpSessionNotification[] = []
+  await agent.prompt(sessionId, [{ type: 'text', text: 'next' }], (n) => { updates.push(n) })
+  const outcomes = (events: AcpSessionNotification[]) =>
+    events.flatMap(({ update }) => update.sessionUpdate === 'tool_call_update' ? [update.status] : [])
+  assert.deepEqual(outcomes(notices), ['completed', 'failed'])
+  assert.deepEqual(outcomes(updates), ['failed'])
+})
+
 test('Codex explicit tool items preserve failure and missing outcomes, unrelated items stay out', async (t) => {
   const { prompt, notices } = await launch(t, 'codex')
   await prompt('novel-tools')
@@ -602,6 +628,21 @@ test('Codex command offers the exact native per-session decision only when adver
     requests.at(-1)?.options.map((o) => o.optionId),
     ['yes', 'session', 'no'],
   )
+})
+
+test('Codex distinguishes same-name skill sources without revealing installation paths', async (t) => {
+  const peer = fixture.replace("if (m.method === 'turn/start')", `
+    if (m.method === 'skills/list') result({data:[{skills:['repo','user'].map(scope => ({
+      name:'qa',scope,path:'/private/TEST_SECRET/'+scope+'/qa/SKILL.md',description:scope+' checks'
+    }))}]})
+    else if (m.method === 'turn/start')`)
+  const { notices, prompt } = await launch(t, 'codex', peer)
+  await prompt('allow')
+  const skills = notices.flatMap(({ update }) =>
+    update.sessionUpdate === 'available_commands_update'
+      ? update.availableCommands.filter((c) => c.name === '$qa') : [])
+  assert.deepEqual(skills.map((s) => s._meta?.['dsh/skillSource']), ['repo', 'user'])
+  assert.doesNotMatch(JSON.stringify(notices), /TEST_SECRET/)
 })
 
 test('Codex inventories report loading, missing and partial results independently', async (t) => {
@@ -710,6 +751,27 @@ test('Claude counts only disjoint complete parent messages, excluding repeated b
   assert.ok(notices.some((n) => (n.update._meta?.['dsh/resources'] as any)?.consumption?.turn === 25))
 })
 
+test('an account update expires the open card and rejects new grants on the old Codex turn', async (t) => {
+  const peer = fixture
+    .replace("        continue\n      }\n      if(input.startsWith('grant-'))", `
+        event('account/updated',{})
+        emit({id:'after',method:'item/commandExecution/requestApproval',params:{
+          threadId:id,turnId:'turn',itemId:'tool',command:'fixture'
+        }})
+        continue
+      }
+      if(input.startsWith('grant-'))`)
+    .replace("} else if(m.id==='command-request'){", `
+    } else if(m.id==='after'){
+      assert.equal(m.result.decision, 'decline')
+    } else if(m.id==='command-request'){`)
+    .replace("input==='malformed-command'?'decline':'acceptForSession'", "'decline'")
+  const { prompt, requests, reasons } = await launch(t, 'codex', peer)
+  assert.equal((await prompt('grant-command')).stopReason, 'end_turn')
+  assert.equal(requests.length, 1)
+  assert.deepEqual(reasons, ['expired'])
+})
+
 test('native quota appears only for a verified identity and is invalidated on account change', async (t) => {
   const peer = fixture
     .replace(
@@ -742,6 +804,7 @@ test('native quota appears only for a verified identity and is invalidated on ac
   assert.deepEqual(read()?.windows, [{ remaining: 15, minutes: 300, reset: 4102444800000 }])
   await prompt('deny')
   assert.equal(read(), undefined)
+  await assert.rejects(agent.applyNativePermissions!(sessionId, { sandbox: 'dangerFullAccess' }))
 })
 
 test('structured Codex limit rejections differ from connection loss without echo or resend', async (t) => {

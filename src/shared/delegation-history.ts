@@ -1,6 +1,23 @@
 import { z } from 'zod'
 
-export const item = z.object({
+export const recipientFlags = z.object({
+  defaultAccount: z.boolean().optional(),
+  automaticModel: z.boolean().optional(),
+  external: z.boolean().optional(),
+})
+export type RecipientFlags = z.infer<typeof recipientFlags>
+
+// Translate only segments inserted by Bridge. Account and model names may
+// themselves be identical to the Chinese or English defaults.
+export function recipientLabel(label: string, flags: RecipientFlags, zh: boolean) {
+  if (zh) return label
+  if (flags.defaultAccount) label = label.replace(' · 本机默认 · ', ' · Local default · ')
+  if (flags.external) label = label.replace(/^外部内核 · /, 'External kernel · ')
+  if (flags.automaticModel) label = label.replace(/ · 跟随内核默认$/, ' · Kernel default')
+  return label
+}
+
+export const item = recipientFlags.extend({
   name: z.string(),
   child: z.string().optional(),
   execution: z.string(),
