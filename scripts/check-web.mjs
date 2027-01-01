@@ -1193,6 +1193,25 @@ validation: try {
       break validation
     }
 
+    await composer.click()
+    await page.keyboard.insertText('/webqa')
+    const skills = page.getByRole('option').filter({ hasText: '$webqa' })
+    await skills.nth(1).waitFor({ timeout: 5000 })
+    const sources = await skills.allTextContents()
+    assert.equal(sources.length, 2)
+    assert(sources.some((s) => s.includes('repo')))
+    assert(sources.some((s) => s.includes('user')))
+    assert(sources.every((s) => s.includes('同名技能')))
+    await skills.nth(1).hover()
+    await tip('同名技能无法指定来源')
+    await page.keyboard.press('Escape')
+    await composer.focus()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('Backspace')
+    assert.equal((await composer.innerText()).trim(), '')
+    assert.equal(requests().length, 1)
+    console.log('Distinct Codex skill sources and ambiguity hints are visible without a model request.')
+
     // Choose Beta once. No model turn, even when dismissing the transfer prompt.
     await selectDefault('Beta')
     assert.equal(requests().length, 1)
