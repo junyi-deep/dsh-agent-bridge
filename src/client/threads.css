@@ -117,7 +117,7 @@
   background: transparent;
   color: var(--sub);
 }
-.sab.sab-threads .sab-icon:not(:disabled):hover {
+.sab.sab-threads .sab-icon:not(:is(:disabled, [aria-disabled='true'])):hover {
   background: var(--hover);
   color: var(--ink);
 }
@@ -163,4 +163,41 @@
 }
 .sab.sab-threads {
   overflow: auto;
+}
+
+/* The composer has a fixed set of primary controls. Keep secondary actions
+   inside this one panel and allow its content to wrap in a narrow viewport. */
+.sab-threads header {
+  flex-wrap: wrap;
+}
+.sab-threads .sab-thread-row > button:first-child {
+  min-width: 0;
+}
+.sab-threads > small,
+.sab-threads footer small {
+  max-width: 100%;
+}
+@media (any-pointer: coarse) {
+  .sab-link-trigger > button,
+  .sab.sab-threads button.sab-icon,
+  .sab-kernel > button.sab-icon,
+  .sab-home button.sab-icon,
+  .sab-live-row button.sab-icon,
+  button.sab-history-entry {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .sab-frame .sab-home button,
+  .sab.sab-threads button,
+  .sab-kernel .sab-trigger {
+    min-height: 40px;
+  }
+  .sab-frame .sab-home summary,
+  .sab.sab-threads summary {
+    min-height: 40px;
+    align-content: center;
+  }
+  .sab-threads :is(header, footer) {
+    gap: 4px;
+  }
 }

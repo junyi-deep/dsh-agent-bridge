@@ -136,3 +136,25 @@
   padding-block: 9px;
   overflow-wrap: anywhere;
 }
+
+.sab-manager .sab-diagnostics {
+  min-width: 0;
+  max-width: 100%;
+}
+.sab-diagnostics summary {
+  font-weight: 540;
+  padding-block: 5px;
+}
+.sab-diagnostics pre {
+  user-select: text;
+}
+.sab-diagnostics [role='status'] {
+  margin-inline-start: 8px;
+}
+.sab-frame .sab-settings [role='alert'] {
+  color: var(--danger);
+}
+.sab-frame .sab-unsaved {
+  color: var(--pending);
+  font-weight: 550;
+}

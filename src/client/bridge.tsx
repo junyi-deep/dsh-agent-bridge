@@ -1,3 +1,4 @@
+import { useCompositionGuard } from './composition.ts'
 import { Lifecycle } from './lifecycle.tsx'
 import { installPermissionMenu } from './kernel-permissions.tsx'
 import { installTrajectory } from './trajectory.ts'
@@ -135,12 +136,19 @@ export async function apply(ctx: Context) {
         child.slots.register(
           { name: 'settings.section', id: bundleName, order: 35, label: () => 'Agent 内核' },
           function BridgeSettings({ close }: PropsRuntime<'settings.section'>) {
+            const composition = useCompositionGuard()
             const tab = pages.useValue()
+            // Open lazily so visiting history alone never starts a settings scan.
+            // Retain both panels only for the lifetime of this DSH settings window.
+            const [first, setFirst] = useState<number | null>(tab)
+            useEffect(() => {
+              if (tab !== first) setFirst(null)
+            }, [tab, first])
             const revision = refresh.useValue()
             const id = useId()
             useEffect(() => () => pages.publish(0), [])
             return (
-              <div className="sab-frame">
+              <div className="sab-frame" {...composition}>
                 <Navigation
                   title="Agent 内核"
                   labels={['内核设置', '历史会话']}
@@ -156,7 +164,7 @@ export async function apply(ctx: Context) {
                   tabIndex={0}
                 >
                   <div className="sab sab-home">
-                    {tab === 0 && (
+                    {(tab === 0 || first !== 1) && (
                       <Settings
                         zh={child.get('locale', false)?.getLocale().active.startsWith('zh')}
                         form={child.get('configForms', false)?.get(bundleName)}
@@ -177,11 +185,12 @@ export async function apply(ctx: Context) {
                   tabIndex={0}
                 >
                   <div className="sab sab-home sab-dashboard">
-                    {tab === 1 && (
+                    {(tab === 1 || first !== 0) && (
                       <HistoryImport
                         preferred={currentSession}
                         remote={remote}
                         open={(sid) => {
+                          if (pages.read() !== 1) return
                           close()
                           open(sid)
                         }}
@@ -211,6 +220,7 @@ export async function apply(ctx: Context) {
             return (
               <IconAction
                 name="history"
+                className="sab-icon sab-history-entry"
                 label={label}
                 onClick={() => navigation.open('history')}
                 style={{ width: 28, height: 28, display: 'grid', placeItems: 'center' }}

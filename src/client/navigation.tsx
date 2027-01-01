@@ -48,8 +48,8 @@ export function SettingsTip({ label, children }: { label: string; children: Reac
             className="sab-settings-tip"
             role="tooltip"
             style={{
-              top: Math.max(20, Math.min(anchor.top + anchor.height / 2, window.innerHeight - 20)),
-              left: Math.max(8, Math.min(anchor.right + 8, window.innerWidth - 180)),
+              top: Math.max(40, Math.min(anchor.top + anchor.height / 2, window.innerHeight - 40)),
+              left: Math.max(8, Math.min(anchor.right + 8, window.innerWidth - 308)),
             }}
           >
             {label}
@@ -95,7 +95,7 @@ export function Navigation({
         {labels.map((label, i) => (
           <Action
             title={'打开' + label}
-            key={label}
+            key={i}
             type="button"
             role="tab"
             tabIndex={tab === i ? 0 : -1}

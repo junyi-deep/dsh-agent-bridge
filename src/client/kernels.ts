@@ -243,9 +243,11 @@ export async function scanHealth(
 
 export function diagnostics(agent: Health) {
   const lines = []
-  if (agent.local?.path) lines.push(agent.local.path)
+  // Share only known facts. Probe messages and command paths may contain
+  // private arguments, usernames, server responses or credentials.
+  if (agent.local?.found) lines.push('已在宿主找到可执行文件。')
   if (agent.local?.found === false) {
-    lines.push('未找到可执行文件，请确认宿主已安装 ' + agent.local.cli + ' CLI 或配置绝对路径。')
+    lines.push('未找到可执行文件，请确认宿主已安装命令行程序或配置绝对路径。')
   } else if (agent.state === 'auth-required') {
     lines.push(
       agent.local?.cli === 'claude' || agent.command === 'claude-agent-acp'
@@ -253,9 +255,13 @@ export function diagnostics(agent: Health) {
         : '请先在宿主终端登录，再点击「登录后重试」。',
     )
   } else if (agent.state === 'unavailable' || agent.state === 'incompatible') {
-    const failure = [agent.probe.phase, agent.probe.failureKind, agent.probe.message].filter(Boolean)
-    if (failure.length) lines.push(failure.join(' · '))
-    else if (agent.executable === false) lines.push('请检查内核启动命令和宿主 PATH。')
+    const kind = agent.probe.failureKind
+    if (agent.executable === false || kind === 'spawn-failure') lines.push('请检查内核启动命令和宿主 PATH。')
+    else if (agent.state === 'incompatible') lines.push('连接版本不兼容，请核对程序版本后重试。')
+    else if (kind === 'timeout') lines.push('连接超时，请检查宿主网络后重试。')
+    else if (kind === 'resource-exhausted') lines.push('服务商资源不足，请核对账号额度后重试。')
+    else if (agent.probe.phase === 'session') lines.push('未能建立会话，请检查登录状态后重试。')
+    else lines.push('内核未能连接，请检查命令和网络后重试。')
   }
   return lines
 }

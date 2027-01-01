@@ -281,6 +281,7 @@ function Receipts({
               name="back"
               label="查看上一条回执"
               disabled={i === rows.length - 1}
+              disabledReason={'已经是第一条回执'}
               onClick={() => select(rows[i + 1]!.target.pin)}
             />
             <span>
@@ -290,6 +291,7 @@ function Receipts({
               name="arrow"
               label="查看下一条回执"
               disabled={!i}
+              disabledReason={'已经是最后一条回执'}
               onClick={() => select(rows[i - 1]!.target.pin)}
             />
           </>
