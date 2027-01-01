@@ -1,4 +1,5 @@
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { message } from './manager-store.ts'
 import type { ProfileIdentity } from '../shared/profiles.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-session-query'
@@ -239,6 +240,13 @@ export class Threads {
     const { source, target } = account
     const store = this.ctx.get('agentBridgeKernelSwitch', false)
     if (!store || !target) return invalid('默认账号不可用，请在「设置 → Agent 内核」中登录或更换账号。')
+    try {
+      await this.ctx.get('bridgeProfiles', false)?.manager?.verifyRecipient?.(target.provider)
+    } catch (error) {
+      return invalid(message(error))
+    }
+    if (this.account(sid, current.provider)?.target?.provider !== target.provider)
+      return invalid('接收方已变化，请重新核对。')
     if (input.decision === 'once' && !input.rpcId) return invalid('请重新提交消息以确认本次授权。')
     if (target.provider === current.provider) {
       const models = await this.host.models(current.provider).catch(() => [])

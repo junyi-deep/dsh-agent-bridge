@@ -1,6 +1,6 @@
 import { parseLaunch } from '../shared/profiles.ts'
 import { z } from 'zod'
-import { account } from '../shared/manager.ts'
+import { account, type Account } from '../shared/manager.ts'
 import { randomUUID } from 'node:crypto'
 import type { KernelId, ManagerRow, ManagerRequest } from '../shared/manager.ts'
 import { names } from '../shared/schema.ts'
@@ -69,6 +69,8 @@ const selection = z.strictObject({
   accounts: z.array(account).min(1).max(32),
   route: z.enum(['native', 'acp']),
   revision: z.uuid().optional(),
+  disabled: z.boolean().optional(),
+  recipients: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
   excluded: z
     .array(
       z.strictObject({
@@ -126,11 +128,22 @@ export function excludeProfile(settings: Settings, kernel: KernelId, id: string,
     const excluded = current.excluded ?? []
     if (!excluded.some((item) => item.account === mode.account && item.route === mode.route))
       current.excluded = [...excluded, { account: mode.account, route: mode.route }]
-  } else agents[id] = { ...records(agents[id]), disabled: true }
+  } else {
+    current.disabled = true
+    for (const profile of configuredProfiles(settings, kernel))
+      agents[profile.id] = { ...records(agents[profile.id]), disabled: true }
+  }
   return {
     ...settings,
     agents,
     kernels: { ...records(settings.kernels), [kernel]: { ...current, revision: randomUUID() } },
+  }
+}
+
+export function saveAccounts(settings: Settings, kernel: KernelId, choice: Selection) {
+  return {
+    ...settings,
+    kernels: { ...records(settings.kernels), [kernel]: { ...choice, revision: randomUUID() } },
   }
 }
 
@@ -139,14 +152,24 @@ export function saveChoice(
   { kernel, active, route, accounts }: Choice,
   activate = false,
 ) {
-  const excluded = selected(settings, kernel).excluded?.filter(
+  const current = selected(settings, kernel)
+  const excluded = current.excluded?.filter(
     (item) => !activate || item.account !== active || item.route !== route,
   )
 
   const kernels = {
     ...records(settings.kernels),
-    [kernel]: { active, route, accounts, revision: randomUUID(), ...(excluded?.length ? { excluded } : {}) },
+    [kernel]: {
+      ...current,
+      excluded,
+      active,
+      route,
+      accounts,
+      revision: randomUUID(),
+      ...(excluded?.length ? { excluded } : {}),
+    },
   }
+  if (current.disabled && !activate) return { ...settings, kernels }
   const routes = new Set([route])
   for (const previous of configuredProfiles(settings, kernel))
     if (!previous.disabled) routes.add(previous.route)
@@ -205,6 +228,7 @@ export function updateAccount(
   if (!account) throw new ManagerError('账号已移除，请刷新后重试。')
   if (request.action === 'deleteAccount') {
     if (choice.active === id) throw new ManagerError('请先选择其他默认账号。')
+    if (choice.recipients) delete choice.recipients[id]
     choice.accounts = choice.accounts.filter((a) => a.id !== id)
     if (choice.excluded) choice.excluded = choice.excluded.filter((item) => item.account !== id)
   } else {
@@ -227,4 +251,43 @@ export function updateAccount(
     agents,
     kernels: { ...records(settings.kernels), [kernel]: { ...choice, revision: randomUUID() } },
   }
+}
+
+// Retire both launch IDs together. The old session origin remains in the
+// kernel switch store, so history and approvals cannot follow the new login.
+export function changeRecipient(settings: Settings, kernel: KernelId, id: string, digest?: string) {
+  const choice = selected(settings, kernel)
+  if (!choice.accounts.some((a) => a.id === id)) throw new ManagerError('账号已移除，请刷新后重试。')
+  const previous = choice.recipients?.[id]
+  if (digest && previous === digest) return settings
+  const agents = { ...records(settings.agents) }
+  if (previous || !digest) {
+    for (const profile of configuredProfiles(settings, kernel)) {
+      if (profile.account !== id) continue
+      agents['p-' + randomUUID()] = agents[profile.id]
+      delete agents[profile.id]
+    }
+  }
+  choice.recipients ??= {}
+  if (digest) choice.recipients[id] = digest
+  else delete choice.recipients[id]
+  return saveAccounts({ ...settings, agents }, kernel, choice)
+}
+
+export function replaceSource(settings: Settings, kernel: KernelId, id: string, next: Account) {
+  const state = selected(settings, kernel)
+  const agents = { ...records(settings.agents) }
+  state.accounts = state.accounts.map((a) => (a.id === id ? next : a))
+  if (state.active === id) state.active = next.id
+  if (state.recipients) delete state.recipients[id]
+  for (const exclusion of state.excluded ?? []) if (exclusion.account === id) exclusion.account = next.id
+  for (const profile of configuredProfiles(settings, kernel)) {
+    if (profile.account !== id) continue
+    agents['p-' + randomUUID()] = {
+      ...profileFor({ ...state, kernel, route: profile.route, active: next.id }),
+      disabled: profile.disabled,
+    }
+    delete agents[profile.id]
+  }
+  return saveAccounts({ ...settings, agents }, kernel, state)
 }

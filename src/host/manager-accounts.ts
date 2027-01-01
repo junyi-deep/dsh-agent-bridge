@@ -66,6 +66,20 @@ function setupCodex(path: string, account: Account) {
   writeFileSync(join(path, 'config.toml'), toml, options)
 }
 
+export function prepareSource(
+  root: string,
+  kernel: KernelId,
+  previous: Account,
+  model: string,
+  keyEnv: string,
+) {
+  if (!kimiBase(previous)) throw new ManagerError('只支持编辑 Kimi 模型与密钥来源。')
+  const account = { ...previous, id: randomUUID(), model, keyEnv }
+  const path = home(root, kernel, account.id, true)
+  if (kernel === 'codex') setupCodex(path, account)
+  return account
+}
+
 type Edit = Extract<ManagerRequest, { action: 'add' | 'route' | 'select' }>
 export function edit(root: string, q: Edit, state: State) {
   if (q.action === 'route') state.route = q.route
@@ -82,7 +96,7 @@ export function edit(root: string, q: Edit, state: State) {
       if (q.kernel === 'codex') setupCodex(path, account)
     }
     state.accounts.push(account)
-    state.active = account.id
+    return account.id
   } else {
     resolveAccount(state, q.id)
     state.active = q.id

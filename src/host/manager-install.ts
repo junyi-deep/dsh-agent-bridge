@@ -186,11 +186,12 @@ async function installPackage(pkg: string, dir: string, env: NodeJS.ProcessEnv, 
 export async function changeInstallation(
   root: string,
   kernel: KernelId,
-  action: 'install' | 'update' | 'uninstall',
+  action: 'install' | 'update' | 'rollback' | 'uninstall',
   host: NodeJS.ProcessEnv,
   signal: AbortSignal,
   beforePublish?: (kernel: KernelId) => void,
   state = stateFor(root, kernel),
+  verify?: (bin: string) => Promise<void>,
 ) {
   const prior = state.installed
   const previous = prior && ownedDir(root, kernel, prior.id)
@@ -209,8 +210,21 @@ export async function changeInstallation(
     }
     save(root, kernel, state)
   }
+  const old = state.rollback
+  const recoverable = prior && inspectInstallation(root, kernel, state) === 'ready'
+  if (action === 'rollback') {
+    if (!old || old.id === prior?.id) throw new ManagerError('没有可用的回退版本。')
+    const bin = verifyEntry(kernel, ownedDir(root, kernel, old.id))
+    await verify?.(bin)
+    state.installed = old
+    state.rollback = recoverable ? prior : undefined
+    publish()
+    return
+  }
   if (action === 'uninstall') {
     delete state.installed
+    delete state.rollback
+    state.externalPending = true
     publish()
   } else {
     const plan = platformPackage(kernel)
@@ -238,6 +252,9 @@ export async function changeInstallation(
         throw new ManagerError('已发现外部安装，取消托管。')
       signal.throwIfAborted()
       writeFileSync(join(dir, marker), kernel + '/' + id, { mode: 0o600, flag: 'wx' })
+      if (action === 'update') await verify?.(bin)
+      if (recoverable) state.rollback = prior
+      delete state.externalPending
       state.installed = { id, version }
       publish()
     } catch (e) {
@@ -247,11 +264,12 @@ export async function changeInstallation(
       throw e
     }
   }
-  if (prior) {
+  for (const retired of [prior, old]) {
+    if (!retired || retired.id === state.rollback?.id || retired.id === state.installed?.id) continue
     // Keep user accounts outside of cli/. Recheck ownership just before
     // removal; if Windows has a live handle, leave the retired files alone.
     try {
-      await rm(ownedDir(root, kernel, prior.id), { recursive: true, maxRetries: 2 })
+      await rm(ownedDir(root, kernel, retired.id), { recursive: true, maxRetries: 2 })
     } catch {
       return '内核已切换。旧版本目录被占用或归属已变化，保留原文件。'
     }

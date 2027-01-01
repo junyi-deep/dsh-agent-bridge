@@ -1103,7 +1103,12 @@ export class AcpClientConnection {
         throw markProbePhase(error, 'session')
       }
       const initialConfigOptions = session.configOptions ?? pushedConfigOptions.get(session.sessionId)
+      const evidence = (conn as KernelConnection & { nativePermissions?(id: string): {actual?: {mode?: string, approval?: string, sandbox?: string}} }).nativePermissions?.(session.sessionId)?.actual
       const catalog = () => ({
+        permissionReadback: spec.nativeKernel
+          ? !!(evidence?.mode || (evidence?.approval && evidence?.sandbox))
+          : !!session.modes?.availableModes.some(mode => mode.id === session.modes?.currentModeId)
+            || !!initialConfigOptions?.some(option => option.category === 'mode' && option.currentValue),
         sessionId: session.sessionId,
         agentInfo: init.agentInfo,
         agentCapabilities: init.agentCapabilities,

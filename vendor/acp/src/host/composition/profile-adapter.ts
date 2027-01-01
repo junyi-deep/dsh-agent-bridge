@@ -4360,6 +4360,9 @@ export class AcpProfileAdapter extends LlmAdapter {
           activities.settleRunningActivities()
           await activities.written()
           const authRejected = error instanceof AcpClientError && error.kind === 'auth_required'
+          if (error instanceof AcpClientError) {
+            self.hostRoot?.get('bridgeProfiles', false)?.manager?.recordFailure?.(options.provider,error.kind)
+          }
           if (error instanceof AcpPromptNotDispatchedError && settlementFailure === undefined) {
             try {
               // This input never reached ACP. Remove only its exact guard so

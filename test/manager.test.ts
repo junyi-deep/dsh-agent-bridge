@@ -31,6 +31,15 @@ async function issue(manager: KernelManager, request: Exclude<ManagerRequest, { 
   const current = row(await manager.request({ action: 'list' }), request.kernel)
   return manager.request({ ...request, expectedActive: current.active, expectedRevision: current.revision })
 }
+async function addAndSelect(manager: KernelManager, request: Extract<ManagerRequest, { action: 'add' }>) {
+  const added = await issue(manager, request)
+  if (added.error) return added
+  return issue(manager, {
+    action: 'select',
+    kernel: request.kernel,
+    id: row(added, request.kernel).accounts.at(-1)!.id,
+  })
+}
 function command(path: string, source: string) {
   if (win && path.endsWith('claude.exe')) {
     // Claude discovery deliberately ignores .cmd shims. Use a native Node
@@ -83,7 +92,7 @@ function fixture(t: TestContext) {
     },
   }
   const manager = new KernelManager(root, env, config)
-  manager.verifyConnection = async () => {}
+  manager.verifyConnection = async () => ({ permissions: 'readable', catalog: true })
   t.after(async () => {
     await manager.dispose()
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
@@ -117,7 +126,7 @@ test('isolated accounts persist, preserve original thread homes, and never fall 
   const kernel = 'codex'
   assert.deepEqual(manager.runtime(kernel).env, {})
   const account = row(
-    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
+    await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
     kernel,
   )
   assert.equal(account.accounts.length, 2)
@@ -148,7 +157,7 @@ test('Kimi provider routes only selected credentials in child processes, CC Swit
       label: 'Kimi Work',
       keyEnv: 'KIMI_WORK_API_KEY',
     } as const
-    const result = await issue(manager, input)
+    const result = await addAndSelect(manager, input)
     assert.equal(result.error, undefined)
     const runtime = manager.runtime(kernel)
     assert.equal((await settled(kernel)).auth, 'configured')
@@ -183,7 +192,7 @@ test('Kimi provider routes only selected credentials in child processes, CC Swit
       chmodSync(file, 0o644)
       assert.throws(() => applyKernelEnvironment(kernel, runtime, {}))
     }
-    const switched = await issue(manager, {
+    const switched = await addAndSelect(manager, {
       action: 'add',
       kernel,
       label: 'CC Switch',
@@ -255,7 +264,7 @@ test('login uses the active isolated directory, allows cancellation, and never r
     }
   `,
   )
-  await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
+  await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
   env.SLOW = '1'
   await issue(manager, { action: 'login', kernel })
   assert.ok((await issue(manager, { action: 'login', kernel })).error)
@@ -436,7 +445,7 @@ test('a stale manager view cannot authorize a different account, even after swit
   t.after(() => second.dispose())
   command(join(dir, binary(kernel)), 'throw Error("must not run")')
   const saved = row(
-    await issue(manager, { action: 'add', kernel, label: 'Isolated', provider: 'isolated' }),
+    await addAndSelect(manager, { action: 'add', kernel, label: 'Isolated', provider: 'isolated' }),
     kernel,
   )
   const stale = {
@@ -531,7 +540,7 @@ test('an account switch publishes configuration and provider together or leaves 
   const before = row(await manager.request({ action: 'list' }), kernel)
   assert.equal(before.route, 'acp')
   const work = row(
-    await issue(manager, { action: 'add', kernel, label: 'Work', provider: 'isolated' }),
+    await addAndSelect(manager, { action: 'add', kernel, label: 'Work', provider: 'isolated' }),
     kernel,
   )
   assert.notEqual(work.active, before.active)
@@ -593,7 +602,7 @@ test('a default account switch keeps both earlier ACP and native conversations o
   const native = row(await manager.request({ action: 'list' }), kernel)
   const acp = row(await issue(manager, { action: 'route', kernel, route: 'acp' }), kernel)
   const next = row(
-    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
+    await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
     kernel,
   )
   assert.equal(manager.target(native)?.account, next.active)
@@ -629,7 +638,7 @@ test('profile removal and disabling survive restarts and switches without deleti
   await manager.discover()
   const kernel = 'codex'
   const work = row(
-    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
+    await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' }),
     kernel,
   )
   const profileId = work.profileId!
@@ -660,7 +669,7 @@ test('profile removal and disabling survive restarts and switches without deleti
 test('renaming an account preserves both protocol identities while deleting and recreating it does not', async (t) => {
   const { manager } = fixture(t)
   const kernel = 'codex'
-  await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
+  await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
   const before = row(await issue(manager, { action: 'route', kernel, route: 'native' }), kernel)
   const id = before.active
   const renamed = row(await issue(manager, { action: 'rename', kernel, id, label: 'Office' }), kernel)
@@ -676,7 +685,7 @@ test('renaming an account preserves both protocol identities while deleting and 
   assert.ok(!removed.accounts.some((a) => a.id === id))
   assert.ok(!removed.profiles?.some((a) => a.account === id))
   const next = row(
-    await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Office' }),
+    await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Office' }),
     kernel,
   )
   assert.notEqual(next.active, id)
@@ -714,7 +723,7 @@ test('passive account checks coalesce, never lock edits and discard a late resul
   }
   for (let i = 0; !existsSync(log) && i < 200; i++) await pause(20)
   assert.equal(readFileSync(log, 'utf8'), 'A')
-  const result = await issue(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
+  const result = await addAndSelect(manager, { action: 'add', kernel, provider: 'isolated', label: 'Work' })
   assert.equal(result.error, undefined)
   assert.equal((await settled(kernel)).auth, 'signed-out')
   writeFileSync(release, '')
@@ -763,6 +772,7 @@ test('first discovery verifies a native handshake, falls back to verified ACP on
   manager.verifyConnection = async (kernel, route) => {
     attempts.push(kernel + '/' + route)
     if (kernel !== 'codex' || route !== 'acp') throw Error('failed initialization')
+    return { permissions: 'unknown', catalog: true }
   }
   await manager.discover()
   const list = await manager.request({ action: 'list' })
@@ -775,7 +785,7 @@ test('first discovery verifies a native handshake, falls back to verified ACP on
   )
   attempts.length = 0
   await manager.discover()
-  assert.deepEqual(attempts, [])
+  assert.deepEqual(attempts, ['claude/native', 'claude/acp'])
 })
 
 test('the management page can refresh an initial list captured before handshake completion', async (t) => {
@@ -786,6 +796,7 @@ test('the management page can refresh an initial list captured before handshake 
   manager.verifyConnection = async () => {
     started.resolve()
     await connected.promise
+    return { permissions: 'unknown', catalog: true }
   }
   const discovery = manager.discover()
   await started.promise
@@ -800,4 +811,290 @@ test('the management page can refresh an initial list captured before handshake 
   const ready = await manager.request({ action: 'list' })
   assert.ok(!ready.discovering)
   assert.ok(row(ready, 'pi').profileId)
+})
+
+test('later installs publish independently while a slow sibling checks, respecting prior opt-outs', async (t) => {
+  const { manager, dir, config } = fixture(t)
+  command(join(dir, binary('pi')), 'console.log("pi 1.2.3")')
+  await manager.discover()
+  const previous = row(await manager.request({ action: 'list' }), 'pi')
+  await issue(manager, { action: 'disable', kernel: 'pi', profileId: previous.profileId! })
+  for (const name of ['codex', 'opencode']) command(join(dir, binary(name)), 'console.log("1.2.3")')
+  const slow = Promise.withResolvers<void>()
+  manager.verifyConnection = async (kernel) => {
+    if (kernel === 'opencode') await slow.promise
+    return { permissions: 'unknown', catalog: true }
+  }
+  const discovery = manager.discover()
+  try {
+    for (let i = 0; i < 100 && !manager.target({ kernel: 'codex', route: 'acp' }); i++) await pause(15)
+    const interim = await manager.request({ action: 'list' })
+    assert.ok(row(interim, 'codex').profileId)
+    assert.equal(row(interim, 'opencode').profileId, undefined)
+    assert.equal(row(interim, 'pi').profileId, undefined)
+    assert.equal(config.read().aiApproval, false)
+  } finally {
+    slow.resolve()
+    await discovery
+  }
+  assert.ok(row(await manager.request({ action: 'list' }), 'opencode').profileId)
+})
+
+test('a stable direct handshake with unknown permissions yields to verified access controls, without moving saved connections', async (t) => {
+  const { manager, dir } = fixture(t)
+  command(
+    join(dir, binary('codex')),
+    'console.log(process.argv.includes("--version")?"codex-cli 0.126.0":"--listen stdio://")',
+  )
+  manager.verifyConnection = async (_, route) => ({
+    permissions: route === 'acp' ? 'readable' : 'unknown',
+    catalog: true,
+  })
+  await manager.discover()
+  const saved = row(await manager.request({ action: 'list' }), 'codex')
+  assert.equal(saved.route, 'acp')
+  assert.equal(saved.permissions, 'readable')
+  assert.equal(saved.catalog, true)
+  assert.ok(saved.profileId)
+})
+
+test('preparing and logging into a backup is isolated, and login-and-select commits only a fresh success', async (t) => {
+  const { dir, manager, env, root, config, settled } = fixture(t)
+  const kernel = 'codex'
+  command(
+    join(dir, binary(kernel)),
+    `
+    const fs=require('fs')
+    if(process.argv.includes('--version')) console.log('codex-cli 0.127.0')
+    else if(process.argv.includes('status')) {
+      if(process.env.FAIL) process.exit(1)
+      console.log('Logged in using ChatGPT')
+    } else if(process.env.CODEX_HOME){
+      fs.writeFileSync(process.env.CODEX_HOME+'/authorized','ok')
+      if(process.env.SLOW) setTimeout(()=>{},500)
+    } else process.exit(1)
+  `,
+  )
+  await manager.discover()
+  const initial = row(await manager.request({ action: 'list' }), kernel)
+  const created = row(
+    await issue(manager, { action: 'add', kernel, label: 'Backup', provider: 'isolated', purpose: 'login' }),
+    kernel,
+  )
+  assert.equal(created.active, 'default')
+  const id = created.accounts.at(-1)!.id
+  const logged = await settled(kernel)
+  assert.ok(existsSync(join(manager.runtime(kernel, id).env.CODEX_HOME!, 'authorized')))
+  assert.equal(logged.active, 'default')
+  assert.equal(logged.profileId, initial.profileId)
+  assert.equal(logged.checked?.id, id)
+  assert.equal(logged.checked?.auth, 'signed-in')
+  const switchLogin = () => issue(manager, { action: 'login', kernel, accountId: id, selectAfter: true })
+  env.FAIL = '1'
+  await switchLogin()
+  assert.equal((await settled(kernel)).active, 'default')
+  delete env.FAIL
+  env.SLOW = '1'
+  const other = new KernelManager(root, env, config)
+  t.after(() => other.dispose())
+  await switchLogin()
+  await issue(other, { action: 'select', kernel, id: 'default' })
+  assert.equal((await settled(kernel)).active, 'default')
+  await switchLogin()
+  await issue(manager, { action: 'cancel', kernel })
+  assert.equal((await settled(kernel)).active, 'default')
+  delete env.SLOW
+  await switchLogin()
+  assert.equal((await settled(kernel)).active, id)
+})
+
+test('focus during an account check schedules exactly one fresh check, invalid login blocks dispatch until repaired', async (t) => {
+  const { manager, dir, settled } = fixture(t)
+  const kernel = 'codex'
+  const log = join(dir, 'status'),
+    flag = join(dir, 'unlock')
+  command(
+    join(dir, binary(kernel)),
+    `
+  const fs=require('fs')
+  if(process.argv.includes('--version'))console.log('codex-cli 0.127.0')
+  if(process.argv.includes('status')){
+    const path=${JSON.stringify(log)}
+    const ok=fs.existsSync(${JSON.stringify(flag)})
+    fs.appendFileSync(path,'S')
+    if(!ok)setTimeout(()=>process.exit(0),700)
+    else process.exit(1)
+  }`,
+  )
+  await manager.discover()
+  const check = () => manager.request({ action: 'list', accounts: 'refresh' })
+  await check()
+  for (let i = 0; !existsSync(log) && i < 300; i++) await pause(10)
+  writeFileSync(flag, '')
+  await Promise.all([check(), check()])
+  const expired = await settled(kernel)
+  assert.equal(expired.auth, 'signed-out')
+  assert.equal(manager.target(expired), undefined)
+  assert.equal(readFileSync(log, 'utf8'), 'SS')
+  rmSync(flag)
+  await check()
+  const restored = await settled(kernel)
+  assert.equal(restored.auth, 'signed-in')
+  assert.equal(manager.target(restored)?.id, expired.profileId)
+})
+
+test('same Claude identity can renew, but changed recipients retire both routes before dispatch, including after restart', async (t) => {
+  const { manager, dir, root, config, env } = fixture(t)
+  const kernel = 'claude'
+  env.USERNAME_TEST = 'first@test.example'
+  command(
+    join(dir, binary(kernel)),
+    `
+ if(process.argv.includes('--version')) console.log('2.1.358 (Claude Code)')
+ else if(process.argv.includes('--json')) console.log(JSON.stringify({loggedIn:true,email:process.env.USERNAME_TEST,orgId:'private-org'}))
+ else console.log('--input-format stream-json --output-format stream-json --include-partial-messages --permission-prompt-tool')
+ `,
+  )
+  await manager.discover()
+  await issue(manager, { action: 'route', kernel, route: 'acp' })
+  const original = manager.target({ kernel, route: 'acp' })!
+  assert.equal((await manager.verifyRecipient(original.provider))?.id, original.id)
+  const native = manager.target({ kernel, route: 'native' })!
+  const restarted = new KernelManager(root, env, config)
+  t.after(() => restarted.dispose())
+  assert.equal((await restarted.verifyRecipient(native.provider))?.id, native.id)
+  env.USERNAME_TEST = 'new@test.example'
+  await assert.rejects(restarted.verifyRecipient(native.provider), /接收方/)
+  assert.equal(restarted.lookup(native.provider), undefined)
+  assert.equal(restarted.lookup(original.provider), undefined)
+  const changed = restarted.target(original)!
+  assert.notEqual(changed.id, original.id)
+  assert.doesNotMatch(JSON.stringify(config.read()), /test.example|private-org/)
+  await issue(restarted, { action: 'changedIdentity', kernel, id: 'default' })
+  assert.notEqual(restarted.target(original)?.id, changed.id)
+})
+
+test('kernel disable covers inactive accounts and both routes, survives selection edits and restores binding IDs', async (t) => {
+  const { manager, dir, root, env, config } = fixture(t)
+  const kernel = 'codex'
+  command(join(dir, binary(kernel)), 'console.log("codex-cli 0.125.0")')
+  await manager.discover()
+  await issue(manager, { action: 'route', kernel, route: 'native' })
+  const ready = row(
+    await addAndSelect(manager, { action: 'add', kernel, label: 'Work', provider: 'isolated' }),
+    kernel,
+  )
+  assert.equal(ready.profiles?.length, 4)
+  const disabled = row(
+    await issue(manager, { action: 'disable', kernel, profileId: ready.profileId! }),
+    kernel,
+  )
+  assert.ok(disabled.profiles?.every((p) => p.disabled))
+  const restarted = new KernelManager(root, env, config)
+  t.after(() => restarted.dispose())
+  await restarted.discover()
+  const selected = row(await issue(restarted, { action: 'select', kernel, id: 'default' }), kernel)
+  assert.equal(restarted.target(ready), undefined)
+  await restarted.activate(selected)
+  for (const profile of ready.profiles!)
+    assert.equal(
+      restarted.target(profile.route === 'native' ? ready : { kernel, route: 'acp' }, profile.account)?.id,
+      profile.id,
+    )
+})
+
+test('managed updates exercise the staged program, reject incompatible builds, retain rollback and require explicit external adoption', async (t) => {
+  const { manager, dir, env, settled } = fixture(t)
+  const kernel = 'pi'
+  command(
+    join(dir, binary('npm')),
+    `
+ const fs=require('fs')
+ fs.mkdirSync('node_modules/.bin',{recursive:true})
+ fs.writeFileSync('node_modules/.bin/'+(process.platform==='win32'?'pi.cmd':'pi'),(process.platform==='win32'?'@':'#!/bin/sh\\n')+'echo '+process.env.VERSION+'\\n',{mode:0o700})
+ `,
+  )
+  const perform = async (action: 'install' | 'update' | 'uninstall' | 'rollback') => {
+    const response = await issue(manager, { action, kernel })
+    assert.equal(response.error, undefined)
+    return settled(kernel)
+  }
+  manager.onInstalled = async () => manager.activate(row(await manager.request({ action: 'list' }), kernel))
+  env.VERSION = '1.0.0'
+  const original = await perform('install')
+  const previous = manager.executable(kernel)
+  env.VERSION = '2.0.0'
+  manager.verifyConnection = async (_k, _r, bin) => {
+    assert.notEqual(bin, previous)
+    throw Error('incompatible')
+  }
+  assert.equal((await perform('update')).version, '1.0.0')
+  assert.equal(manager.executable(kernel), previous)
+  manager.verifyConnection = async () => ({ catalog: true, permissions: 'readable' })
+  const updated = await perform('update')
+  assert.equal(updated.rollback, '1.0.0', JSON.stringify(updated))
+  assert.equal((await perform('rollback')).version, '1.0.0')
+  const external = join(dir, binary(kernel))
+  command(external, 'console.log("pi 3.0.0")')
+  const removed = await perform('uninstall')
+  assert.equal(manager.target(original), undefined)
+  assert.equal(removed.externalPending, true)
+  await manager.activate(removed)
+  assert.equal(manager.executable(kernel), external)
+  assert.ok(manager.target(original))
+})
+
+test('Kimi backup edits verify the effective model and key source in a fresh directory without overwriting user edits', async (t) => {
+  const { manager, dir, env } = fixture(t)
+  const kernel = 'codex'
+  command(join(dir, binary(kernel)), 'console.log("codex-cli 0.125.0")')
+  await manager.discover()
+  const added = row(
+    await issue(manager, { action: 'add', kernel, provider: 'kimi', label: 'Backup' }),
+    kernel,
+  )
+  const id = added.accounts.at(-1)!.id
+  const file = join(manager.runtime(kernel, id).env.CODEX_HOME!, 'config.toml')
+  writeFileSync(file, '# local edits')
+  const save = () =>
+    issue(manager, { action: 'editSource', kernel, id, model: 'k3-new', keyEnv: 'KIMI_NEW_API_KEY' })
+  assert.ok((await save()).error)
+  env.KIMI_NEW_API_KEY = 'example-only'
+  manager.verifyConnection = async () => ({ catalog: true, permissions: 'unknown', model: 'other' })
+  assert.ok((await save()).error)
+  manager.verifyConnection = async (_k, _route, _bin, _signal, account) => ({
+    catalog: true,
+    permissions: 'unknown',
+    model: account?.model,
+  })
+  const edited = await save()
+  assert.equal(edited.error, undefined)
+  const saved = row(edited, kernel)
+  assert.equal(saved.active, 'default')
+  const backup = saved.accounts.at(-1)!
+  assert.equal(backup.model, 'k3-new')
+  assert.equal(backup.keyEnv, 'KIMI_NEW_API_KEY')
+  assert.equal(readFileSync(file, 'utf8'), '# local edits')
+  assert.match(
+    readFileSync(join(manager.runtime(kernel, backup.id).env.CODEX_HOME!, 'config.toml'), 'utf8'),
+    /k3-new/,
+  )
+})
+
+test('a focus after external installation or repair retries only unpublished kernels and flags actual authentication rejection over local status', async (t) => {
+  const { manager, dir, settled } = fixture(t)
+  const kernel = 'codex'
+  await manager.discover()
+  command(join(dir, binary(kernel)), 'console.log("codex-cli 0.126.0")')
+  await manager.request({ action: 'list', accounts: 'refresh' })
+  for (let i = 0; i < 100 && !manager.target({ kernel, route: 'acp' }); i++) await pause(25)
+  const ready = await settled(kernel)
+  assert.ok(ready.profileId)
+  const provider = 'acp-' + ready.profileId
+  manager.recordFailure(provider, 'auth_required')
+  await assert.rejects(manager.verifyRecipient(provider), /登录/)
+  await manager.request({ action: 'list', accounts: 'refresh' })
+  assert.equal((await settled(kernel)).auth, 'signed-out')
+  await issue(manager, { action: 'status', kernel })
+  assert.equal((await settled(kernel)).auth, 'signed-in')
 })

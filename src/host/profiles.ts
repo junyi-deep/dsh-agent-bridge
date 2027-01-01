@@ -73,7 +73,7 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
         .await()
         .then(async () => {
           if (!active) return
-          if (entry) await manager.discover()
+          if (entry) void manager.discover()
           if (!active) return
           const local = await scanProfiles(manager, config.agents.get())
           await probeQueue(

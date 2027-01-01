@@ -21,6 +21,7 @@ const installationLabel = { missing: '未安装', managed: 'Bridge 托管', exte
 const actionLabel = {
   install: '安装中',
   update: '更新中',
+  rollback:'回退中',
   uninstall: '卸载中',
   login: '等待授权',
   status: '检查中',
