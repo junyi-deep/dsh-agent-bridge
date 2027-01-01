@@ -1,3 +1,4 @@
+import { installTrajectory } from './trajectory.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { Action } from './action.tsx'
 import { Glyph } from './glyph.tsx'
@@ -77,6 +78,7 @@ export async function apply(ctx: Context) {
     ),
   })
   followProfiles(ctx)
+  ctx.inject(['uiConversation', 'locale'], installTrajectory)
   installAcpLocale(ctx)
   installEffortLocale(ctx)
   ctx.inject(['configForms'], (scope) => {

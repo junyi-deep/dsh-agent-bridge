@@ -12,6 +12,8 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { AgentModel, modelSelectionProjectionDefinition, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { buildForkSeed, SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { toolTrace } from '../src/shared/tool-trace.ts'
+import { freshSession } from './fixtures/session.ts'
 import { eventObserver } from './fixtures/event-observer.ts'
 import { BridgeResources } from '../src/host/bridge-resources.ts'
 import { KernelManager } from '../src/host/manager.ts'
@@ -546,15 +548,30 @@ async function profileStreams(
       emit: (toolCallId: string, status: string, fields?: object) => void,
     ): Promise<void>
   },
-  first?: { id: string; kernel: 'claude' | 'codex'; custom?: boolean; outcomes?: boolean },
+  first?: {
+    id: string
+    kernel: 'claude' | 'codex'
+    custom?: boolean
+    outcomes?: boolean
+    children?: boolean
+  },
 ) {
   const { plugin, events, activity } = eventObserver()
   const listener = f.ctx.plugin(plugin)
   await listener
   t.after(() => listener.dispose())
-  f.ctx.provide('agentBridgeResources', new BridgeResources(f.ctx))
+  // Use the real DSH log for plugin records. The model fixture above simulates
+  // only selection and cannot implement Session's private commit boundary.
+  const recorder = new Context()
+  const session = await freshSession(t, recorder, sid)
+  recorder.provide('agents', { get: () => ({ session }) } as never)
+  const activityListener = recorder.plugin(plugin)
+  await activityListener
+  t.after(() => activityListener.dispose())
+  f.ctx.provide('agentBridgeResources', new BridgeResources(recorder))
   const { AcpProfileAdapter } = await mod('host/composition/profile-adapter.js')
   const { AcpSessionRuntime } = await mod('runtime/session/session-runtime.js')
+  const { ChildSessions } = await mod('host/subagent/bridge-children.mjs')
   const calls: string[] = []
   const a = { provider: 'acp-' + (first?.id ?? 'nova'), model: 'dsh-acp:current-config' }
   const b = { provider: 'acp-ember', model: 'dsh-acp:current-config' }
@@ -655,7 +672,32 @@ async function profileStreams(
           } else if (method === 'session/prompt') {
             assert.doesNotMatch(JSON.stringify(params.prompt), /hidden-prior-message/)
             calls.push('prompt:' + params.sessionId)
-            if (mcp) await mcp.invoke(server, report)
+            if (first?.children) {
+              const child = 'private-child'
+              const update = (sessionId: string, update: object) =>
+                send({ method: 'session/update', params: { sessionId, update } })
+              const announce = (state: object) =>
+                update(params.sessionId, { sessionUpdate: 'subagent_update', sessionId: child, state })
+              const call = { toolCallId: 'same', title: 'Read', kind: 'read' }
+              report(call.toolCallId, 'in_progress')
+              announce({ state: 'running' })
+              update(child, { ...call, sessionUpdate: 'tool_call', status: 'pending' })
+              await new Promise((resolve) => {
+                permission = resolve
+                send({
+                  id: 'approval',
+                  method: 'session/request_permission',
+                  params: {
+                    sessionId: child,
+                    toolCall: call,
+                    options: [{ optionId: 'no', kind: 'reject_once', name: 'Reject' }],
+                  },
+                })
+              })
+              update(child, { ...call, sessionUpdate: 'tool_call_update', status: 'failed' })
+              announce({ state: 'idle', stopReason: 'end_turn' })
+              report(call.toolCallId, 'completed')
+            } else if (mcp) await mcp.invoke(server, report)
             else {
               report('private-one', 'in_progress')
               report('private-two', 'in_progress')
@@ -724,6 +766,7 @@ async function profileStreams(
         new AcpSessionRuntime({
           ...options,
           createMcpLease: mcp?.open,
+          ...(first?.children && { bridgeChildren: new ChildSessions(sid, first.kernel, store) }),
           onPermissionRequest: async () => ({ outcome: { outcome: 'selected', optionId: 'no' } }),
           prepareLaunch: () => ({ argv: ['mock-acp'] }),
         }),
@@ -770,7 +813,7 @@ async function profileStreams(
     assert.equal(end.reason.kind, 'stop', JSON.stringify(end.reason))
     f.session.append('turn/end', { reason: { kind: 'completed' } })
   }
-  return { a, b, send, calls, activity, events, store }
+  return { a, b, send, calls, activity, events, store, session }
 }
 
 test(
@@ -888,7 +931,7 @@ test('only a current MCP receipt joins its matching DSH execution, once, even fo
       await client.close()
       assert.deepEqual(one.content, [{ type: 'text', text: 'private-result' }])
       emit('second', 'completed', { rawOutput: two })
-      emit('first', 'completed', { rawOutput: one })
+      emit('first', 'failed', { rawOutput: one })
       emit('copied', 'completed', { rawOutput: one })
       emit('forged', 'completed', { rawOutput: { _meta: { 'dsh/call': 'invented' } } })
     },
@@ -903,6 +946,13 @@ test('only a current MCP receipt joins its matching DSH execution, once, even fo
   )
   assert.deepEqual(activity.flatMap((x) => x.hostCallId ?? []).sort(), hostCalls.sort())
   assert.equal(activity[0]!.callId, activity[5]!.callId)
+  assert.deepEqual(
+    activity.filter((e) => e.origin === 'dsh').map((e) => [e.hostResult, e.state]),
+    [
+      ['completed', 'completed'],
+      ['completed', 'failed'],
+    ],
+  )
   assert.equal(activity[1]!.callId, activity[4]!.callId)
   assert.doesNotMatch(JSON.stringify(activity), /private|invented|dshteam_/)
 })
@@ -1369,4 +1419,69 @@ test('a custom launch named codex does not opt into Codex discovery writes or pl
   await f.profiles.get('codex').listModels(a.provider)
   await send(a)
   assert.deepEqual(calls, ['new:codex', 'new:codex', 'prompt:native-codex'])
+})
+
+test('a delayed matching tool result updates the existing chat and trajectory link, a retry gets another link', async (t) => {
+  const f = await fixture(t)
+  const { a, send, activity } = await profileStreams(t, f, {
+    open: async () => undefined,
+    async invoke(_server, report) {
+      report('attempt', 'in_progress')
+      report('attempt', 'failed', { _meta: { 'dsh/outcome': 'unknown' } })
+      report('attempt', 'completed', { rawOutput: { exitCode: 0 } })
+      report('retry', 'in_progress')
+      report('retry', 'failed')
+    },
+  })
+  await send(a)
+  f.reopen()
+  const rows = (await f.store.activitySnapshot(sid)).filter((r: { kind: string }) => r.kind === 'tool')
+  assert.deepEqual(
+    rows.map((row: { status: string }) => row.status),
+    ['completed', 'failed'],
+  )
+  assert.deepEqual(
+    activity.map((e) => e.state),
+    ['in_progress', 'unknown', 'completed', 'in_progress', 'failed'],
+  )
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].rawDetailRef, 'bridge:' + activity[0]!.callId)
+  assert.equal(rows[1].rawDetailRef, 'bridge:' + activity[3]!.callId)
+})
+
+test('a permission reply and the matching tool failure are separate DSH facts', async (t) => {
+  const { a, send, session } = await profileStreams(t, await fixture(t))
+  await send(a)
+  const rows = (await session.readEvents()).flatMap((e) =>
+    String(e.type) === 'plugin:dsh-agent-bridge/tool' ? [toolTrace.parse(e.data)] : [],
+  )
+  const rejected = rows.find((row) => row.state === 'rejected')
+  assert.ok(rejected)
+  assert.equal(rejected.approval?.decision, 'reject_once')
+  assert.equal(rejected?.approval?.via, 'unknown')
+  assert.ok(rows.some((row) => row.callId === rejected.callId && row.approval?.decision === 'waiting'))
+})
+
+test('a native child refusal cannot change the same ID and name in the parent task', async (t) => {
+  const { a, send, session, activity } = await profileStreams(t, await fixture(t), undefined, {
+    id: 'synthetic',
+    kernel: 'claude',
+    custom: true,
+    children: true,
+  })
+  await send(a)
+  const rows = (await session.readEvents()).flatMap((e) =>
+    String(e.type) === 'plugin:dsh-agent-bridge/tool' ? [toolTrace.parse(e.data)] : [],
+  )
+  const terminal = rows.filter((row) => row.state !== 'pending' && row.state !== 'in_progress')
+  assert.deepEqual(
+    terminal.map((row) => row.state),
+    ['rejected', 'completed'],
+  )
+  assert.equal(terminal[0]?.approval?.decision, 'reject_once')
+  assert.equal(terminal[1]?.approval, undefined)
+  assert.ok(terminal[0]?.taskId)
+  assert.equal(terminal[1]?.taskId, undefined)
+  assert.equal(new Set(activity.map((row) => row.callId)).size, 2)
+  assert.doesNotMatch(JSON.stringify([rows, activity]), /private-child/)
 })

@@ -343,4 +343,37 @@ assert.equal(tracker.projections()[0].result.text, 'second')
   await projector.close()
 }
 
+// Two runs of a native child can reuse both the tool ID and its name.
+const cycles = new ChildSessions('cycles', 'codex', storage)
+const childConnection = connect()
+cycles.startPrompt(childConnection, 'parent', 1)
+const childUpdate = (update) => cycles.accept({ sessionId: 'child', update })
+const state = (state) =>
+  cycles.accept({
+    sessionId: 'parent',
+    update: { sessionUpdate: 'subagent_update', sessionId: 'child', state },
+  })
+for (const outcome of ['rejected', 'cancelled']) {
+  state(running)
+  childUpdate({ sessionUpdate: 'tool_call', title: 'shell', toolCallId: 'repeat', status: 'in_progress' })
+  childUpdate({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'repeat',
+    status: 'failed',
+    _meta: { 'dsh/outcome': outcome },
+  })
+  state(done)
+}
+assert.deepEqual(
+  cycles.list()[0].messages.map((row) => row.status),
+  ['rejected', 'cancelled'],
+)
+state(running)
+childUpdate({ sessionUpdate: 'tool_call', title: 'shell', toolCallId: 'repeat', status: 'in_progress' })
+state(done)
+assert.equal(cycles.list()[0].messages.at(-1).status, 'unknown')
+childUpdate({ sessionUpdate: 'tool_call_update', toolCallId: 'repeat', status: 'completed' })
+assert.equal(cycles.list()[0].messages.at(-1).status, 'completed')
+cycles.close(childConnection)
+
 console.log('ACP v1 child sessions, handback, nested cancellation, review isolation and replay checks passed')

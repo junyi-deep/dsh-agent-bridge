@@ -32,14 +32,18 @@ for await (const line of createInterface({ input: process.stdin })) {
   else if (method === 'turn/start') {
     const { threadId, input } = params
     const turnId = randomUUID()
-    const item = { id: randomUUID(), type: 'commandExecution', command: 'fixture', cwd: process.cwd() }
+    const item = { id: 'reused-shell', type: 'commandExecution', command: 'fixture', cwd: process.cwd() }
     const text = 'Web-reply-' + turnId
     appendFileSync(log, JSON.stringify({ account: process.env.CODEX_HOME, threadId, input, text }) + '\n')
     const event = (method, data) => emit({ method, params: { turnId, threadId, ...data } })
     result({ turn: { id: turnId } })
     event('turn/started', { turn: { id: turnId } })
     event('item/started', { item })
-    event('item/completed', { item: { ...item, status: 'completed', aggregatedOutput: 'receipt' } })
+    const status =
+      JSON.stringify(input).includes('Beta no history') && !JSON.stringify(input).includes('Back on Alpha')
+        ? 'failed'
+        : 'completed'
+    event('item/completed', { item: { ...item, status, aggregatedOutput: 'receipt' } })
     if (JSON.stringify(input).includes('web-child-test')) {
       const child = randomUUID()
       event('item/completed', {

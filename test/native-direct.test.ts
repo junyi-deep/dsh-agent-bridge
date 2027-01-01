@@ -64,6 +64,14 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       result({turn:{id:'turn'}})
       event('turn/started',{turn:{id:'turn'}})
+      if (input==='novel-tools') {
+        event('item/completed',{item:{id:'dynamic',type:'dynamicToolCall',tool:'vendor_custom',success:false}})
+        event('item/completed',{item:{id:'novel',type:'futureToolCall',tool:'mystery'}})
+        event('item/completed',{item:{id:'metadata',type:'futureMetadata',tool:'ignored'}})
+        event('item/completed',{item:{id:'shell-no-status',type:'commandExecution',command:'fixture'}})
+        end('completed')
+        continue
+      }
       event('item/started',{item:tool})
       emit({id:'question',method:'item/commandExecution/requestApproval',
         params:{threadId:id,turnId:'turn',itemId:'tool',command:'fixture'}})
@@ -287,4 +295,19 @@ test('Claude effort changes preserve the workflow and require CLI confirmation',
   const result = await agent.setConfigOption(sessionId, 'reasoning_effort', 'high')
   assert.equal(result.configOptions.find((option) => option.id === 'reasoning_effort')?.currentValue, 'high')
   await assert.rejects(agent.setConfigOption(sessionId, 'reasoning_effort', 'low'))
+})
+
+test('Codex explicit tool items preserve failure and missing outcomes, unrelated items stay out', async (t) => {
+  const { prompt, notices } = await launch(t, 'codex')
+  await prompt('novel-tools')
+  const results = notices.flatMap(({ update }) =>
+    update.sessionUpdate === 'tool_call_update'
+      ? [[update.toolCallId, update._meta?.['dsh/outcome'] ?? update.status]]
+      : [],
+  )
+  assert.deepEqual(results, [
+    ['dynamic', 'failed'],
+    ['novel', 'unknown'],
+    ['shell-no-status', 'unknown'],
+  ])
 })

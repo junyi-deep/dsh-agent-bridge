@@ -69,6 +69,11 @@ function tool(item: Packet): ToolCall | undefined {
         title: 'View image',
         rawInput: { path: item.path },
       }
+    default: {
+      if (typeof item.type !== 'string' || !item.type.endsWith('ToolCall')) return
+      const name = [item.tool, item.name, item.type].find(identifier)
+      if (name) return { toolCallId: id, kind: 'other', name, title: name }
+    }
   }
 }
 
@@ -401,15 +406,26 @@ export class CodexSession extends NativeSession {
       this.tools.set(key, call)
     }
     if (complete) {
+      const failed =
+        item.status === 'failed' ||
+        !!item.error ||
+        item.success === false ||
+        item.result?.isError === true ||
+        (Number.isInteger(item.exitCode) && item.exitCode !== 0)
+      const succeeded =
+        item.status === 'completed' ||
+        item.success === true ||
+        item.result?.isError === false ||
+        item.exitCode === 0
       const outcome =
         item.status === 'declined'
           ? 'rejected'
           : ['cancelled', 'interrupted'].includes(item.status)
             ? 'cancelled'
-            : item.status != null && !['failed', 'completed'].includes(item.status)
+            : !failed && !succeeded
               ? 'unknown'
               : undefined
-      const error = outcome || item.status === 'failed' || !!item.error
+      const error = outcome || failed
       this.update(
         {
           sessionUpdate: 'tool_call_update',

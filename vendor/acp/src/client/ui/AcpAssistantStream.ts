@@ -604,6 +604,7 @@ export function installAcpAssistantStream(ctx: Context, dependencies: Dependenci
         h(ActivityRow, {
           ...dependencies,
           row: props.node.data,
+          inspectCall: props.inspectCall,
           openFile: props.openFile,
           useDisclosure: props.useDisclosure,
         }),

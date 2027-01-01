@@ -748,6 +748,8 @@ const zh = {
   'activity.mcpApproval.cancelled':
     'MCP 工具授权已取消。可能是请求被拒绝，也可能是审批流程中断。请在「{audit}」查看「{permissions}」记录。',
   'activity.output.truncated': '资源文本过长，已省略后续内容',
+  'activity.noTrajectory': '部分工具没有保存轨迹定位信息，请在对话中展开查看。',
+  'activity.inspect': '在轨迹中查看本次调用',
   'activity.status.pending': '待处理',
   'activity.status.running': '进行中',
   'activity.status.completed': '已完成',
@@ -1687,6 +1689,8 @@ const en: Record<AcpLocaleKey, string> = {
   'activity.mcpApproval.cancelled':
     'MCP approval was cancelled. The request may have been declined or interrupted. Check “{permissions}” in “{audit}”.',
   'activity.output.truncated': 'Resource text is too long; the remaining content is omitted.',
+  'activity.noTrajectory': 'Some tools have no saved trajectory link. Expand them in Chat for details.',
+  'activity.inspect': 'View this call in Trajectory',
   'activity.status.pending': 'Pending',
   'activity.status.running': 'Running',
   'activity.status.completed': 'Completed',
