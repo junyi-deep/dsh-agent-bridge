@@ -144,7 +144,7 @@ async function closeSettings() {
 function checkObservation(protocol, turns) {
   const all = read(join(dsh, 'events.jsonl'))
   const calls = all.filter((e) => e.protocol === protocol)
-  assert.equal(calls.length, turns.length * 2)
+  assert.equal(calls.length, turns.length * 2 + Number(protocol === 'app-server'))
   const sessionId = calls[0].sessionId
   assert(sessionId)
   const session = all.filter((e) => e.sessionId === sessionId)
@@ -152,13 +152,19 @@ function checkObservation(protocol, turns) {
   assert(!all.slice(all.indexOf(session[0])).some((e) => e.type.startsWith('tools/')))
   assert(!session.some((e) => e.type === 'tool/call' || e.type === 'tool/result'))
   for (const turn of turns) {
-    const events = session.filter((e) => e.turn === turn)
+    const observed = session.filter((e) => e.turn === turn)
+    const late = protocol === 'app-server' && turn === 2
+    if (late) {
+      assert.equal(observed.at(-1).state, 'failed')
+      assert.equal(observed.at(-1).callId, observed[1].callId)
+    }
+    const events = late ? observed.slice(0, -1) : observed
     assert.deepEqual(
       events.map((e) => e.state ?? e.type),
       [
         'turn/start',
         'in_progress',
-        protocol === 'app-server' && turn === 2 ? 'failed' : 'completed',
+        late ? 'unknown' : 'completed',
         'assistant/message',
         'turn/end',
       ],
@@ -1170,6 +1176,11 @@ validation: try {
     assert.match(JSON.stringify(second.input), /Beta no history/)
     assert.doesNotMatch(JSON.stringify(second.input), /Alpha private message/)
     assert(!JSON.stringify(second.input).includes(first.text))
+    const corrected = () => read(join(dsh, 'events.jsonl')).some(
+      (event) => event.protocol === 'app-server' && event.turn === 2 && event.state === 'failed',
+    )
+    for (let i = 0; i < 100 && !corrected(); i++) await wait(50)
+    assert(corrected(), 'The late tool result must reach the original trace')
     const trajectory = async () => {
       await page.getByText('轨迹', { exact: true }).first().click()
       const tools = page.locator('tr[data-kind=tool]')

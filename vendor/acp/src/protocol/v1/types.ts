@@ -170,6 +170,8 @@ export interface AcpConnectionOptions extends AcpProcessOptions {
   initializeTimeoutMs?: number
   /** 连接级 `session/update` 监听器（构造时注册，随连接整个生命周期）。 */
   onSessionUpdate?: SessionUpdateListener
+  /** Capture a trace-only sink while the original native turn still owns it. */
+  captureNativeReceipt?: (sessionId: string) => SessionUpdateListener | undefined
   /** 权限请求处理器；缺省回 `cancelled`（fail closed）。 */
   onPermissionRequest?: PermissionRequestHandler
   /** Form/url elicitation handler. If absent, the connection declines fail-closed. */

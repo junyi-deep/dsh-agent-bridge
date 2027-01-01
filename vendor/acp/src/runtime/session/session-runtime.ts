@@ -247,6 +247,7 @@ export interface AcpPromptOptions {
   readonly observation?: { turn: number; model: string }
   readonly commandRevision?: string | undefined
   readonly bridgeCommand?: string | undefined
+  readonly traceReceipt?: (update: Record<string, unknown>) => void
   readonly traceChild?: (taskId: string, cycle: number, parentTaskId?: string) => {
     observe(update: Record<string, unknown>, mcp?: object): void
     approval(call: acp.ToolCallUpdate): ((decision: string, via?: string) => void) | undefined
@@ -435,7 +436,7 @@ export class AcpSessionRuntime {
   private bridgeCompaction?: string | undefined
   private promptActive = false
   private activeReview:
-    Pick<AcpPromptOptions, 'observation' | 'bridgeCommand' | 'reviewInput' | 'traceApproval' | 'onReviewReply' | 'onDelegationBlocked'> | undefined
+    Pick<AcpPromptOptions, 'observation' | 'bridgeCommand' | 'reviewInput' | 'traceApproval' | 'traceReceipt' | 'onReviewReply' | 'onDelegationBlocked'> | undefined
   /** One map per active prompt. Tool call ids are only meaningful inside this
    * lifetime for permission enrichment and must never leak into another turn. */
   private readonly promptRejections = new Set<string>()
@@ -1850,6 +1851,15 @@ export class AcpSessionRuntime {
               }
             },
           }),
+      captureNativeReceipt: (id) => {
+        const observe = id === this.sessionId
+          ? this.activeReview?.traceReceipt : this.options.bridgeChildren?.child(id)?.trace?.observe
+        if (!observe) return
+        return ({ update }) => {
+          if (connectionAbort.signal.aborted || update.sessionUpdate !== 'tool_call_update') return
+          observe({ ...update, status: update._meta?.['dsh/outcome'] ?? update.status })
+        }
+      },
       onSessionUpdate: (notification) => {
         if (connectionAbort.signal.aborted) return
         const read = this.forkReplayRead

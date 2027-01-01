@@ -3734,7 +3734,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           {
             onDelegationBlocked,
             onReviewReply: activities.reviewReply,
-            ...(toolPrompt && { traceApproval: toolPrompt.approval, traceChild: toolPrompt.child }),
+            ...(toolPrompt && { traceApproval: toolPrompt.approval, traceChild: toolPrompt.child, traceReceipt: toolPrompt.observe }),
             ...(approvalActor(self.profileId, profile) !== undefined ? { reviewInput: () => reviewInput } : {}),
             bridgeCommand,
             commandRevision: bridgeCommand && commandRevision(messages),

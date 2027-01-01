@@ -18,6 +18,7 @@ export interface NativeLaunch {
   children: boolean
   spawn(args: string[], env?: NodeJS.ProcessEnv): NativePipe
   update(notification: Protocol.SessionNotification): void
+  captureReceipt?(sessionId: string): ((notification: Protocol.SessionNotification) => void) | undefined
   permission(
     request: Protocol.RequestPermissionRequest,
     signal: AbortSignal,

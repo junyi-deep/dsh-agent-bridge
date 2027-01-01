@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
-import type { NativeAccess } from '#bridge-acp'
+import type { NativeAccess, NativeLaunch } from '#bridge-acp'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { ContentBlock, ToolCall } from '@agentclientprotocol/sdk/unstable'
@@ -185,6 +185,32 @@ export class CodexSession extends NativeSession {
   private interrupted = new Set<string>()
   private streamed = new Set<string>()
   private tools = new Map<string, ToolCall>()
+  private pendingReceipts = new Map<string, {
+    kind: ToolCall['kind']
+    observer: NonNullable<ReturnType<NonNullable<NativeLaunch['captureReceipt']>>>
+    timer: NodeJS.Timeout
+  }>()
+  private retainReceipts(owner: string, turn: string) {
+    const observer = this.launch.captureReceipt?.(owner)
+    if (!observer) return
+    for (const [key, call] of this.tools) {
+      if (key !== JSON.stringify([owner, call.toolCallId])) continue
+      this.tools.delete(key)
+      const token = JSON.stringify([owner, turn, call.toolCallId])
+      if (this.pendingReceipts.size >= 128) this.forgetReceipt(this.pendingReceipts.keys().next().value!)
+      this.forgetReceipt(token)
+      const timer = setTimeout(() => this.pendingReceipts.delete(token), 60_000).unref()
+      this.pendingReceipts.set(token, { kind: call.kind, observer, timer })
+    }
+  }
+  private forgetReceipt(token: string) {
+    clearTimeout(this.pendingReceipts.get(token)?.timer)
+    this.pendingReceipts.delete(token)
+  }
+  override close() {
+    for (const token of this.pendingReceipts.keys()) this.forgetReceipt(token)
+    return super.close()
+  }
   private lastMessage?: string
   private accountChanged = false
   private accountMatches = false
@@ -673,41 +699,41 @@ export class CodexSession extends NativeSession {
       this.tools.set(key, call)
     }
     if (complete) {
-      const failed =
-        item.status === 'failed' ||
-        !!item.error ||
-        item.success === false ||
-        item.result?.isError === true ||
-        (Number.isInteger(item.exitCode) && item.exitCode !== 0)
-      const succeeded =
-        item.status === 'completed' ||
-        item.success === true ||
-        item.result?.isError === false ||
-        item.exitCode === 0
-      const outcome =
-        item.status === 'declined'
-          ? 'rejected'
-          : ['cancelled', 'interrupted'].includes(item.status)
-            ? 'cancelled'
-            : !failed && !succeeded
-              ? 'unknown'
-              : undefined
-      const error = outcome || failed
-      this.update(
-        {
-          sessionUpdate: 'tool_call_update',
-          toolCallId: item.id,
-          status: error ? 'failed' : 'completed',
-          ...(outcome && { _meta: { 'dsh/outcome': outcome } }),
-          rawOutput:
-            item.type === 'commandExecution'
-              ? { output: item.aggregatedOutput, exitCode: item.exitCode, durationMs: item.durationMs }
-              : toolOutput(item.result?.content, item.type === 'mcpToolCall' ? item.result : undefined),
-        },
-        owner,
-      )
+      this.update(this.receipt(item), owner)
       this.tools.delete(key)
     }
+  }
+  private receipt(item: Packet) {
+    const failed =
+      item.status === 'failed' ||
+      !!item.error ||
+      item.success === false ||
+      item.result?.isError === true ||
+      (Number.isInteger(item.exitCode) && item.exitCode !== 0)
+    const succeeded =
+      item.status === 'completed' ||
+      item.success === true ||
+      item.result?.isError === false ||
+      item.exitCode === 0
+    const outcome =
+      item.status === 'declined'
+        ? 'rejected'
+        : ['cancelled', 'interrupted'].includes(item.status)
+          ? 'cancelled'
+          : !failed && !succeeded
+            ? 'unknown'
+            : undefined
+    const error = outcome || failed
+    return {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: item.id,
+      status: error ? 'failed' : 'completed',
+      ...(outcome && { _meta: { 'dsh/outcome': outcome } }),
+      rawOutput:
+        item.type === 'commandExecution'
+          ? { output: item.aggregatedOutput, exitCode: item.exitCode, durationMs: item.durationMs }
+          : toolOutput(item.result?.content, item.type === 'mcpToolCall' ? item.result : undefined),
+    } as const
   }
   private event(m: Packet) {
     if (!identifier(m.method) || !isPacket(m.params)) return
@@ -753,6 +779,16 @@ export class CodexSession extends NativeSession {
     }
     if (id === this.id && m.method === 'thread/settings/updated' && isPacket(p.threadSettings))
       return this.observeSettings(p.threadSettings)
+    if (m.method === 'item/completed' && isPacket(p.item) && !this.current(p)) {
+      const token = JSON.stringify([id, p.turnId, p.item.id])
+      const pending = this.pendingReceipts.get(token)
+      if (!pending || pending.kind !== tool(p.item)?.kind) return
+      const update = this.receipt(p.item)
+      if (update._meta?.['dsh/outcome'] === 'unknown') return
+      this.forgetReceipt(token)
+      pending.observer({ sessionId: id, update })
+      return
+    }
     if (!this.owns(id) || (!this.turn && id === this.id)) return
     if (m.method === 'turn/started') {
       this.started(id, p.turn?.id)
@@ -762,6 +798,7 @@ export class CodexSession extends NativeSession {
     if (m.method === 'turn/completed') {
       const turn = p.turn
       if (!identifier(turn?.id) || this.turns.get(id) !== turn.id) return
+      this.retainReceipts(id, turn.id)
       this.turns.delete(id)
       const state =
         turn.status === 'completed' ? 'end_turn' : turn.status === 'interrupted' ? 'cancelled' : 'error'

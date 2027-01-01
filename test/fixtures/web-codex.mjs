@@ -103,7 +103,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       JSON.stringify(input).includes('Beta no history') && !JSON.stringify(input).includes('Back on Alpha')
         ? 'failed'
         : 'completed'
-    event('item/completed', { item: { ...item, status, aggregatedOutput: 'receipt' } })
+    const complete = () => event('item/completed', { item: { ...item, status, aggregatedOutput: 'receipt' } })
+    if (status !== 'failed') complete()
     if (JSON.stringify(input).includes('web-child-test')) {
       const child = randomUUID()
       event('item/completed', {
@@ -119,5 +120,6 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     event('item/completed', { item: { type: 'agentMessage', id: randomUUID(), text } })
     event('turn/completed', { turn: { id: turnId, status: 'completed' } })
+    if (status === 'failed') setTimeout(complete, 350)
   } else result({})
 }

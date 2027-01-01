@@ -528,6 +528,28 @@ for (const kernel of ['claude', 'codex'] as const)
     ])
     assert.equal(requests.length, 0)
   })
+test('a late Codex receipt is delivered once to the old observer without touching a reused item', async (t) => {
+  const peer = fixture.replace("      input = p.input[0].text", `
+      input = p.input[0].text
+      result({turn:{id:input}})
+      event('turn/started',{turn:{id:input}})
+      event('item/started',{turnId:input,item:tool})
+      if(input==='next'){
+        for(const turnId of ['foreign','first','first','next'])
+          event('item/completed',{turnId,item:{...tool,status:turnId==='next'?'failed':'completed'}})
+      }
+      event('turn/completed',{turn:{id:input,status:'completed'}})
+      continue`)
+  const { agent, sessionId, prompt, notices } = await launch(t, 'codex', peer)
+  await prompt('first')
+  const updates: AcpSessionNotification[] = []
+  await agent.prompt(sessionId, [{ type: 'text', text: 'next' }], (n) => { updates.push(n) })
+  const outcomes = (events: AcpSessionNotification[]) =>
+    events.flatMap(({ update }) => update.sessionUpdate === 'tool_call_update' ? [update.status] : [])
+  assert.deepEqual(outcomes(notices), ['completed', 'failed'])
+  assert.deepEqual(outcomes(updates), ['failed'])
+})
+
 test('Codex explicit tool items preserve failure and missing outcomes, unrelated items stay out', async (t) => {
   const { prompt, notices } = await launch(t, 'codex')
   await prompt('novel-tools')

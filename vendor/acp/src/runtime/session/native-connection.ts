@@ -199,6 +199,14 @@ export class NativeConnection implements KernelConnection {
               this.processes.add(child)
               return child
             },
+            captureReceipt: (id) => {
+              const observer = this.options.captureNativeReceipt
+                ? this.options.captureNativeReceipt(id) : this.options.onSessionUpdate
+              if (observer) return (notice) => {
+                if (!this.isTransportAvailable || this.sessions.get(driver.id) !== driver) return
+                try { observer(notice) } catch { /* An observer cannot affect a later turn. */ }
+              }
+            },
             update: (notice) => {
               if (!this.isTransportAvailable) return
               for (const callback of [this.options.onSessionUpdate, this.listeners.get(driver.id)]) {
