@@ -4,21 +4,21 @@ import { plainToolRecord } from '../../agents/mcp-tool.ts'
 // Only local presentation code can attach this property. Never trust a host
 // ID or origin supplied by a peer. Receipts confer no authority to execute.
 export const observedMcp = Symbol('observedMcp')
-export type McpObservation = { hostCallId?: string }
+export type McpObservation = { hostCallId?: string; hostResult?: 'completed' | 'failed' }
 
 /** One receipt per completed host dispatch, scoped to one live MCP prompt. */
 export class ToolReceipts {
-  private issued = new Map<string, { name: string; hostCallId: string }>()
-  private calls = new Map<string, { name: string; hostCallId?: string } | null>()
+  private issued = new Map<string, { name: string; hostCallId: string; hostResult: 'completed' | 'failed' }>()
+  private calls = new Map<string, ({ name: string } & McpObservation) | null>()
 
   clear() {
     this.issued.clear()
     this.calls.clear()
   }
 
-  issue(name: string, hostCallId: string) {
+  issue(name: string, hostCallId: string, failed: boolean) {
     const nonce = randomUUID()
-    this.issued.set(nonce, { name, hostCallId })
+    this.issued.set(nonce, { name, hostCallId, hostResult: failed ? 'failed' : 'completed' })
     return { 'dsh/call': nonce }
   }
 
@@ -40,8 +40,9 @@ export class ToolReceipts {
       if (issued?.name === call.name) {
         this.issued.delete(nonce)
         call.hostCallId = issued.hostCallId
+        call.hostResult = issued.hostResult
       }
     }
-    return call.hostCallId ? { hostCallId: call.hostCallId } : {}
+    return call.hostCallId && call.hostResult ? { hostCallId: call.hostCallId, hostResult: call.hostResult } : {}
   }
 }
