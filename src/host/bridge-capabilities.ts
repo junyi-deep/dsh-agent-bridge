@@ -149,13 +149,24 @@ export function registerBridgeCapabilities(ctx: Context, children: Pick<NativeCh
       async verifyTurn(sid, messageId, provider) {
         try {
           const session = scope.sessions.get(sid as SessionId)
-          if (
-            !session ||
-            session.requestHeader()?.config.provider !== provider ||
-            !(await check(provider, sid, true))
-          )
-            return 'unknown'
-          const verdict = await auditTurn(journal, sid, session.snapshotEvents(), messageId)
+          let events: readonly SessionEvent[]
+          if (session) {
+            if (session.requestHeader()?.config.provider !== provider) return 'unknown'
+            events = session.snapshotEvents()
+          } else {
+            // spawn releases completed subagents before resolving the caller.
+            // Verify the closed log directly without reopening or resuming it.
+            const log = await scope.sessionQuery.readSession(sid as SessionId)
+            if (log.session.id !== sid || log.session.origin !== 'subagent') return 'unknown'
+            events = log.events
+            const start = events.findIndex((e) => e.type === 'user/message' && e.data.id === messageId)
+            const end = events.findIndex((e, i) => i > start && e.type === 'turn/end')
+            if (start < 0 || end < 0) return 'unknown'
+            const header = events.slice(0, end).findLast((e) => e.type === 'request/header')
+            if (header?.data.header.config.provider !== provider) return 'unknown'
+          }
+          if (!(await check(provider, sid, true))) return 'unknown'
+          const verdict = await auditTurn(journal, sid, events, messageId)
           return active ? verdict : 'unknown'
         } catch {
           return 'unknown'

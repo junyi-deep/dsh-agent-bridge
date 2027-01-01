@@ -60,7 +60,8 @@ export abstract class NativeSession {
   protected models: Model[] = []
   protected model = ''
   protected effort?: string
-  protected childIds = new Set<string>()
+  protected childIds = new Map<string, string>()
+  private settledChildren = new Set<string>()
   constructor(protected launch: Launch) {}
   abstract ready(): Promise<void>
   protected actual: NativeAccess = {}
@@ -215,7 +216,8 @@ export abstract class NativeSession {
     task: string | undefined,
     state: 'running' | 'end_turn' | 'cancelled' | 'error',
     cancel = false,
-    owner = this.id,
+    owner = this.childIds.get(id) ?? this.id,
+    evidence: { result?: string; model?: string; returned?: boolean } = {},
   ) {
     if (
       !this.launch.children ||
@@ -225,11 +227,23 @@ export abstract class NativeSession {
       (owner !== this.id && !this.childIds.has(owner))
     )
       return
-    if (!this.childIds.has(id) && this.childIds.size >= 64) return
-    this.childIds.add(id)
+    if (this.childIds.has(id) && this.childIds.get(id) !== owner) return
+    this.childIds.set(id, owner)
+    this.settledChildren.delete(id)
+    if (state !== 'running') {
+      this.settledChildren.add(id)
+      // Evict only retired leaves. A live grandchild still needs its parent address.
+      for (const candidate of this.settledChildren) {
+        if (this.settledChildren.size <= 64) break
+        if ([...this.childIds.values()].includes(candidate)) continue
+        this.childIds.delete(candidate)
+        this.settledChildren.delete(candidate)
+      }
+    }
     this.update(
       {
         sessionUpdate: 'subagent_update',
+        _meta: { 'dsh/child': evidence },
         sessionId: id,
         title: name,
         description: task,

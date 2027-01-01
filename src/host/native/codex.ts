@@ -125,6 +125,7 @@ const sandboxes = new Map<string, Packet>([
 const approvals = ['untrusted', 'on-request', 'never']
 
 export class CodexSession extends NativeSession {
+  private childAnswers = new Map<string, string>()
   private baseline?: Packet
   private settings?: Packet
   private overridden = false
@@ -609,7 +610,7 @@ export class CodexSession extends NativeSession {
       if (!uuid(id) || id === owner || id === this.id) continue
       const state = item.agentsStates?.[id]
       if (!this.childIds.has(id)) this.child(id, item.tool, item.prompt, 'running', false, owner)
-      if (!this.childIds.has(id)) continue
+      if (this.childIds.get(id) !== owner) continue
       if (state?.message && !this.streamed.has(id)) this.text(state.message, item.id, id)
       const status = state?.status
       this.child(
@@ -625,6 +626,11 @@ export class CodexSession extends NativeSession {
               : 'running',
         this.turns.has(id),
         owner,
+        {
+          result: status === 'completed' ? state?.message : undefined,
+          returned: status === 'completed',
+          model: item.model,
+        },
       )
     }
   }
@@ -635,7 +641,11 @@ export class CodexSession extends NativeSession {
     if (item.type === 'agentMessage' && complete) {
       if (!this.streamed.has(key)) this.text(item.text, item.id, owner)
       if (owner === this.id) this.lastMessage = item.id
-      else this.streamed.add(owner)
+      else {
+        this.streamed.add(owner)
+        if (item.phase === 'final_answer' && typeof item.text === 'string')
+          this.childAnswers.set(owner, item.text)
+      }
     }
     if (item.type === 'contextCompaction' && owner === this.id) {
       if (this.compactItem && this.compactItem !== item.id) return
@@ -747,7 +757,8 @@ export class CodexSession extends NativeSession {
       const state =
         turn.status === 'completed' ? 'end_turn' : turn.status === 'interrupted' ? 'cancelled' : 'error'
       if (id !== this.id) {
-        this.child(id, 'Agent', undefined, state)
+        this.child(id, 'Agent', undefined, state, false, undefined, { result: this.childAnswers.get(id) })
+        this.childAnswers.delete(id)
         return
       }
       const thread = this.threadTokens

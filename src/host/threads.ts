@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import type {} from '@deepseek-ai/dsh-agent-team'
+import { batches, report } from './delegation-history.ts'
 import { rememberedEffort } from '#bridge-acp'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { message } from './manager-store.ts'
@@ -11,14 +13,28 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Line, Link, ThreadRow, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import { mention } from '../shared/threads.ts'
 import { deliveryText, route, type NativeHost } from './runtime.ts'
-import { kernelTarget, type Grant, redeem } from './thread-delegation.ts'
+import {
+  kernelTarget,
+  type Grant,
+  redeem,
+  reserve,
+  recipient,
+  verify,
+  changed,
+  restricted,
+} from './thread-delegation.ts'
 import { NativeFeed, nativeProfile } from './native-feed.ts'
 import { nativeTurns, type NativeJournal } from './native-turns.ts'
 import { resumeRecord } from './history.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
-    'agent-bridge-transfer': { kind: 'agent-bridge-transfer'; form: 'notice'; summary: string }
+    'agent-bridge-transfer': {
+      kind: 'agent-bridge-transfer'
+      form: 'notice'
+      summary: string
+      batch?: string
+    }
     'bridge-switch': { kind: 'bridge-switch'; form: 'notice'; summary: string; seq: number }
   }
 }
@@ -178,9 +194,9 @@ export function packHistory(lines: Line[], budget = 12000) {
   return '[' + picked.join(',') + ']'
 }
 const invalid = (note: string): ThreadsResult => ({ ok: false, note })
-const summary = (title: string, text: string) =>
+const summary = (title: string, text: string, batch?: string) =>
   createUserMessage({
-    source: { kind: 'agent-bridge-transfer', form: 'notice', summary: title },
+    source: { kind: 'agent-bridge-transfer', form: 'notice', summary: title, ...(batch && { batch }) },
     content: [{ type: 'text', text }],
   })
 
@@ -200,6 +216,7 @@ export class Threads {
     }
   >()
   private grants = new Map<string, Grant>()
+  private retries = new Map<string, { sid: string; batch: string; key: string; workspace: string }>()
   private busy = new Set<string>()
   private feed = new NativeFeed()
   constructor(
@@ -761,8 +778,18 @@ export class Threads {
 
   async run(input: ThreadsRequest): Promise<ThreadsResult> {
     try {
+      if (input.action === 'reserve') {
+        try {
+          reserve(input.sid, input.tokens, this.grants, input.rpcId)
+          return { ok: true }
+        } catch (error) {
+          return invalid(error instanceof Error ? error.message : changed)
+        }
+      }
       if (input.action === 'abandon') {
         this.queued.delete(receiptKey(input.sid, input.rpcId))
+        for (const [key, grant] of this.grants)
+          if (grant.sid === input.sid && grant.rpcId === input.rpcId) this.grants.delete(key)
         const pending = this.singleUse.get(input.sid)
         if (pending?.rpcId === input.rpcId) pending.rpcId = undefined
         return { ok: true }
@@ -828,6 +855,71 @@ export class Threads {
         workspace: workspaces.find((w) => w.id === r.wid)?.title ?? r.wid,
         link: this.links.get(r.id),
       }))
+      if (input.action === 'summarize') {
+        const agent = await this.host.agent(sid)
+        const batch = batches(agent).find((b) => b.id === input.batch)
+        const model = agent.model.current()
+        if (
+          !model ||
+          !batch ||
+          current.running ||
+          current.pending ||
+          batch.summary === 'completed' ||
+          !batch.items.some((row) => row.child) ||
+          batch.items.some((row) => row.execution === 'running')
+        )
+          return invalid('请等待委派完成，核对汇总状态。')
+        const token = 'bridge-summary-' + randomUUID()
+        this.retries.set(token, {
+          sid,
+          batch: batch.id,
+          key: recipient(this.ctx, model, current.wid).key,
+          workspace: current.wid,
+        })
+        if (this.retries.size > 128) this.retries.delete(this.retries.keys().next().value!)
+        return { ok: true, token }
+      }
+      if (input.action === 'delegations') {
+        const parent = await this.host.agent(sid)
+        const history = batches(parent)
+        const board = this.ctx.get('agentTeams', false)
+        const tasks = board?.isEnabled(parent)
+          ? board
+              .listTasks(parent)
+              .filter((task) => task.ownerId && task.status !== 'completed' && task.status !== 'deleted')
+          : []
+        const members = tasks.length
+          ? await this.ctx.subagents.listDescendants(parent.id).catch(() => [])
+          : []
+        const orphans = tasks
+          .filter(
+            (task) =>
+              task.ownerId !== sid &&
+              !members.some(
+                (member) =>
+                  member.id === task.ownerId && member.kind === 'child' && member.mode === 'continuable',
+              ),
+          )
+          .map((task) => task.subject)
+        return {
+          ok: true,
+          orphans,
+          delegations: history.map((batch) => ({
+            ...batch,
+            items: batch.items.map(({ text, ...row }) => row),
+          })),
+        }
+      }
+      if (input.action === 'recipients') {
+        if (!kernelTarget(this.ctx)) return invalid('当前宿主未提供可指定模型的子代理')
+        return {
+          ok: true,
+          recipients: input.targets.map((target) => {
+            const { key, label } = recipient(this.ctx, target, current.wid)
+            return { key, label }
+          }),
+        }
+      }
       if (input.action === 'find') {
         const words = input.query.toLowerCase().trim().split(/\s+/)
         return {
@@ -913,12 +1005,22 @@ export class Threads {
         for (const [key, g] of this.grants) if (g.expires < now) this.grants.delete(key)
         if (this.grants.size >= 128) return invalid('待发送的委派太多，请稍后再试')
         const token = randomUUID()
-        this.grants.set(token, {
+        const grant = {
+          ...recipient(this.ctx, input, current.wid),
+          workspace: current.wid,
+          copies: input.copies,
           sid,
           expires: now + 30 * 60 * 1000,
           provider: input.provider,
           model: input.model,
-        })
+        }
+        if (input.recipient && input.recipient !== grant.key) return invalid(changed)
+        try {
+          await verify(this.ctx, this.host, grant)
+        } catch (error) {
+          return invalid(error instanceof Error && error.message === restricted ? restricted : changed)
+        }
+        this.grants.set(token, grant)
         return { ok: true, token: '[[bridge-delegate:' + token + ']]' }
       }
       if (this.busy.has(sid) || current.running || current.pending || current.blank)
@@ -1132,6 +1234,23 @@ export class Threads {
         ),
       )
     }
+    const request = input.source.kind === 'user' && 'rpcId' in input.source ? input.source.rpcId : undefined
+    if (request?.startsWith('bridge-summary-')) {
+      const ticket = this.retries.get(request)
+      this.retries.delete(request)
+      const batch = batches(agent).find((b) => b.id === ticket?.batch)
+      if (
+        !batch ||
+        !ticket ||
+        ticket.sid !== agent.id ||
+        batch.summary === 'completed' ||
+        !this.inWorkspace(agent.id, ticket.workspace) ||
+        recipient(this.ctx, selected, ticket.workspace).key !== ticket.key
+      )
+        throw Error('委派回执或汇总目标已变化，请重新选择。')
+      extra.push(summary('仅重试汇总 · 未重新委派', report(batch.items), batch.id))
+      return { extra, input }
+    }
     const delegation = await redeem(
       this.ctx,
       this.host,
@@ -1140,7 +1259,7 @@ export class Threads {
       this.grants,
       AbortSignal.any([signal, this.signal]),
     )
-    if (delegation) extra.push(summary(delegation.label, delegation.result))
+    if (delegation) extra.push(summary(delegation.label, delegation.result, delegation.id))
     return { extra, input: delegation?.message ?? input }
   }
 }

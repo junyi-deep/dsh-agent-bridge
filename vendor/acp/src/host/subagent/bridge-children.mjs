@@ -1,6 +1,6 @@
 // Copied into the bundled ACP host. Only a validated v1 subagent_update grants
 // ownership. A tool name, a message reference or a replay grants no authority.
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { redactSecretText } from '../../domain/observability/redaction.js'
 
 const anchor = 'agent-bridge:children'
@@ -41,7 +41,10 @@ function append(row, block) {
 }
 function add(child, id, role) {
   if (!child.messages.has(id)) {
-    if (child.messages.size >= maximum) child.messages.delete(child.messages.keys().next().value)
+    if (child.messages.size >= maximum) {
+      child.messages.delete(child.messages.keys().next().value)
+      child.partial = true
+    }
     child.messages.set(id, { role, text: '' })
   }
   return child.messages.get(id)
@@ -55,16 +58,25 @@ function visibleMessages(row) {
   for (const msg of row.messages.values()) {
     const last = result.at(-1)
     if (msg.text && last?.text === msg.text && ((last.stream && msg.handback) || (last.handback && msg.stream))) {
-      result[result.length - 1] = { role: 'assistant', text: msg.text }
+      result[result.length - 1] = { role: 'assistant', text: msg.text, handback: true }
     } else result.push(msg)
   }
   return result
+}
+function output(row) {
+  const messages = [...row.messages.values()]
+  return (
+    messages.findLast((m) => m.handback && m.text) ??
+    messages.findLast((m) => m.final && m.text) ??
+    (!row.nativeEvidence && messages.findLast((m) => m.stream && m.text))
+  )
 }
 function prune(detail) {
   // Leave room for the sidecar's own redaction/encoding. Prefer the newest
   // complete messages, never write truncated JSON or grant tokens.
   let result = JSON.stringify(detail)
   while (result.length > 13_000 && detail.messages.length) {
+    detail.partial = true
     detail.messages.shift()
     result = JSON.stringify(detail)
   }
@@ -97,10 +109,13 @@ export function childService(profiles, storage) {
         })
         .catch(() => [])
       const rows = new Map()
+      const observed = new Set()
       for (const activity of saved ?? []) {
         try {
           const row = JSON.parse(activity.rawDetail)
           if (activity.activityId !== 'bridge-child:' + row.id || !Array.isArray(row.messages)) continue
+          if (row.member) observed.add(row.member)
+          delete row.member
           rows.set(row.id, {
             ...row,
             canCancel: false,
@@ -113,12 +128,14 @@ export function childService(profiles, storage) {
       for (const live of childrenOf(profiles, sid)) {
         for (const row of live.list()) {
           const old = rows.get(row.id)
-          if (old && live.historical(row.id)) continue
+          if (observed.has(live.replayMember(row.id))) continue
           if (old && !row.task) row.task = old.task
           rows.set(row.id, row)
         }
       }
-      return [...rows.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, maximum)
+      const all = [...rows.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+      if (all.length && saved?.length >= 200) all[0].historyLimited = true
+      return all
     },
     async cancel(sid, id) {
       const owners = childrenOf(profiles, sid).filter((children) =>
@@ -131,6 +148,8 @@ export function childService(profiles, storage) {
 
 export class ChildSessions {
   rows = new Map()
+  prior = new Map()
+  unlinked = new Map()
   packets = new Map()
   constructor(sid, engine, storage) {
     this.sid = sid
@@ -155,6 +174,8 @@ export class ChildSessions {
       if (active.has(row.state)) row.state = 'interrupted'
       this.save(row)
     }
+    this.unlinked.clear()
+    this.prior.clear()
     this.rows.clear()
     this.packets.clear()
   }
@@ -172,35 +193,55 @@ export class ChildSessions {
       this.save(row)
     }
     this.prompt = undefined
+    // Only discard settled leaves once their observations have been offered to
+    // the projector. Keep each live ancestor even if its own turn has settled.
+    const retained = new Set([...this.rows.values(), ...this.prior.values()].map((row) => row.parent))
+    for (const rows of [this.prior, this.rows]) {
+      for (const [key, row] of rows) {
+        if (rows.size <= maximum) break
+        if (retained.has(row) || !terminal.has(row.state) || row.pending) continue
+        this.save(row)
+        rows.delete(key)
+      }
+    }
   }
   child(sessionId) {
     const row = this.rows.get(sessionId)
-    return row && !row.replay && !row.lifetime.signal.aborted ? row : undefined
+    return row && active.has(row.state) && !row.replay && !row.lifetime.signal.aborted ? row : undefined
   }
   requestRoot(sessionId) {
     return this.child(sessionId) && this.connection?.isTransportAvailable ? this.root : undefined
   }
-  async requesting(sessionId, check) {
+  async requesting(sessionId, check, kind = 'approval') {
     const row = this.child(sessionId)
     if (!row) return await check()
     const current = row.lifetime
     row.pending++
+    row[kind]++
     try {
       return await check()
     } finally {
-      if (row.lifetime === current) row.pending--
+      if (row.lifetime === current) {
+        row.pending--
+        row[kind]--
+      }
     }
   }
-  historical(id) {
-    return [...this.rows.values()].some((row) => row.id === id && row.replay)
+  replayMember(id) {
+    const replay = [...this.rows.values()].find((row) => row.id === id && row.replay)
+    return replay && hash(this.sid, this.root, replay.native)
   }
   canCancel(row) {
-    return Boolean(row.cancel && !row.cancelling && this.child(row.native) && this.connection?.isTransportAvailable)
+    return Boolean(
+      row.cancel && !row.cancelling && this.child(row.native) === row && this.connection?.isTransportAvailable,
+    )
   }
   async cancel(id) {
     const row = [...this.rows.values()].find((child) => child.id === id)
     if (!row || !this.canCancel(row)) return false
     row.cancelling = true
+    row.stopRequested = true
+    this.save(row)
     try {
       await this.connection.cancel(row.native)
       return true
@@ -208,13 +249,17 @@ export class ChildSessions {
       // The notification is not an acknowledgement. Never imply success or
       // retry it against a replacement transport.
       row.cancelling = false
+      this.save(row)
       return false
     }
   }
   snapshot(row) {
     const messages = []
     let budget = 16_000
-    for (const { role, text, status } of visibleMessages(row).reverse()) {
+    const final = output(row)
+    let partial = row.partial
+    for (const { role, text, status, full } of visibleMessages(row).reverse()) {
+      if (full || text.length > Math.min(budget, 4000)) partial = true
       if (budget <= 0) break
       const body = clean(text, Math.min(budget, 4000))
       if (!body) continue
@@ -223,6 +268,24 @@ export class ChildSessions {
     }
     return {
       id: row.id,
+      cycle: row.cycle,
+      ...(partial && { partial: true }),
+      ...(row.pending &&
+        !terminal.has(row.state) && {
+          waitingFor: row.approval && row.question ? 'both' : row.question ? 'question' : 'approval',
+        }),
+      ...(row.stopRequested && { stopRequested: true }),
+      ...(row.state === 'completed' && {
+        body: !final
+          ? 'empty'
+          : final.full || final.text.length > 4000
+            ? 'truncated'
+            : final.handback || final.final
+              ? 'full'
+              : 'preview',
+      }),
+      ...(final?.handback && { returned: true }),
+      ...(row.model && { model: row.model }),
       ...(row.parent && { parentId: row.parent.id }),
       ...(row.projected && { sessionId: row.projected }),
       engine: this.engine,
@@ -236,12 +299,15 @@ export class ChildSessions {
     }
   }
   list() {
-    return [...this.rows.values()].map((row) => this.snapshot(row))
+    return [...this.prior.values(), ...this.rows.values()]
+      .map((row) => this.snapshot(row))
+      .concat([...this.unlinked.values()])
   }
   save(row) {
     if (!this.storage || row.replay) return
     const snapshot = this.snapshot(row)
     snapshot.canCancel = false
+    snapshot.member = hash(this.sid, this.root, row.native)
     const rawDetail = prune(snapshot)
     if (rawDetail === row.saved || rawDetail.length > 13_000) return
     row.saved = rawDetail
@@ -266,30 +332,57 @@ export class ChildSessions {
     const parent = this.rows.get(owner)
     if (!key(native) || native === this.root || native === owner || (owner !== this.root && !parent)) return
     let row = this.rows.get(native)
-    if (row && row.parent !== parent) return
-    if (!row) {
-      if (this.rows.size >= maximum || (parent?.depth ?? 0) >= 16) return
+    const running = active.has(currentState(update.state))
+    const resumed = row && !replay && running && (row.replay || row.lifetime.signal.aborted)
+    if (row && row.parent !== parent && !resumed) return
+    if (!row || resumed) {
+      if ((parent?.depth ?? 0) >= 16) return
+      const cycle = row ? row.cycle + 1 : 0
+      const last = row && !row.replay && [...row.messages].at(-1)
+      const request = last && last[1].role === 'user' && last[0] !== row.taskKey ? last : undefined
+      if (row && !row.replay) {
+        if (request) row.messages.delete(request[0])
+        this.save(row)
+        this.prior.set(row.id, row)
+      }
       row = {
-        id: hash(this.sid, this.root, native),
+        id: hash(this.sid, this.root, native, randomUUID()),
         native,
         parent,
         depth: (parent?.depth ?? 0) + 1,
         startedAt: time,
         state: 'interrupted',
-        messages: new Map(),
+        messages: new Map(request ? [request] : []),
+        task: request?.[1].text,
+        taskKey: request?.[0],
+        title: row?.title,
+        model: row?.model,
         snapshots: new Map(),
         rejections: new Set(),
         lifetime: new AbortController(),
-        cycle: 0,
+        cycle,
         pending: 0,
+        approval: 0,
+        question: 0,
         replay,
       }
       this.rows.set(native, row)
     }
-    // Current state can follow a historical replay. Reasserting an idle
-    // snapshot must not create a second DSH child for a historical answer.
-    const resuming = row.replay && !replay && active.has(currentState(update.state))
-    if (resuming) row.replay = false
+    const evidence = update._meta?.['dsh/child']
+    if (evidence) {
+      row.nativeEvidence = true
+      if (evidence.model) row.model = clean(evidence.model, 180)
+      if (typeof evidence.result === 'string' && evidence.result) {
+        // A collaboration response can repeat the streamed final answer or
+        // supersede earlier progress. Keep only one delivery per execution.
+        const last = [...row.messages.values()].at(-1)
+        const msg = last?.stream && last.text === evidence.result ? last : add(row, 'result', 'assistant')
+        msg.full = evidence.result.length > 32768
+        msg.text = clean(evidence.result, 32768)
+        msg.final = true
+        msg.handback = !!evidence.returned
+      }
+    }
     if (update.title !== undefined) row.title = clean(update.title, 180)
     if (update.description !== undefined) row.description = clean(update.description, 1800)
     if (update.capabilities === null) row.cancel = false
@@ -297,21 +390,6 @@ export class ChildSessions {
       row.cancel = !replay && Boolean(update.capabilities.cancel && typeof update.capabilities.cancel === 'object')
     if (update.state !== undefined) {
       const state = currentState(update.state)
-      if (resuming || (active.has(state) && row.lifetime.signal.aborted)) {
-        row.cycle++
-        row.rejections.clear()
-        row.trace = undefined
-        row.lifetime = new AbortController()
-        row.snapshots.clear()
-        row.projected = undefined
-        row.completion = undefined
-        const history = [...row.messages]
-        const request = !resuming && history.at(-1)?.[1].role === 'user' && history.at(-1)?.[0] !== row.taskKey
-        row.runOffset = history.at(request ? -2 : -1)?.[0]
-        row.taskKey = request ? history.at(-1)[0] : undefined
-        row.task = request ? history.at(-1)[1].text : undefined
-        row.pending = 0
-      }
       row.state = replay && active.has(state) ? 'interrupted' : state
       if (!replay && !row.replay && active.has(row.state))
         row.trace ??= this.traceChild?.(row.id, row.cycle, row.parent?.id)
@@ -383,9 +461,46 @@ export class ChildSessions {
     packet.canonical = canonical
   }
   accept({ sessionId: owner, update }, replay = false, time = Date.now()) {
-    if (!this.connection || (owner !== this.root && !this.rows.has(owner))) return
+    if (!this.connection) return
     const type = update.sessionUpdate
-    if (type === 'subagent_update') return this.announce(owner, update, replay, time)
+    if (replay) {
+      const row = this.rows.get(type === 'subagent_update' ? update.sessionId : owner)
+      if (row && !row.replay) return
+    }
+    if (owner !== this.root && !this.rows.has(owner)) {
+      // A missing ancestor is a display-only observation, never authority
+      // to route child tools, text, permission requests or cancellations.
+      const native = update.sessionId
+      if (
+        type !== 'subagent_update' ||
+        !key(native) ||
+        !key(owner) ||
+        owner === native ||
+        native === this.root ||
+        this.rows.has(native) ||
+        replay
+      )
+        return
+      if (this.unlinked.size >= maximum) this.unlinked.delete(this.unlinked.keys().next().value)
+      this.unlinked.set(native, {
+        id: hash(this.sid, this.root, 'unlinked', owner, native),
+        parentId: hash(this.sid, this.root, 'missing', owner),
+        engine: this.engine,
+        title: clean(update.title, 180),
+        task: '',
+        state: 'interrupted',
+        messages: [],
+        canCancel: false,
+        startedAt: this.unlinked.get(native)?.startedAt ?? time,
+        updatedAt: time,
+        partial: true,
+      })
+      return
+    }
+    if (type === 'subagent_update') {
+      this.unlinked.delete(update.sessionId)
+      return this.announce(owner, update, replay, time)
+    }
     if (type === 'session_message' || type === 'session_message_chunk') return this.message(owner, update, time)
     const row = this.rows.get(owner)
     if (!row) return
@@ -394,16 +509,19 @@ export class ChildSessions {
       const tool = add(row, 'tool:' + row.cycle + ':' + update.toolCallId, 'tool')
       tool.text = clean(update.title || update.name || tool.text, 256) || '工具调用'
       const outcome = row.rejections.has(update.toolCallId) ? 'rejected' : update._meta?.['dsh/outcome']
-      const next = update.status === 'failed' && ['rejected', 'cancelled', 'unknown'].includes(outcome)
-        ? outcome : update.status
+      const next =
+        update.status === 'failed' && ['rejected', 'cancelled', 'unknown'].includes(outcome) ? outcome : update.status
       const known = ['pending', 'in_progress', 'completed', 'failed', 'cancelled', 'rejected', 'unknown']
-      const correction = tool.status === 'unknown' &&
+      const correction =
+        tool.status === 'unknown' &&
         (['completed', 'rejected', 'cancelled'].includes(next) || (next === 'failed' && update.rawOutput != null))
       if (known.includes(next) && (!tool.status || ['pending', 'in_progress'].includes(tool.status) || correction))
         tool.status = next
       if (!replay && !row.replay) {
-        row.trace?.observe({ ...update, sessionUpdate: 'tool_call', status: tool.status },
-          update._meta?.is_mcp_tool_call || update.name?.startsWith('mcp__') ? {} : undefined)
+        row.trace?.observe(
+          { ...update, sessionUpdate: 'tool_call', status: tool.status },
+          update._meta?.is_mcp_tool_call || update.name?.startsWith('mcp__') ? {} : undefined,
+        )
         if (terminal.has(row.state)) this.save(row)
       }
     } else if (type === 'agent_message_chunk' || type === 'user_message_chunk') {
@@ -415,6 +533,10 @@ export class ChildSessions {
       row.model = clean(update.configOptions?.find((item) => item.category === 'model')?.currentValue, 180)
     } else return
     row.updatedAt = time
+    if (row.completion && !replay) {
+      this.save(row)
+      this.scheduleLate()
+    }
   }
   // DSH one-shot transcripts are immutable. Commit terminal results only,
   // after the parent turn's normal binding and durable flush barriers.
@@ -437,14 +559,14 @@ export class ChildSessions {
   /** @returns {import('../../domain/subagent/external-delegation.ts').ExternalDelegationObservation[]} */
   projections(reserve = false) {
     const results = []
-    for (const row of this.rows.values()) {
+    for (const row of [...this.prior.values(), ...this.rows.values()].sort((a, b) => a.depth - b.depth)) {
       if (row.replay || row.state !== 'completed' || !row.completion || row.projected || row.completion.claimed)
         continue
       if (row.parent && !row.parent.projected && !results.some((result) => result.vendorChildId === row.parent.native))
         continue
-      const messages = [...row.messages]
-      const run = messages.slice(messages.findIndex(([id]) => id === row.runOffset) + 1).map(([, msg]) => msg)
-      const result = clean(run.findLast((msg) => (msg.handback || msg.stream) && msg.text)?.text)
+      const run = [...row.messages.values()]
+      const final = output(row)
+      const result = clean(final?.text)
       if (!result) continue
       const snapshot = this.snapshot(row)
       const completion = row.completion
@@ -460,13 +582,16 @@ export class ChildSessions {
           text: clean(run.find((msg) => msg.role === 'user')?.text) || snapshot.task || snapshot.title,
           source: 'vendor-meta',
         },
-        result: { text: result, source: 'verbatim-child-final', completeness: 'final-output' },
+        result:
+          snapshot.body === 'full'
+            ? { text: result, source: 'verbatim-child-final', completeness: 'final-output' }
+            : { text: result, source: 'agent-summary', completeness: 'summary' },
         timing: {
           observedStartedAt: row.startedAt,
           observedCompletedAt: completion.time,
           source: 'client-observed',
         },
-        ...(row.model ? { model: { id: row.model } } : {}),
+        ...(row.model ? { model: { id: row.model, source: 'agent-structured-live' } } : {}),
         depth: row.depth,
         parentProjection: () => row.parent?.projected,
         projected: (sessionId) => {
