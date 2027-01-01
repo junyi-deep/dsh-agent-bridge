@@ -21,6 +21,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 
 const require = createRequire(import.meta.url)
 const deps = process.argv[2]
+const coexist = process.argv.includes('--coexist')
 const teamOnly = process.argv.includes('--team')
 assert(deps, 'Pass an npm prefix with @deepseek-ai/dsh and playwright-core')
 const cli = resolve(deps, 'node_modules/@deepseek-ai/dsh/lib/bin.js')
@@ -308,11 +309,24 @@ validation: try {
         version: '1.0.0',
         type: 'module',
         main: './index.mjs',
-        dsh: { bundle: { patch: './cordis.patch.yml' } },
+        ...(coexist && {
+          exports: { '.': './index.mjs', './client': './client.js', './package.json': './package.json' },
+        }),
+        dsh: {
+          bundle: { patch: './cordis.patch.yml' },
+          ...(coexist && {
+            client: {
+              platform: 'web',
+              immediately: true,
+              inject: ['@deepseek-ai/dsh-client-ui-conversation'],
+            },
+          }),
+        },
       }),
     )
     writeFileSync(join(dir, 'cordis.patch.yml'), stringify([{ insert: [{ id: name, name, config: {} }] }]))
     copyFileSync(resolve('test/fixtures/web-observer.mjs'), join(dir, 'index.mjs'))
+    if (coexist) copyFileSync(resolve('test/fixtures/web-coexistence.js'), join(dir, 'client.js'))
     execFileSync('tar', ['-czf', 'observer.tgz', 'package'], { cwd: root })
     install(join(root, 'observer.tgz'))
     mkdirSync(join(root, 'node_modules'))
@@ -329,6 +343,108 @@ validation: try {
     }
     await start()
     await sessionReady()
+    if (coexist) {
+      for (let i = 0; i < 2; i++) {
+        await page.getByText('Independent model', { exact: true }).waitFor()
+        await page.getByText('Independent permission', { exact: true }).waitFor()
+        await page.getByText('Third-party context', { exact: true }).waitFor()
+        assert.equal(await page.locator('button[aria-label^="选择内核，"]').count(), 0)
+        await page.keyboard.press('Alt+j')
+        await modelTrigger().waitFor()
+        if (!i) await page.keyboard.press('Alt+j')
+      }
+      assert.deepEqual(errors, [])
+      console.log('Independent controls, third-party usage and automatic restoration verified.')
+      await openKernels()
+      const codex = () => page.locator('[data-kernel="codex"]')
+      await codex().getByText('已登录', { exact: true }).waitFor()
+      await codex().getByRole('button', { name: 'Codex', exact: true }).click()
+      await button('添加账号').click()
+      await page.getByLabel('账号名称', { exact: true }).fill('Lifecycle')
+      await button('登录后设为默认').click()
+      await codex().getByText('当前账号 · Lifecycle', { exact: true }).waitFor()
+      await page
+        .locator('[data-kernel="opencode"]')
+        .getByRole('button', { name: 'OpenCode', exact: true })
+        .click()
+      await button('禁用内核').click()
+      await page.getByText('已禁用', { exact: true }).waitFor()
+      await closeSettings()
+      await button('新建会话').click()
+      const target = await selectGroup(await openModels(), 'Lifecycle')
+      await selectedProvider(target)
+      const submitOnce = async (n) => {
+        await page.locator('[contenteditable=true]:visible').last().click()
+        await page.keyboard.insertText('Lifecycle-' + n)
+        await page.keyboard.press('Enter')
+        await page
+          .getByText(/^Web-reply-/)
+          .nth(n - 1)
+          .waitFor()
+        await button('停止生成').waitFor({ state: 'hidden' })
+        assert.equal(requests().length, n)
+        return requests().at(-1)
+      }
+      await page.keyboard.press('Alt+j')
+      await page.getByText('Independent permission', { exact: true }).waitFor()
+      await button('引用会话与查看时间线').click()
+      const details = page.getByRole('dialog', { name: '引用会话', exact: true })
+      await details.locator('button[aria-label^="选择内核，"]').waitFor()
+      await details.getByRole('button', { name: '权限', exact: true }).click()
+      await button('工作区编辑').click()
+      await button('仅覆盖当前会话').click()
+      await page.getByRole('dialog', { name: '权限' }).waitFor({ state: 'hidden' })
+      if (await details.isVisible()) await button('关闭会话面板').click()
+      const first = await submitOnce(1)
+      assert.equal(first.sandbox.type, 'workspaceWrite')
+      const sessionId = read(join(dsh, 'events.jsonl')).find((e) => e.type === 'turn/start')?.sessionId
+      assert(sessionId)
+      const reopen = async () => {
+        await sessionReady()
+        const row = page.locator('[data-row-key="session:' + sessionId + '"]').first()
+        await row.click({ timeout: 2000 }).catch(async (error) => {
+          if (!(await page.getByText('开始使用', { exact: true }).isVisible())) throw error
+          await page.keyboard.press('Escape')
+          await row.click()
+        })
+        await page
+          .getByText(/^Web-reply-/)
+          .first()
+          .waitFor()
+      }
+      await stop()
+      plugin('remove', 'dsh-agent-bridge')
+      await start()
+      await reopen()
+      await page.getByText('Third-party context', { exact: true }).waitFor()
+      assert.equal(requests().length, 1)
+      await stop()
+      install(local)
+      await start()
+      await reopen()
+      await page.getByText('Independent permission', { exact: true }).waitFor()
+      await page.keyboard.press('Alt+j')
+      await selectedProvider(target)
+      await openKernels()
+      await codex().getByText('已登录', { exact: true }).waitFor()
+      await codex().getByRole('button', { name: 'Codex', exact: true }).click()
+      await codex().getByText('当前账号 · Lifecycle', { exact: true }).waitFor()
+      await page.getByText('已禁用', { exact: true }).waitFor()
+      assert.equal(requests().length, 1)
+      await closeSettings()
+      const second = await submitOnce(2)
+      assert.equal(second.threadId, first.threadId)
+      assert.equal(second.account, first.account)
+      assert.equal(second.sandbox.type, 'workspaceWrite')
+      assert.deepEqual(errors, [])
+      await button('插件').click()
+      await button('dsh-agent-bridge').click()
+      await page.getByText(/会话运行中 0 · 排队 0 · 后台成员 0 · 管理操作 0/).waitFor()
+      console.log(
+        'Same package reinstall preserved disabled choice, visible history, account, permission preference and thread.',
+      )
+      break validation
+    }
     await openKernels()
     const codexRow = () => page.locator('[data-kernel="codex"]')
     await codexRow().getByText('已登录', { exact: true }).waitFor()

@@ -39,14 +39,17 @@ export function ClaudeUsagePanel({
   return (
     <div className="sab-claude-usage">
       {usage ? (
-        <dl>
-          {fields.map(([key, label]) => (
-            <div key={key}>
-              <dt>{label}</dt>
-              <dd>{usage[key].toLocaleString()} tok</dd>
-            </div>
-          ))}
-        </dl>
+        <>
+          <small>本机 Claude Code 记录 · 其他插件可能采用不同的统计范围</small>
+          <dl>
+            {fields.map(([key, label]) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>{usage[key].toLocaleString()} tok</dd>
+              </div>
+            ))}
+          </dl>
+        </>
       ) : usage === null ? (
         '当前 Claude Code 会话暂无可核实的用量记录'
       ) : (

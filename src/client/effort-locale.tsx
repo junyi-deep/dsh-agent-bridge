@@ -6,6 +6,7 @@ import type { ModelSelectInjected } from '@deepseek-ai/dsh-client-ui-model-selec
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { useComposerEntry } from './client-state.ts'
 import { effortLabels, managedCaption } from './effort-labels.ts'
 import { acpWarningRows } from './model-warnings.ts'
 
@@ -185,9 +186,17 @@ export function installEffortLocale(ctx: Context) {
       scope.slots.register(
         { name: slot, id: 'bridge-effort-labels' },
         function EffortLocale({ sessionId }: PropsRuntime<typeof slot>) {
+          const entry = useComposerEntry(scope, 'conversation.input.model')
           const marker = useRef<HTMLSpanElement>(null)
           const [{ buttons, revision }, setButtons] = useState({ buttons: [] as HTMLElement[], revision: 0 })
           useLayoutEffect(() => {
+            if (
+              entry?.registrant !== 'acp-member-model-picker' &&
+              entry?.module !== '@deepseek-ai/dsh-client-ui-model-selection'
+            ) {
+              setButtons((old) => (old.buttons.length ? { buttons: [], revision: old.revision + 1 } : old))
+              return
+            }
             const picker = marker.current
               ?.closest('[data-composer-card]')
               ?.querySelector('[data-slot="conversation.input.model"]')
@@ -200,7 +209,7 @@ export function installEffortLocale(ctx: Context) {
                   : { buttons: next, revision: old.revision + 1 },
               ),
             )
-          }, [sessionId])
+          }, [sessionId, entry])
           return (
             <>
               <span hidden ref={marker} />

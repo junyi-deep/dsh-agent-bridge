@@ -135,6 +135,15 @@ const row = z.strictObject({
 })
 export type ManagerRow = z.infer<typeof row>
 export const managerView = z.strictObject({
+  activity: z
+    .strictObject({
+      revision: z.string().regex(/^[a-f0-9]{64}$/),
+      running: z.int().nonnegative(),
+      queued: z.int().nonnegative(),
+      jobs: z.int().nonnegative(),
+      members: z.int().nonnegative(),
+    })
+    .optional(),
   disabledCustom: z.array(z.strictObject({ id: z.string(), name: z.string() })).optional(),
   discovering: z.boolean().optional(),
   rows: z.array(row).max(5),

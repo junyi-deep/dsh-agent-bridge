@@ -68,7 +68,7 @@ export function kernelRuntime(
 type Capability = { model?: string; permissions: 'unknown' | 'readable'; catalog: boolean }
 type Candidate = Capability & { route: ManagerRow['route']; elapsedMs: number; version: string }
 type Action = NonNullable<ManagerRow['busy']>
-type Job = { action: Action; stop: AbortController }
+type Job = { action: Action; stop: AbortController; completion?: Promise<void> }
 type Report = Partial<Pick<ManagerRow, 'auth' | 'network' | 'version' | 'detail' | 'checkingAccount'>> & {
   blocked?: boolean
   recheck?: boolean
@@ -209,6 +209,7 @@ export class KernelManager {
   private readonly results = new Map<KernelId, Report>()
   private disposed = false
   private readonly stop = new AbortController()
+  waitForIdle?: (kernel: KernelId, signal: AbortSignal) => Promise<void>
   beforePublish?: (kernel: KernelId) => void
   onChanged?: () => void
   onReady?: (provider: string) => void
@@ -505,12 +506,17 @@ export class KernelManager {
     }
   }
 
+  activeJobs() {
+    return [...this.jobs.values()].map((job) => job.stop)
+  }
+
   async dispose() {
     this.disposed = true
     this.stop.abort()
     for (const job of this.jobs.values()) job.stop.abort()
     // A cancelled CLI (or its Windows launcher) can still hold the profile
     // open until its pipes close. Finish teardown before the next mount.
+    await Promise.allSettled([...this.jobs.values()].map((job) => job.completion))
     await Promise.allSettled(this.discoveries.values())
     await Promise.allSettled(this.probes)
   }
@@ -709,6 +715,14 @@ export class KernelManager {
       stop: { signal },
     } = job
     if (action === 'install' || action === 'update' || action === 'rollback' || action === 'uninstall') {
+      if (action === 'update' && this.waitForIdle) {
+        report.detail = '任务、审批和队列空闲后自动更新，可取消等待。'
+        await this.waitForIdle(kernel, signal)
+        signal.throwIfAborted()
+        if (this.revision(kernel) !== report.revision)
+          throw new ManagerError('安装或配置已变化，请重新检查。')
+        delete report.detail
+      }
       const note = await changeInstallation(
         this.root,
         kernel,
@@ -719,6 +733,7 @@ export class KernelManager {
         receipt,
         async (bin) => {
           if (!this.verifyConnection) throw new ManagerError('连接服务尚未就绪。')
+          if (action === 'update') await this.waitForIdle?.(kernel, signal)
           const routes = new Set([
             state.route,
             ...configuredProfiles(this.read(), kernel).map((p) => p.route),
@@ -909,7 +924,7 @@ export class KernelManager {
     report.bin = this.executable(kernel)
     this.results.set(kernel, report)
     this.reports.set(kernel + '/' + id, report)
-    void this.execute(kernel, job, report, receipt, { ...state, active: id })
+    job.completion = this.execute(kernel, job, report, receipt, { ...state, active: id })
       .then(async () => {
         const key = kernel + '/' + id
         if (
