@@ -317,3 +317,54 @@ test('permission display rechecks changes reported by the live kernel and stops 
   mode = ''
   assert.equal(service.read(scope).state, 'unverified')
 })
+
+test('first elevation after reconnect cannot follow a different or lost login', async () => {
+  const { KernelPermissions } = await import('../src/host/kernel-permissions.ts')
+  const scope = {
+    sid: 's',
+    provider: 'acp-codex',
+    kernel: 'codex',
+    account: 'a',
+    workspace: 'w',
+    environment: 'local',
+    cwd: '/w',
+  } as const
+  const choice = { sandbox: 'dangerFullAccess' } as const
+  for (const identity of ['another', undefined]) {
+    const rows = new Map()
+    const service = new KernelPermissions({
+      get: (key) => rows.get(key),
+      put: async (key, value) => {
+        rows.set(key, value)
+      },
+    })
+    const before = () => ({ identity: 'original', actual: { sandbox: 'readOnly' } })
+    await service.prepare(scope, { read: before, apply: async () => before() })
+    await service.set(scope, {
+      scope: 'session',
+      choice,
+      revision: service.read(scope).revision,
+      confirm: true,
+    })
+    const read = () => ({ identity, actual: { approval: 'on-request', ...choice } })
+    const applied: unknown[] = []
+    const boundary = {
+      read,
+      apply: async (request: unknown) => {
+        applied.push(request)
+        return read()
+      },
+    }
+    await assert.rejects(service.prepare(scope, boundary), /Reconfirm/)
+    assert.deepEqual(applied, [])
+    assert.equal(service.read(scope).state, 'confirm')
+    await service.set(scope, {
+      scope: 'session',
+      choice,
+      revision: service.read(scope).revision,
+      confirm: true,
+    })
+    await service.prepare(scope, boundary)
+    assert.deepEqual(applied, [choice])
+  }
+})

@@ -186,6 +186,7 @@ export class CodexSession extends NativeSession {
   private streamed = new Set<string>()
   private tools = new Map<string, ToolCall>()
   private lastMessage?: string
+  private accountChanged = false
   private accountMatches = false
   private compactItem?: string
   private baselineTokens?: number
@@ -230,7 +231,9 @@ export class CodexSession extends NativeSession {
     if (cursor && history.at(-1)?.id !== cursor) throw failed()
     this.baseline = { approvalPolicy: response.approvalPolicy, sandboxPolicy: response.sandbox }
     this.observeSettings(this.baseline)
+    this.accountChanged = false
     const identity = await this.pipe.rpc('account/read', { refreshToken: false }).catch(() => undefined)
+    if (this.accountChanged) throw failed()
     if (identifier(identity?.userId) && identifier(identity?.workspaceRouting?.chatgptAccountId))
       this.identity = createHash('sha256')
         .update(
@@ -377,7 +380,7 @@ export class CodexSession extends NativeSession {
   }
   async steer(blocks: ContentBlock[], dispatch: () => void | false) {
     const expectedTurnId = this.turns.get(this.id)
-    if (!this.turn || this.turn.controller.signal.aborted || this.turn.compact || !expectedTurnId || this.requests.size) return 'promptRequired' as const
+    if (this.accountChanged || !this.turn || this.turn.controller.signal.aborted || this.turn.compact || !expectedTurnId || this.requests.size) return 'promptRequired' as const
     const input = this.inputs(blocks)
     if (dispatch() === false) return 'promptRequired' as const
     const receipt = await this.pipe.rpc('turn/steer', { threadId: this.id, expectedTurnId, input })
@@ -385,6 +388,7 @@ export class CodexSession extends NativeSession {
     return 'injected' as const
   }
   protected async start(blocks: ContentBlock[]) {
+    if (this.accountChanged) return this.blocked('auth')
     const threadId = this.id
     this.lastMessage = undefined
     this.streamed.clear()
@@ -428,7 +432,7 @@ export class CodexSession extends NativeSession {
     return this.owns(p.threadId) && identifier(p.turnId) && this.turns.get(p.threadId) === p.turnId
   }
   private async approval(method: string, p: Packet, signal: AbortSignal) {
-    const current = this.current(p) && !!this.turn
+    const current = !this.accountChanged && this.current(p) && !!this.turn
     const id = p.itemId
     if (method === 'item/permissions/requestApproval') {
       const denied = { permissions: {}, scope: 'turn' }
@@ -731,7 +735,12 @@ export class CodexSession extends NativeSession {
       (m.method === 'skills/changed' || (id === this.id && m.method === 'mcpServer/startupStatus/updated'))
     )
       this.catalog(this.launch.cwd)
-    if (m.method === 'account/updated') this.identity = undefined
+    if (m.method === 'account/updated') {
+      this.accountChanged = true
+      this.identity = undefined
+      this.accountMatches = false
+      for (const pending of this.requests.values()) pending.cancel.abort('expired')
+    }
     if (this.accountMatches && m.method === 'account/rateLimits/updated' && p.rateLimits?.limitId === 'codex')
       this.limits(items([p.rateLimits.primary, p.rateLimits.secondary]))
     if (m.method === 'serverRequest/resolved') {

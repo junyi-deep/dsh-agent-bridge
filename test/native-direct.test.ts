@@ -242,6 +242,10 @@ async function launch(t: TestContext, kernel: 'claude' | 'codex', peer = fixture
       return { action: 'accept', content: { q0: kernel === 'claude' ? ['Red', 'Blue'] : 'Red' } }
     },
     async onPermissionRequest(params, signal) {
+      if (answer === 'grant-session' && signal) {
+        signal.addEventListener('abort', () => reasons.push(signal.reason), { once: true })
+        await new Promise((resolve) => setTimeout(resolve, 35))
+      }
       if (answer === 'withdraw' && signal) {
         await new Promise<void>((resolve) =>
           signal.addEventListener(
@@ -708,6 +712,27 @@ test('Claude counts only disjoint complete parent messages, excluding repeated b
   )
   await prompt('allow')
   assert.ok(notices.some((n) => (n.update._meta?.['dsh/resources'] as any)?.consumption?.turn === 25))
+})
+
+test('an account update expires the open card and rejects new grants on the old Codex turn', async (t) => {
+  const peer = fixture
+    .replace("        continue\n      }\n      if(input.startsWith('grant-'))", `
+        event('account/updated',{})
+        emit({id:'after',method:'item/commandExecution/requestApproval',params:{
+          threadId:id,turnId:'turn',itemId:'tool',command:'fixture'
+        }})
+        continue
+      }
+      if(input.startsWith('grant-'))`)
+    .replace("} else if(m.id==='command-request'){", `
+    } else if(m.id==='after'){
+      assert.equal(m.result.decision, 'decline')
+    } else if(m.id==='command-request'){`)
+    .replace("input==='malformed-command'?'decline':'acceptForSession'", "'decline'")
+  const { prompt, requests, reasons } = await launch(t, 'codex', peer)
+  assert.equal((await prompt('grant-command')).stopReason, 'end_turn')
+  assert.equal(requests.length, 1)
+  assert.deepEqual(reasons, ['expired'])
 })
 
 test('native quota appears only for a verified identity and is invalidated on account change', async (t) => {
