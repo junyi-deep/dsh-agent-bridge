@@ -338,6 +338,7 @@ export interface AcpProfileRuntime {
   readonly inputImageSupported?: boolean | undefined
   readonly protocolVersion?: number | undefined
   /** Latest ACP session-scoped configuration used for configuration convergence. */
+  nativeAccess?: AcpSessionRuntime['nativeAccess']
   readonly configOptions?: readonly acp.SessionConfigOption[] | undefined
   readonly currentModeId?: string | undefined
   readonly modes?: acp.SessionModeState | undefined
@@ -2075,6 +2076,14 @@ export class AcpProfileAdapter extends LlmAdapter {
       }
       const runtimeCwd = self.canonicalCwd(session?.workingDirectory)
       self.assertLocalWorkingDirectory(runtimeCwd)
+      const permissions = profile.nativeKernel && session?.header?.origin !== 'subagent'
+        ? self.hostRoot?.get('agentBridgePermissions', false) : undefined
+      const existing = self.runtimes.get(runtimeKey)
+      if (profile.nativeKernel === 'claude' && permissions && existing?.acpSessionId && !existing.isBusy &&
+        !existing.hasPendingHostCalls?.() && !existing.hostSettlementPending &&
+        existing.nativeAccess?.()?.read().bypassAvailable !== permissions.bypass(sessionKey, options.provider, runtimeCwd)) {
+        await self.releaseRuntime(runtimeKey, existing)
+      }
       let runtime = self.runtimes.get(runtimeKey) ?? self.createRuntime(sessionKey, profile, runtimeCwd)
       if (self.replacedBindingKeys.has(runtime)) verifiedLaunch ??= self.runtimeBindings.get(runtime)
       const previousOwner = self.runtimeOwners.get(runtime)
@@ -3004,6 +3013,7 @@ export class AcpProfileAdapter extends LlmAdapter {
           !pendingFirstOptions && self.sessionControls.needsModeRestore(sessionKey, bindingForModeRestore)
         let managedDispatch: ManagedDispatchReceipt | undefined
         let verifyDispatchModel: (() => void) | undefined
+        let verifyPermissions: (() => boolean) | undefined
         let verifyFirstOptions: (() => void) | undefined
         let verifyMemberMode: (() => void) | undefined
         try {
@@ -3139,6 +3149,20 @@ export class AcpProfileAdapter extends LlmAdapter {
               await self.bridgeWorkflows.apply(session, runtime, admissionProof?.turn, options.signal)
             } finally {
               self.controlsChanged?.(sessionKey)
+            }
+          }
+          if (permissions) {
+            const boundary = runtime.nativeAccess?.(options.signal)
+            if (!boundary) throw preselectionUnavailable()
+            try {
+              verifyPermissions = await permissions.prepare(sessionKey, options.provider, runtimeCwd, boundary)
+            } catch {
+              throw LlmError.fromFailure({
+                code: 'BRIDGE_PERMISSION_UNCONFIRMED',
+                message: hostLocale(self.hostRoot)?.startsWith('zh')
+                  ? '内核未核实权限，消息未发送。请打开输入框的内核权限，核对账号、工作区与实际权限。'
+                  : 'Message not sent. Check the kernel permissions, account and workspace in the composer.',
+              })
             }
           }
           await self.persistRuntimeSnapshot(sessionKey, runtime)
@@ -3716,6 +3740,7 @@ export class AcpProfileAdapter extends LlmAdapter {
             ...(self.executionHost() === 'local' ||
             references ||
             verifyDispatchModel ||
+            verifyPermissions ||
             verifyFirstOptions ||
             verifyMemberMode ||
             imFence ||
@@ -3742,6 +3767,7 @@ export class AcpProfileAdapter extends LlmAdapter {
                     verifyTransferLocation(true)
                     verifyImContinuation()
                     verifyDispatchModel?.()
+                    if (verifyPermissions && !verifyPermissions()) throw new AcpPromptNotDispatchedError()
                     verifyFirstOptions?.()
                     try {
                       verifyMemberMode?.()
@@ -5596,7 +5622,15 @@ export class AcpProfileAdapter extends LlmAdapter {
             },
           }),
       config: profile,
-      subprocess: processSeam,
+      subprocess: profile.nativeKernel && processSeam.nativeDriver ? {
+        ...processSeam,
+        nativeDriver: (kernel, launch, env) => processSeam.nativeDriver!(kernel, {
+          ...launch,
+          zh: hostLocale(this.hostRoot)?.startsWith('zh') === true,
+          allowBypass: kernel === 'claude' && session?.header?.origin !== 'subagent' &&
+            this.hostRoot?.get('agentBridgePermissions', false)?.bypass(sessionId, provider, cwd) === true,
+        }, env),
+      } : processSeam,
       ...(this.hostRoot !== undefined &&
       this.sidecar !== undefined &&
       isAgyPreToolUseCandidate([profile.command, ...profile.args])

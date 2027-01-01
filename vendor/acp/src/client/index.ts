@@ -829,7 +829,7 @@ async function registerUi(ctx: ClientContext): Promise<void> {
       AccountPlanControl,
     ),
   )
-  installNativePermissionControl(ctx, managedRoutes, defaults, () => feedback.report('agent-permission-mode'))
+  installNativePermissionControl(ctx, managedRoutes, defaults)
   ctx.slots.inject('conversation.input.left', () =>
     ctx.slots.register(
       {

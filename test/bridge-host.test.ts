@@ -82,7 +82,10 @@ async function fixture(t: TestContext, order: Plugin[]) {
       ],
       archivedSessionIds: [],
     },
-    llm: { listProviders: () => [{ id: 'dsh' }, { id: 'acp-claude' }], listModels: async () => [{ id: 'test' }] },
+    llm: {
+      listProviders: () => [{ id: 'dsh' }, { id: 'acp-claude' }],
+      listModels: async () => [{ id: 'test' }],
+    },
     agentDefaultModel: { currentSelection: () => model },
     agents: { get: () => undefined },
   }
@@ -96,7 +99,9 @@ async function fixture(t: TestContext, order: Plugin[]) {
     for (const close of closers.values()) await close()
   })
   for (const id of order) {
-    const fiber = ctx.plugin(entries[id], { agents: { claude: { name: 'Claude Code', command: 'claude-agent-acp' } } })
+    const fiber = ctx.plugin(entries[id], {
+      agents: { claude: { name: 'Claude Code', command: 'claude-agent-acp' } },
+    })
     await fiber
     closers.set(id, async () => {
       closers.delete(id)
@@ -154,7 +159,7 @@ test('Bridge owns the command, history, delegation and session binding paths', a
   const { ctx, tools, domains, registrations, enter, disableOwner } = await fixture(t, ['bridge'])
   assert.deepEqual([...registrations], [bridgeRpc.bundleName])
   assert.deepEqual([...tools], ['agent_bridge_history'])
-  assert.deepEqual([...domains], ['agent_bridge_context', 'agent_bridge_threads'])
+  assert.deepEqual([...domains], ['agent_bridge_permissions', 'agent_bridge_context', 'agent_bridge_threads'])
   const api = ctx.agentBridgeRemote
   const info = await api.snapshot()
   snapshot.parse(info)
@@ -253,10 +258,53 @@ test('wire descriptor names, namespaces and service keys cannot overlap', () => 
     'hostVersion',
     'live',
     'manage',
+    'permissions',
     'scanAgents',
     'session',
     'setDefault',
     'snapshot',
     'threads',
   ])
+})
+
+test('owner can stage a restriction on a blank session, a branch follows its own policy and a pending change can stop the task', async (t) => {
+  const { ctx, disableOwner } = await fixture(t, ['bridge'])
+  const provider = 'acp-codex'
+  let stopped = 0
+  let status = 'idle'
+  ctx.agents.get = (() => ({
+    get status() {
+      return status
+    },
+    cancel: () => stopped++,
+    model: { current: () => ({ provider }) },
+    session: { header: { origin: 'user', cwd: '/work' } },
+  })) as unknown as typeof ctx.agents.get
+  ctx.bridgeProfiles.lookup = () => ({
+    id: 'codex',
+    provider,
+    kernel: 'codex',
+    route: 'native',
+    account: 'default',
+    available: true,
+    accountProvider: 'default',
+    persistent: false,
+  })
+  const api = ctx.agentBridgeRemote
+  const request = { sid: 'lead', provider }
+  const initial = await api.permissions(request)
+  assert.ok(initial)
+  const change = {
+    scope: 'session',
+    choice: { approval: 'untrusted', sandbox: 'readOnly' },
+    revision: initial.revision,
+  } as const
+  const saved = await api.permissions({ ...request, change })
+  assert.deepEqual(saved?.requested, change.choice)
+  assert.deepEqual((await api.permissions({ ...request, sid: 'source' }))?.requested, {})
+  status = 'running'
+  await api.permissions({ ...request, change: { ...change, revision: saved!.revision, stop: true } })
+  assert.equal(stopped, 1)
+  disableOwner()
+  await assert.rejects(api.permissions(request), /owner required/)
 })

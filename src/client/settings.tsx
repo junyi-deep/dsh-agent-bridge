@@ -1,3 +1,5 @@
+import { ReviewSettings } from './review-settings.tsx'
+import { PermissionDefaults } from './kernel-permissions.tsx'
 import type { AgentForm } from './custom-agents.tsx'
 import { Management } from './management.tsx'
 import { Action } from './action.tsx'
@@ -23,6 +25,7 @@ import {
 } from './kernels.ts'
 
 export type SettingsProps = {
+  zh?: boolean
   form?: AgentForm
   revision: number
   remote: BridgeRemote
@@ -31,7 +34,7 @@ export type SettingsProps = {
   catalog: () => Promise<RemoteResult<ModelCatalog>>
 }
 
-export function Settings({ form, remote, adapter, subscribe, catalog, revision }: SettingsProps) {
+export function Settings({ zh = false, form, remote, adapter, subscribe, catalog, revision }: SettingsProps) {
   const acp = useSyncExternalStore(subscribe, adapter)
   const [data, setData] = useState<ModelCatalog>()
   const [agents, setAgents] = useState<Health[]>()
@@ -211,6 +214,9 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
           {activity === 'saving' ? '保存中…' : '保存'}
         </Action>
       </div>
+      {group && ['claude', 'codex'].includes(engine(group.id)) && (
+        <PermissionDefaults remote={remote} provider={group.id} zh={zh} />
+      )}
       <p>与 DSH 共用默认模型，已绑定的会话保持原内核。</p>
       <div className="sab-health-heading">
         <h3>内核管理</h3>
@@ -231,6 +237,7 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
         {note}
       </div>
       <Management form={form} remote={remote} agents={agents} refresh={load} revision={revision + changes} />
+      {form && <ReviewSettings form={form} adapter={acp} agents={agents} zh={zh} />}
       <h3>宿主与已注册配置</h3>
       {agentRows(data?.groups ?? [], agents, !!acp, version)
         .filter(

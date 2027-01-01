@@ -471,19 +471,30 @@ test('a restored direct profile registers an exact ordinary fork without consumi
     registerNativeFork: (dshSessionId: string, sourceSessionId: string, atSeq: number) =>
       registerNativeFork(registrar, f.store, { dshSessionId, sourceSessionId, atSeq }),
   }
+  const childSession = { preset: 'danger-full-access' }
+  const permissions = {
+    defaultPreset: 'read-only',
+    current: (s: typeof childSession) => s.preset,
+    set: (s: typeof childSession, preset: string) => {
+      s.preset = preset
+    },
+  }
   const host = {
-    agent: async (id: string) => (id === sid ? f.agent : { model: { current: () => target } }),
+    agent: async (id: string) =>
+      id === sid ? f.agent : { session: childSession, model: { current: () => target } },
   } as unknown as NativeHost
   const ctx = {
     get: (key: string) =>
-      key === 'bridgeAcp'
-        ? journal
-        : key === 'bridgeProfiles'
-          ? {
-              commandScope: () => ({ kernel: 'codex' }),
-              lookup: () => ({ kernel: 'codex', account: 'default', available: true }),
-            }
-          : undefined,
+      key === 'permissionPresets'
+        ? permissions
+        : key === 'bridgeAcp'
+          ? journal
+          : key === 'bridgeProfiles'
+            ? {
+                commandScope: () => ({ kernel: 'codex' }),
+                lookup: () => ({ kernel: 'codex', account: 'default', available: true }),
+              }
+            : undefined,
     workspaceRegistry: { list: () => [{ id: workspaceId, sessionIds }], archivedSessionIds: [] },
     sessionController: {
       fork: async ({ atSeq }: { atSeq: number }) => {
@@ -504,6 +515,7 @@ test('a restored direct profile registers an exact ordinary fork without consumi
   })
   const result = await threads.run({ action: 'fork', sid, through })
   assert.equal(result.sid, child, result.note)
+  assert.equal(childSession.preset, 'read-only')
   assert.doesNotMatch(JSON.stringify(seed), /after cut/)
   assert.equal(links.get(child).provider, target.provider)
   assert.deepEqual(await f.store.readNativeFork(child), {

@@ -894,6 +894,8 @@ export function createAcpNativePermissionHandler(
       decisionVia: NonNullable<AcpPermissionDecidedAuditData['decisionVia']> = 'native-question',
       writeFailure: 'cancel' | 'ask' = 'cancel',
     ): Promise<acp.RequestPermissionResponse> => {
+      if (signal?.aborted && ['replaced','withdrawn','expired'].includes(signal.reason))
+        init = { outcome: 'cancelled', note: signal.reason }
       const ok = await append(
         createPermissionDecidedAudit({
           requestId: id,

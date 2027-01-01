@@ -1,4 +1,10 @@
 import {
+  permissionRequest,
+  accessView,
+  type PermissionRequest,
+  type AccessView,
+} from './kernel-permissions.ts'
+import {
   expectedManagerState,
   managerRequest,
   managerView,
@@ -52,6 +58,7 @@ const claudeUsage = z.strictObject({
 export type ClaudeUsage = z.infer<typeof claudeUsage>
 export interface BridgeRemote {
   manage(input: Manage, signal?: AbortSignal): Promise<RemoteResult<ManagerView>>
+  permissions(input: PermissionRequest, signal?: AbortSignal): Promise<RemoteResult<AccessView | null>>
   session(input: SessionRequest, signal?: AbortSignal): Promise<RemoteResult<SessionView | null>>
   live(input: LiveRequest, signal?: AbortSignal): Promise<RemoteResult<LiveResponse>>
   claudeUsage(input: { sid: string }, signal?: AbortSignal): Promise<RemoteResult<ClaudeUsage | null>>
@@ -72,6 +79,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   }
   interface TypertRemoteMap {
     'agentBridge/manage': BridgeRemote['manage']
+    'agentBridge/permissions': BridgeRemote['permissions']
     'agentBridge/session': BridgeRemote['session']
     'agentBridge/live': BridgeRemote['live']
     'agentBridge/threads': BridgeRemote['threads']
@@ -115,6 +123,7 @@ export const contribution: TypertRemoteContribution = {
       ]),
       managerView,
     ),
+    method('permissions', permissionRequest, accessView.nullable()),
     method('session', sessionRequest, sessionView.nullable()),
     method('live', liveRequest, liveResponse),
     method('threads', threadsRequest, threadsResult),

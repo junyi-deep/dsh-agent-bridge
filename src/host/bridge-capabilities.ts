@@ -65,7 +65,14 @@ export async function auditTurn(
         e.summaryCode === 'permission.pre-tool-denied'
       )
         return 'failed'
-      if (e.status === 'cancelled' || e.summaryCode === 'permission.decision-withdrawn') return 'cancelled'
+      if (e.status === 'replaced') continue
+      if (
+        e.status === 'withdrawn' ||
+        e.status === 'expired' ||
+        e.status === 'cancelled' ||
+        e.summaryCode === 'permission.decision-withdrawn'
+      )
+        return 'cancelled'
     }
     if (!page.hasMore || page.entries.some((e) => e.time < from)) return 'verified'
     if (page.nextCursor === null || page.nextCursor >= (beforeSeq ?? Infinity)) break

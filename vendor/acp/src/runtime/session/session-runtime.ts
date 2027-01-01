@@ -495,6 +495,28 @@ export class AcpSessionRuntime {
   get agentInfo(): acp.Implementation | null | undefined {
     return this.connection?.agentInfo
   }
+  private nativeApprovals?: AbortController
+  nativeAccess(signal?: AbortSignal) {
+    const connection = this.connection
+    const id = this.sessionId
+    if (!id || !connection?.nativePermissions || !connection.applyNativePermissions) return
+    const approvals = new AbortController()
+    const read = () => {
+      if (!connection.isTransportAvailable || connection !== this.connection || id !== this.sessionId)
+        throw new Error('Kernel permission connection changed')
+      return connection.nativePermissions!(id)
+    }
+    return {
+      read,
+      approvals,
+      apply: async (choice: import('./native-driver.ts').NativeAccess) => {
+        read()
+        this.nativeApprovals = approvals
+        await connection.applyNativePermissions!(id, choice, signal ? { signal } : {})
+        return read()
+      },
+    }
+  }
   get approvalReviewConnection() {
     const connection = this.connection
     if (!this.sessionId || !connection?.isTransportAvailable || this.connectionAbort?.signal.aborted) return undefined
@@ -1741,6 +1763,7 @@ export class AcpSessionRuntime {
                 // A conflicting target is unsafe to present as well as to approve
                 // automatically. The lease also captures forms with extra wording.
                 const captured = targetSignal !== undefined || hostToolName !== undefined
+                if (captured && this.nativeApprovals) signal = AbortSignal.any([signal, this.nativeApprovals.signal])
                 if (captured && (!toolCall || !codexElicitationMatchesCall(params, toolCall)))
                   return { action: 'cancel' }
                 const decisionCurrent = () =>
@@ -1934,7 +1957,7 @@ export class AcpSessionRuntime {
         const changed = (['kind', 'name', 'title', 'rawInput', 'content', 'locations', '_meta'] as const).some(
           (key) => !isDeepStrictEqual(pending.call[key], patched[key]),
         )
-        if (changed || patched.status === 'completed' || patched.status === 'failed') pending.controller.abort()
+        if (changed || patched.status === 'completed' || patched.status === 'failed') pending.controller.abort('expired')
         else this.reviewedOperations.set(next, pending)
       }
     }
@@ -2099,7 +2122,7 @@ export class AcpSessionRuntime {
       return cancelled()
     const handler = this.options.onPermissionRequest
     if (handler === undefined) return cancelled()
-    const signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal].filter(Boolean))
+    const signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal, this.nativeApprovals?.signal].filter(Boolean))
     if (isAborted(signal)) return cancelled()
     const snapshots = child?.snapshots ?? this.promptToolSnapshots
     const reply = await resolvePromptPermission(params, {

@@ -85,7 +85,7 @@ export async function resolvePromptPermission(
   const previous = snapshots.get(id) ?? { toolCallId: id }
   // The lifetime of the requested operation applies equally to human, policy
   // and AI answers. A subsequent request for the same call replaces this one.
-  reviewedOperations.get(previous)?.controller.abort()
+  reviewedOperations.get(previous)?.controller.abort('replaced')
   if (finished(previous) || finished(params.toolCall)) return { outcome: { outcome: 'cancelled' } }
   const call = mergeToolCallSnapshot(previous, params.toolCall)
   const controller = new AbortController()
