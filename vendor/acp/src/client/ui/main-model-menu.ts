@@ -3,7 +3,7 @@ import type { ModelSelectInjected } from '@deepseek-ai/dsh-client-ui-model-selec
 
 export interface MainModelMenuProps {
   picker: ModelSelectInjected
-  render(picker: ModelSelectInjected): ReactElement
+  render(picker: ModelSelectInjected, caption?: (key: string) => string | undefined): ReactElement
 }
 
 declare module '@deepseek-ai/cordis' {

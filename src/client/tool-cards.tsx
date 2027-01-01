@@ -1,3 +1,4 @@
+import { useText } from './i18n.tsx'
 import type { ToolActivity } from '../shared/bridge-session.ts'
 import { Action } from './action.tsx'
 import { Glyph } from './glyph.tsx'
@@ -10,6 +11,7 @@ const kinds: Record<string, string> = {
   move: '移动',
   search: '搜索',
   execute: '执行',
+  think: '思考工具',
   fetch: '获取',
   switch_mode: '切换模式',
   other: '工具',
@@ -26,22 +28,24 @@ const statuses: Record<string, string> = {
 }
 
 export function ToolCards({ items }: { items: ToolActivity[] }) {
+  const tr = useText()
   const [open, setOpen] = useState<number>()
   const [all, showAll] = useState(false)
   if (!items.length) return null
   return (
-    <section className="sab-tools" aria-label="工具活动">
+    <section className="sab-tools" aria-label={tr('工具活动')}>
       <h3>
-        工具活动 <small>{items.length}</small>
+        {tr('工具活动')}
+        <small>{items.length}</small>
       </h3>
       {(all ? items : items.slice(0, 5)).map((row) => {
         const expanded = open === row.order
-        const label = [kinds[row.kind], row.program || row.name].filter(Boolean).join(' · ')
+        const label = [tr.message(kinds[row.kind]), row.program || row.name].filter(Boolean).join(' · ')
         return (
           <article key={row.order} data-state={row.state}>
             <Action
               type="button"
-              title={(expanded ? '收起' : '展开') + label + ' 的时间与执行结果'}
+              title={tr('{0}{1} 的时间与执行结果', expanded ? tr('收起') : tr('展开'), label)}
               aria-expanded={expanded}
               onClick={() => setOpen(expanded ? undefined : row.order)}
             >
@@ -57,26 +61,32 @@ export function ToolCards({ items }: { items: ToolActivity[] }) {
                 }
               />
               <b>{label}</b>
-              {!!row.count && <small>{row.count} 个文件</small>}
+              {!!row.count && (
+                <small>
+                  {row.count} {tr('个文件')}
+                </small>
+              )}
               {row.added !== undefined && (
                 <small>
                   +{row.added} −{row.removed}
                 </small>
               )}
-              <small>{statuses[row.state]}</small>
+              <small>{tr.message(statuses[row.state])}</small>
               <Glyph name="down" />
             </Action>
             {expanded && (
               <div>
                 {row.targets?.length ? <p>{row.targets.join(' · ')}</p> : null}
                 <small>
-                  {row.origin && origins[row.origin] + ' · '}
-                  {new Date(row.started).toLocaleTimeString('zh-CN')}
+                  {row.origin && tr.message(origins[row.origin]) + ' · '}
+                  {new Date(row.started).toLocaleTimeString(tr.locale)}
                   {row.duration !== undefined
                     ? ' · ' +
-                      (row.duration < 1000 ? row.duration + ' ms' : (row.duration / 1000).toFixed(1) + ' 秒')
+                      (row.duration < 1000
+                        ? row.duration + ' ms'
+                        : tr('{0} 秒', (row.duration / 1000).toFixed(1)))
                     : ''}
-                  {row.exit !== undefined ? ' · 退出码 ' + row.exit : ''}
+                  {row.exit !== undefined ? tr(' · 退出码 {0}', row.exit) : ''}
                 </small>
               </div>
             )}
@@ -87,11 +97,11 @@ export function ToolCards({ items }: { items: ToolActivity[] }) {
         <Action
           type="button"
           className="link"
-          title={all ? '仅显示最近五次调用' : '查看当前连接的更多工具调用'}
+          title={all ? tr('仅显示最近五次调用') : tr('查看当前连接的更多工具调用')}
           onClick={() => showAll(!all)}
           aria-expanded={all}
         >
-          {all ? '收起' : '显示其他 ' + (items.length - 5) + ' 项'}
+          {all ? tr('收起') : tr('显示其他 {0} 项', items.length - 5)}
         </Action>
       )}
     </section>

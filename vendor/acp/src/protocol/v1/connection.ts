@@ -1,4 +1,4 @@
-import { NativeRequestError } from '../../runtime/session/native-driver.ts'
+import { NativeRequestError, type NativeAccess, type NativeEvidence } from '../../runtime/session/native-driver.ts'
 import { NativeConnection } from '../../runtime/session/native-connection.ts'
 import { claudeSignedOut } from '../../contract/commands.mjs'
 import { hasModelSpecificConfiguration } from '../../agents/compatibility.ts'
@@ -62,6 +62,7 @@ import { processWarningReporter } from '../../runtime/process/warnings.ts'
 import { ACP_SUBPROCESS_UNAVAILABLE_MESSAGE } from '../../runtime/process/subprocess.ts'
 import type { AcpConnectionSpec, AcpProcessExit } from '../../runtime/process/types.ts'
 
+import { acpSelectOption } from '../../contract/config-options.ts'
 import { acpConfigOptionsSnapshot, advertisesIndependentModelControls, isModelConfigOption } from './config-options.ts'
 import { AcpClientError, AcpDisconnectedError } from './errors.ts'
 import { PromptQuotaWindows } from './quota-window.ts'
@@ -1103,7 +1104,18 @@ export class AcpClientConnection {
         throw markProbePhase(error, 'session')
       }
       const initialConfigOptions = session.configOptions ?? pushedConfigOptions.get(session.sessionId)
+      const evidence = conn.nativePermissions?.(session.sessionId).actual
+      const mode = acpSelectOption(initialConfigOptions, 'mode')
+      const permissionReadback = spec.nativeKernel
+        ? !!(evidence?.mode || (evidence?.approval && evidence?.sandbox))
+        : !!session.modes?.availableModes.some((mode) => mode.id === session.modes?.currentModeId) ||
+          !!mode?.options.some((item) =>
+            'options' in item
+              ? item.options.some((option) => option.value === mode.currentValue)
+              : item.value === mode.currentValue,
+          )
       const catalog = () => ({
+        permissionReadback,
         sessionId: session.sessionId,
         agentInfo: init.agentInfo,
         agentCapabilities: init.agentCapabilities,
@@ -1116,7 +1128,8 @@ export class AcpClientConnection {
       let modelConfigOptions: Record<string, readonly acp.SessionConfigOption[]> | undefined
       // A named CodeBuddy peer exposes per-model controls even on manually configured profiles.
       const probeByLaunch = probeModelConfigOptions === 'if-anonymous' && init.agentInfo == null
-      if (probeModelConfigOptions === true || probeByLaunch || hasModelSpecificConfiguration(init.agentInfo?.name)) {
+      const checkEffort = spec.nativeKernel || acpSelectOption(initialConfigOptions, 'reasoning')
+      if (checkEffort || probeModelConfigOptions === true || probeByLaunch || hasModelSpecificConfiguration(init.agentInfo?.name)) {
         const sessionCaps = init.agentCapabilities?.sessionCapabilities
         try {
           modelConfigOptions = await probeModelConfigurations(
@@ -1553,7 +1566,10 @@ export class AcpClientConnection {
   }
 }
 
-export type KernelConnection = Omit<AcpClientConnection, 'listSessions' | 'authMethods' | 'poisonedBy'>
+export type KernelConnection = Omit<AcpClientConnection, 'listSessions' | 'authMethods' | 'poisonedBy'> & {
+  nativePermissions?(id: string): NativeEvidence
+  applyNativePermissions?(id: string, choice: NativeAccess, options?: AcpRpcOptions): Promise<NativeEvidence>
+}
 
 export function openKernelConnection(spec: AcpConnectionSpec, options: AcpConnectionOptions = {}): KernelConnection {
   if (spec.nativeKernel) return new NativeConnection(spec.nativeKernel, spec, options)

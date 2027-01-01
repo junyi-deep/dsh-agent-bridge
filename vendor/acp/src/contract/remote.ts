@@ -632,7 +632,7 @@ export interface AcpAgentModeView {
 /** A whole-list announcement from this connected conversation's Agent. Never restored from disk or discovery. */
 export interface AcpNativeCommandDirectory {
   readonly connectionId: string
-  readonly commands: readonly { readonly name: string; readonly description: string; readonly inputHint?: string }[]
+  readonly commands: readonly { readonly name: string; readonly description: string; readonly inputHint?: string; readonly skillSource?: string; readonly ambiguous?: boolean }[]
 }
 
 /** A composer requesting pre-binding discovery must name its selected route. */
@@ -732,6 +732,7 @@ export interface AcpTeamInteractionView {
 
 /** ACP team management facts; unknown model state is explicit, never inherited from the Lead. */
 export interface AcpTeamMemberView {
+  readonly settlement?: 'completed' | 'aborted' | 'error' | 'unknown'
   readonly profileId: string | null
   readonly sessionId: string
   readonly name: string

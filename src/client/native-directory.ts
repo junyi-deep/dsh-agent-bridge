@@ -12,6 +12,8 @@ export type NativeEntry = {
   inputHint?: string
   kind: 'command' | 'skill' | 'native'
   connection?: string
+  skillSource?: string
+  ambiguous?: boolean
 }
 
 export function directoryFor(
@@ -27,9 +29,12 @@ export function directoryFor(
   const announced = view?.freshness === 'live' && view.nativeCommands
   const local = new Map(preview.map((row) => [row.name, row]))
   const commands = new Map<string, NativeEntry>()
-  const add = (item: { name: string; description: string; inputHint?: string }, connection?: string) => {
+  const add = (item: Pick<NativeEntry, 'name' | 'description' | 'inputHint' | 'skillSource' | 'ambiguous'>, connection?: string) => {
     const name = commandName(item.name)
-    if (!name || commands.has(name)) return
+    if (!name) return
+    const prior = commands.get(name)
+    if (prior && !(connection && name.startsWith('$'))) return
+    if (prior) prior.ambiguous = true
     const known = local.get(name)
     const kind = known?.kind ?? (name.startsWith('skill:') || name.startsWith('$') ? 'skill' : 'native')
     const description = (item.description || known?.description || '')
@@ -37,8 +42,10 @@ export function directoryFor(
       .trim()
       .slice(0, 240)
     const inputHint = item.inputHint?.slice(0, 120)
-    commands.set(name, {
+    commands.set(prior ? name + '#' + commands.size : name, {
       name,
+      ...(item.skillSource && { skillSource: item.skillSource }),
+      ...((item.ambiguous || prior) && { ambiguous: true }),
       kind,
       ...(chinese ? commandCaption(kernel, name, description, inputHint) : { description, inputHint }),
       connection,
@@ -69,9 +76,12 @@ export function searchCommands(items: NativeEntry[], provider: string, query: st
             ? 1
             : name.includes(q)
               ? 2
-              : [item.description, item.inputHint, item.kind === 'skill' ? '技能' : '命令'].some((s) =>
-                    s?.toLowerCase().includes(q),
-                  )
+              : [
+                    item.description,
+                    item.skillSource,
+                    item.inputHint,
+                    item.kind === 'skill' ? '技能 Skill' : '命令 Command',
+                  ].some((s) => s?.toLowerCase().includes(q))
                 ? 3
                 : 4
       return { item, rank }

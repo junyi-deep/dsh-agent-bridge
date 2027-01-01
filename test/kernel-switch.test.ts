@@ -12,6 +12,8 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { AgentModel, modelSelectionProjectionDefinition, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { buildForkSeed, SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { toolTrace } from '../src/shared/tool-trace.ts'
+import { freshSession } from './fixtures/session.ts'
 import { eventObserver } from './fixtures/event-observer.ts'
 import { BridgeResources } from '../src/host/bridge-resources.ts'
 import { KernelManager } from '../src/host/manager.ts'
@@ -132,7 +134,21 @@ async function fixture(t: TestContext, sid = 'chat-original') {
   installAcpBackendGuard(ctx, { sidecar: store, ownsProvider })
   const host = {
     agent: async () => agent,
-    catalog: async () => ({ sessions: [{ id: sid, wid: workspaceId }], workspaces: [] }),
+    catalog: async () => ({
+      sessions: [
+        {
+          id: sid,
+          wid: workspaceId,
+          title: 'chat',
+          ...claude,
+          running: false,
+          archived: false,
+          pending: 0,
+          child: false,
+        },
+      ],
+      workspaces: [],
+    }),
     models: async () => ['sonnet', 'gpt', 'chat', 'dsh-acp:current-config'],
     resolveSelection: (_provider: string, models: string[], name?: string) =>
       !name ? models[0] : models.includes(name) ? name : undefined,
@@ -471,19 +487,30 @@ test('a restored direct profile registers an exact ordinary fork without consumi
     registerNativeFork: (dshSessionId: string, sourceSessionId: string, atSeq: number) =>
       registerNativeFork(registrar, f.store, { dshSessionId, sourceSessionId, atSeq }),
   }
+  const childSession = { preset: 'danger-full-access' }
+  const permissions = {
+    defaultPreset: 'read-only',
+    current: (s: typeof childSession) => s.preset,
+    set: (s: typeof childSession, preset: string) => {
+      s.preset = preset
+    },
+  }
   const host = {
-    agent: async (id: string) => (id === sid ? f.agent : { model: { current: () => target } }),
+    agent: async (id: string) =>
+      id === sid ? f.agent : { session: childSession, model: { current: () => target } },
   } as unknown as NativeHost
   const ctx = {
     get: (key: string) =>
-      key === 'bridgeAcp'
-        ? journal
-        : key === 'bridgeProfiles'
-          ? {
-              commandScope: () => ({ kernel: 'codex' }),
-              lookup: () => ({ kernel: 'codex', account: 'default', available: true }),
-            }
-          : undefined,
+      key === 'permissionPresets'
+        ? permissions
+        : key === 'bridgeAcp'
+          ? journal
+          : key === 'bridgeProfiles'
+            ? {
+                commandScope: () => ({ kernel: 'codex' }),
+                lookup: () => ({ kernel: 'codex', account: 'default', available: true }),
+              }
+            : undefined,
     workspaceRegistry: { list: () => [{ id: workspaceId, sessionIds }], archivedSessionIds: [] },
     sessionController: {
       fork: async ({ atSeq }: { atSeq: number }) => {
@@ -502,8 +529,21 @@ test('a restored direct profile registers an exact ordinary fork without consumi
       links.set(id, value)
     },
   })
-  const result = await threads.run({ action: 'fork', sid, through })
+  const snapshot = await threads.run({ action: 'native', sid })
+  const cut = snapshot.turns?.find((t) => t.seq === through)
+  assert(cut)
+  const request = {
+    action: 'fork' as const,
+    sid,
+    through,
+    revision: cut.revision,
+    operation: '00000000-0000-4000-8000-000000000099',
+  }
+  assert.equal((await threads.run({ ...request, revision: '0'.repeat(64) })).ok, false)
+  const result = await threads.run(request)
+  assert.equal((await threads.run(request)).sid, child)
   assert.equal(result.sid, child, result.note)
+  assert.equal(childSession.preset, 'read-only')
   assert.doesNotMatch(JSON.stringify(seed), /after cut/)
   assert.equal(links.get(child).provider, target.provider)
   assert.deepEqual(await f.store.readNativeFork(child), {
@@ -546,16 +586,37 @@ async function profileStreams(
       emit: (toolCallId: string, status: string, fields?: object) => void,
     ): Promise<void>
   },
-  first?: { id: string; kernel: 'claude' | 'codex'; custom?: boolean; outcomes?: boolean },
+  first?: {
+    id: string
+    kernel: 'claude' | 'codex'
+    custom?: boolean
+    outcomes?: boolean
+    children?: boolean
+    setupError?: string
+    promptError?: string
+    onPrompt?(): Promise<void>
+    reportTurnEnd?: boolean
+    resumable?: boolean
+  },
 ) {
   const { plugin, events, activity } = eventObserver()
   const listener = f.ctx.plugin(plugin)
   await listener
   t.after(() => listener.dispose())
-  f.ctx.provide('agentBridgeResources', new BridgeResources(f.ctx))
+  // Use the real DSH log for plugin records. The model fixture above simulates
+  // only selection and cannot implement Session's private commit boundary.
+  const recorder = new Context()
+  const session = await freshSession(t, recorder, sid)
+  recorder.provide('agents', { get: () => ({ session }) } as never)
+  const activityListener = recorder.plugin(plugin)
+  await activityListener
+  t.after(() => activityListener.dispose())
+  f.ctx.provide('agentBridgeResources', new BridgeResources(recorder))
   const { AcpProfileAdapter } = await mod('host/composition/profile-adapter.js')
   const { AcpSessionRuntime } = await mod('runtime/session/session-runtime.js')
+  const { ChildSessions } = await mod('host/subagent/bridge-children.mjs')
   const calls: string[] = []
+  const exited = new Set<string>()
   const a = { provider: 'acp-' + (first?.id ?? 'nova'), model: 'dsh-acp:current-config' }
   const b = { provider: 'acp-ember', model: 'dsh-acp:current-config' }
   let proof = { turn: 1, step: 1, startSeq: 0, messageIds: [] as string[] }
@@ -569,7 +630,12 @@ async function profileStreams(
       return f.session.seq
     },
     get facts() {
-      return { openSteps: [proof], turnOpen: true, acpReplaySeen: true, soleRequestProvider: '' }
+      return {
+        openSteps: [proof],
+        turnOpen: !first?.reportTurnEnd || f.events.at(-1)?.type !== 'turn/end',
+        acpReplaySeen: true,
+        soleRequestProvider: '',
+      }
     },
   }
   const store = f.store
@@ -588,6 +654,7 @@ async function profileStreams(
           stderr = new PassThrough()
         const completion = Promise.withResolvers<{ exitCode: number; signal: null }>()
         const close = () => {
+          exited.add(id)
           stdout.end()
           completion.resolve({ exitCode: 0, signal: null })
         }
@@ -629,10 +696,11 @@ async function profileStreams(
             },
           ]
           if (method === 'initialize') {
+            if (first?.setupError) return send({ id: rpc, error: { code: -32603, message: first.setupError } })
             if (params.clientCapabilities.plan) calls.push('plan:' + id)
             respond({
               protocolVersion: 1,
-              agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } },
+              agentCapabilities: { loadSession: first?.resumable ?? true, mcpCapabilities: { http: true } },
               agentInfo: { name: peer === 'codex' ? '@agentclientprotocol/codex-acp' : id, version: '1' },
             })
           } else if (method === 'session/new') {
@@ -655,7 +723,34 @@ async function profileStreams(
           } else if (method === 'session/prompt') {
             assert.doesNotMatch(JSON.stringify(params.prompt), /hidden-prior-message/)
             calls.push('prompt:' + params.sessionId)
-            if (mcp) await mcp.invoke(server, report)
+            await first?.onPrompt?.()
+            if (first?.promptError) return send({ id: rpc, error: { code: -32603, message: first.promptError } })
+            if (first?.children) {
+              const child = 'private-child'
+              const update = (sessionId: string, update: object) =>
+                send({ method: 'session/update', params: { sessionId, update } })
+              const announce = (state: object) =>
+                update(params.sessionId, { sessionUpdate: 'subagent_update', sessionId: child, state })
+              const call = { toolCallId: 'same', title: 'Read', kind: 'read' }
+              report(call.toolCallId, 'in_progress')
+              announce({ state: 'running' })
+              update(child, { ...call, sessionUpdate: 'tool_call', status: 'pending' })
+              await new Promise((resolve) => {
+                permission = resolve
+                send({
+                  id: 'approval',
+                  method: 'session/request_permission',
+                  params: {
+                    sessionId: child,
+                    toolCall: call,
+                    options: [{ optionId: 'no', kind: 'reject_once', name: 'Reject' }],
+                  },
+                })
+              })
+              update(child, { ...call, sessionUpdate: 'tool_call_update', status: 'failed' })
+              announce({ state: 'idle', stopReason: 'end_turn' })
+              report(call.toolCallId, 'completed')
+            } else if (mcp) await mcp.invoke(server, report)
             else {
               report('private-one', 'in_progress')
               report('private-two', 'in_progress')
@@ -724,6 +819,7 @@ async function profileStreams(
         new AcpSessionRuntime({
           ...options,
           createMcpLease: mcp?.open,
+          ...(first?.children && { bridgeChildren: new ChildSessions(sid, first.kernel, store) }),
           onPermissionRequest: async () => ({ outcome: { outcome: 'selected', optionId: 'no' } }),
           prepareLaunch: () => ({ argv: ['mock-acp'] }),
         }),
@@ -743,8 +839,10 @@ async function profileStreams(
   }
   let turn = 1
   async function send(target: Target) {
-    const switched = await f.change(target)
-    assert.equal(switched.ok, true, switched.note)
+    if (f.model.current()?.provider !== target.provider) {
+      const switched = await f.change(target)
+      assert.equal(switched.ok, true, switched.note)
+    }
     await f.guard(target)
     const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'test' }] })
     const prior = createUserMessage({
@@ -770,7 +868,7 @@ async function profileStreams(
     assert.equal(end.reason.kind, 'stop', JSON.stringify(end.reason))
     f.session.append('turn/end', { reason: { kind: 'completed' } })
   }
-  return { a, b, send, calls, activity, events, store }
+  return { a, b, send, calls, activity, events, store, session, exited }
 }
 
 test(
@@ -888,7 +986,7 @@ test('only a current MCP receipt joins its matching DSH execution, once, even fo
       await client.close()
       assert.deepEqual(one.content, [{ type: 'text', text: 'private-result' }])
       emit('second', 'completed', { rawOutput: two })
-      emit('first', 'completed', { rawOutput: one })
+      emit('first', 'failed', { rawOutput: one })
       emit('copied', 'completed', { rawOutput: one })
       emit('forged', 'completed', { rawOutput: { _meta: { 'dsh/call': 'invented' } } })
     },
@@ -903,6 +1001,13 @@ test('only a current MCP receipt joins its matching DSH execution, once, even fo
   )
   assert.deepEqual(activity.flatMap((x) => x.hostCallId ?? []).sort(), hostCalls.sort())
   assert.equal(activity[0]!.callId, activity[5]!.callId)
+  assert.deepEqual(
+    activity.filter((e) => e.origin === 'dsh').map((e) => [e.hostResult, e.state]),
+    [
+      ['completed', 'completed'],
+      ['completed', 'failed'],
+    ],
+  )
   assert.equal(activity[1]!.callId, activity[4]!.callId)
   assert.doesNotMatch(JSON.stringify(activity), /private|invented|dshteam_/)
 })
@@ -1057,22 +1162,33 @@ test('only kernel defaults can route a submission and an unavailable default kee
   assert.deepEqual((await f.threads.prepare(f.agent, msg, signal, second)).extra, [])
 })
 
-test('an unbound account follows its own available model when the source model is missing', async (t) => {
+test('automatic account selection cannot restore a parked model in place of the requested model', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)
-  a.select(second)
+  const request = { ...second, model: 'gpt' }
+  assert.ok((await f.change(request)).ok)
+  f.accept(request, 'different model')
+  await f.bind(request, 'native-second')
+  assert.equal((await f.preview(claude)).switch?.model, 'sonnet')
+  const result = await a.request('admit')
+  assert.equal(result.ok, false)
+  assert.match(result.note!, /草稿.*改选/)
+  assert.deepEqual(f.model.current(), request)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-second')
+})
+
+test('a missing explicit model stops admission without changing the selected recipient or binding', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
   f.host.models = async () => ['kimi-k2']
-  const review = await a.request('admit')
-  assert.equal(review.switch?.model, 'kimi-k2')
-  const sent = await a.request('admit', { decision: 'none', revision: review.switch!.revision })
-  assert.ok(sent.ok, sent.note)
-  assert.deepEqual(f.model.current(), { provider: second.provider, model: 'kimi-k2' })
-  f.accept({ ...second, model: 'kimi-k2' }, 'continue')
-  await f.bind(second, 'native-second')
-  a.select(claude)
-  const resume = await a.request('admit')
-  assert.equal(resume.switch?.model, claude.model)
-  assert.equal((await a.request('admit', { decision: 'none', revision: resume.switch!.revision })).ok, false)
+  for (const target of [claude, second]) {
+    a.select(target)
+    const review = await a.request('admit')
+    assert.equal(review.ok, false)
+    assert.match(review.note!, /改选/)
+    assert.deepEqual(f.model.current(), claude)
+    assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+  }
 })
 
 test('a removed source cannot block a fresh target, but uncertainty still prevents switching', async (t) => {
@@ -1322,7 +1438,11 @@ test('a live Claude writer prevents loading an existing session under an opaque 
     join(registry, process.pid + '.json'),
     JSON.stringify({ sessionId: 'native-' + id, pid: process.pid }),
   )
-  await assert.rejects(send(a), /另一个 Claude Code 客户端/)
+  let preference = 'fr'
+  f.ctx.provide('settings' as never, { describe: () => [{ ns: 'locale', value: { preference } }] } as never)
+  await assert.rejects(send(a), /another client.*not sent/i)
+  preference = 'zh-CN'
+  await assert.rejects(send(a), /其他客户端/)
   assert.equal(calls.length, 4)
 })
 
@@ -1369,4 +1489,618 @@ test('a custom launch named codex does not opt into Codex discovery writes or pl
   await f.profiles.get('codex').listModels(a.provider)
   await send(a)
   assert.deepEqual(calls, ['new:codex', 'new:codex', 'prompt:native-codex'])
+})
+
+test('a delayed matching tool result updates the existing chat and trajectory link, a retry gets another link', async (t) => {
+  const f = await fixture(t)
+  const { a, send, activity } = await profileStreams(t, f, {
+    open: async () => undefined,
+    async invoke(_server, report) {
+      report('attempt', 'in_progress')
+      report('attempt', 'failed', { _meta: { 'dsh/outcome': 'unknown' } })
+      report('attempt', 'completed', { rawOutput: { exitCode: 0 } })
+      report('retry', 'in_progress')
+      report('retry', 'failed')
+    },
+  })
+  await send(a)
+  f.reopen()
+  const rows = (await f.store.activitySnapshot(sid)).filter((r: { kind: string }) => r.kind === 'tool')
+  assert.deepEqual(
+    rows.map((row: { status: string }) => row.status),
+    ['completed', 'failed'],
+  )
+  assert.deepEqual(
+    activity.map((e) => e.state),
+    ['in_progress', 'unknown', 'completed', 'in_progress', 'failed'],
+  )
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].rawDetailRef, 'bridge:' + activity[0]!.callId)
+  assert.equal(rows[1].rawDetailRef, 'bridge:' + activity[3]!.callId)
+})
+
+test('a permission reply and the matching tool failure are separate DSH facts', async (t) => {
+  const { a, send, session } = await profileStreams(t, await fixture(t))
+  await send(a)
+  const rows = (await session.readEvents()).flatMap((e) =>
+    String(e.type) === 'plugin:dsh-agent-bridge/tool' ? [toolTrace.parse(e.data)] : [],
+  )
+  const rejected = rows.find((row) => row.state === 'rejected')
+  assert.ok(rejected)
+  assert.equal(rejected.approval?.decision, 'reject_once')
+  assert.equal(rejected?.approval?.via, 'unknown')
+  assert.ok(rows.some((row) => row.callId === rejected.callId && row.approval?.decision === 'waiting'))
+})
+
+test('a native child refusal cannot change the same ID and name in the parent task', async (t) => {
+  const { a, send, session, activity } = await profileStreams(t, await fixture(t), undefined, {
+    id: 'synthetic',
+    kernel: 'claude',
+    custom: true,
+    children: true,
+  })
+  await send(a)
+  const rows = (await session.readEvents()).flatMap((e) =>
+    String(e.type) === 'plugin:dsh-agent-bridge/tool' ? [toolTrace.parse(e.data)] : [],
+  )
+  const terminal = rows.filter((row) => row.state !== 'pending' && row.state !== 'in_progress')
+  assert.deepEqual(
+    terminal.map((row) => row.state),
+    ['rejected', 'completed'],
+  )
+  assert.equal(terminal[0]?.approval?.decision, 'reject_once')
+  assert.equal(terminal[1]?.approval, undefined)
+  assert.ok(terminal[0]?.taskId)
+  assert.equal(terminal[1]?.taskId, undefined)
+  assert.equal(new Set(activity.map((row) => row.callId)).size, 2)
+  assert.doesNotMatch(JSON.stringify([rows, activity]), /private-child/)
+})
+
+test('a switchable parked thread resumes directly on the chosen model even after the old one leaves the catalog', async (t) => {
+  const f = await fixture(t)
+  assert.equal((await f.change(codex)).ok, true)
+  f.accept(codex, 'back soon')
+  await f.bind(codex, 'native-codex')
+  f.ctx.provide('agentPresets', { presetForSession: () => 'standard' } as never)
+  f.profiles.get('claude').supportsNamedModelSwitch = () => true
+  f.host.models = async () => ['opus']
+  const target = { ...claude, model: 'opus' }
+  const preview = await f.preview(target)
+  assert.equal(preview.switch?.model, 'opus')
+  assert.equal(preview.switch?.resume, true)
+  const result = await f.change(target, false, preview.switch?.revision)
+  assert.equal(result.ok, true, result.note)
+  assert.deepEqual(f.model.current(), target)
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+  await f.guard(target)
+})
+
+test('a chat-only effort selection appends to the idle main session and rejects a different recipient', async (t) => {
+  const f = await fixture(t)
+  const select = (provider: string) =>
+    f.threads.run(
+      threadsRequest.parse({
+        action: 'select-model',
+        sid,
+        provider,
+        model: claude.model,
+        reasoningEffort: 'high',
+      }),
+    )
+  assert.equal((await select(codex.provider)).ok, false)
+  f.inbox.nextTurn.push({})
+  assert.equal((await select(claude.provider)).ok, false)
+  f.inbox.nextTurn.length = 0
+  assert.equal((await select(claude.provider)).ok, true)
+  assert.deepEqual(f.model.current(), { ...claude, reasoningEffort: 'high' })
+  assert.equal(f.events.at(-1)?.type, 'model/selection')
+  assert.equal((await f.store.readLatestBinding(sid)).binding.agentSessionId, 'native-claude')
+})
+
+test('the timeline distinguishes parked threads by their last user line and time without serializing native IDs', async (t) => {
+  const f = await fixture(t)
+  assert((await f.change(codex)).ok)
+  f.accept(codex, 'second conversation')
+  await f.bind(codex, 'native-codex')
+  assert((await f.change(second)).ok)
+  const timeline = await f.threads.run({ action: 'timeline', sid })
+  assert.deepEqual(
+    timeline.kernels?.map((k) => k.excerpt),
+    ['second conversation', 'original'],
+  )
+  assert(timeline.kernels?.every((k) => k.time && k.time > 0))
+  assert.doesNotMatch(JSON.stringify(timeline.kernels), /native-claude|native-codex|private/)
+})
+
+test('a bound model that cannot switch in place offers a branch without updating the active selection', async (t) => {
+  const f = await fixture(t)
+  f.host.models = async () => ['opus']
+  const result = await f.threads.run({
+    action: 'select-model',
+    sid,
+    provider: claude.provider,
+    model: 'opus',
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.branchRequired, true)
+  assert.deepEqual(f.model.current(), claude)
+})
+
+test('main sessions restore each model effort, reject withdrawn choices before accepting drafts and allow reset', async (t) => {
+  const f = await fixture(t)
+  f.ctx.provide('agentPresets', { presetForSession: () => 'standard' } as never)
+  f.profiles.get('claude').supportsNamedModelSwitch = () => true
+  f.host.models = async () => ['opus', claude.model]
+  const choose = (model: string, reasoningEffort?: string) =>
+    f.threads.run({ action: 'select-model', sid, provider: claude.provider, model, reasoningEffort })
+  assert.ok((await choose(claude.model, 'high')).ok)
+  assert.ok((await choose('opus')).ok)
+  assert.ok((await choose('opus', 'auto')).ok)
+  assert.ok((await choose(claude.model)).ok)
+  assert.deepEqual(f.model.current(), { ...claude, reasoningEffort: 'high' })
+  f.ctx.llm.resolveCallConfig = async (target) => {
+    if (target.reasoningEffort === 'high') throw Error('no longer offered')
+    return target
+  }
+  const admit = () => f.threads.run({ action: 'admit', sid })
+  const denied = await admit()
+  assert.equal(denied.ok, false)
+  assert.match(denied.note!, /推理强度/)
+  assert.ok((await choose(claude.model)).ok)
+  assert.deepEqual(f.model.current(), claude)
+  assert.equal((await admit()).ok, true)
+  assert.ok((await choose('opus')).ok)
+  assert.equal(f.model.current()?.reasoningEffort, 'auto')
+})
+
+test('an owner can inspect exactly the bounded text sent to the new account', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  for (let i = 0; i < 25; i++) f.accept(claude, i + '<' + 'z'.repeat(2400))
+  a.select(second)
+  const plan = (await a.request('admit')).switch!
+  assert.ok(plan.messages < 52)
+  assert.equal(JSON.parse(plan.excerpt).length, plan.messages)
+  assert.match(plan.excerpt, / … /)
+  assert.equal((await a.request('admit', { decision: 'once', revision: plan.revision })).ok, true)
+  const message = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: 'go' }],
+  })
+  const extra = (await f.threads.prepare(f.agent, message, signal, second)).extra
+  const part = extra[0]!.content[0]!
+  assert.ok(part.type === 'text' && part.text.endsWith('\n' + plan.excerpt))
+})
+
+test('queued input retains its admitted model and account even when the default changes', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  assert.ok((await a.request('admit', { rpcId: 'waiting' })).ok)
+  a.select(second)
+  const input = createUserMessage({
+    source: { kind: 'user', rpcId: 'waiting' as never },
+    content: [{ type: 'text', text: 'first' }],
+  })
+  assert.equal(await f.threads.verifyDelivery(f.agent, claude, [input]), 'ready')
+  await assert.rejects(f.threads.verifyDelivery(f.agent, { ...claude, model: 'other' }, [input]), /队列/)
+  await assert.rejects(f.threads.verifyDelivery(f.agent, second, [input]), /队列/)
+  a.records.get(claude.provider)!.available = false
+  await assert.rejects(f.threads.verifyDelivery(f.agent, claude, [input]), /队列/)
+})
+
+test('a later account waits in the same DSH queue and receives only the excerpt confirmed at submission', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.inbox.nextTurn.push({ id: 'already-queued' })
+  a.select(second)
+  const preview = await a.request('admit', { rpcId: 'later' })
+  assert.ok(preview.switch, preview.note)
+  assert.equal(
+    (await a.request('admit', { rpcId: 'later', decision: 'once', revision: preview.switch.revision })).ok,
+    true,
+  )
+  assert.deepEqual(f.model.current(), claude)
+  f.accept(claude, 'private-later')
+  const input = createUserMessage({
+    source: { kind: 'user', rpcId: 'later' as never },
+    content: [{ type: 'text', text: 'first' }],
+  })
+  f.inbox.nextTurn.splice(0, 1, input)
+  assert.equal(await f.threads.verifyDelivery(f.agent, claude, [input]), 'defer')
+  assert.equal(await f.threads.advanceQueue(f.agent), true)
+  assert.deepEqual(f.model.current(), second)
+  assert.equal(await f.threads.verifyDelivery(f.agent, second, [input]), 'ready')
+  const msg = await f.threads.prepare(f.agent, input, signal, second)
+  assert.match(JSON.stringify(msg.extra), /original/)
+  assert.doesNotMatch(JSON.stringify(msg.extra), /private-later/)
+})
+
+test('delivery names the running account separately from the fixed recipient of each queued message', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  Object.assign(a.records.get(claude.provider)!, { label: 'Alpha' })
+  Object.assign(a.records.get(second.provider)!, { label: 'Beta' })
+  Object.assign(f.agent, { status: 'running' })
+  const add = async (rpcId: string) => {
+    const result = await a.request('admit', { rpcId })
+    if (result.switch) assert.ok((await a.request('admit', {
+      rpcId, decision: 'none', revision: result.switch.revision,
+    })).ok)
+    else assert.ok(result.ok)
+    f.inbox.nextTurn.push(createUserMessage({
+      source: { kind: 'user', rpcId: rpcId as never },
+      content: [{ type: 'text', text: 'private input' }],
+    }))
+  }
+  await add('first')
+  a.select(second)
+  await add('second')
+  const state = await a.request('delivery')
+  assert.equal(state.runningTarget?.label, 'Claude Code · Alpha · sonnet')
+  assert.deepEqual(state.queuedTargets?.map((row) => row?.label), [
+    'Claude Code · Alpha · sonnet', 'Claude Code · Beta · sonnet',
+  ])
+  assert.doesNotMatch(JSON.stringify(state), /private input|acp-/)
+})
+
+test('a direct steer follows the running account and falls back to its queue while questions are open', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const runtime = { turn: 'running', steering: false }
+  f.ctx.provide('agentBridgeRuntime', { read: () => runtime } as never)
+  a.select(second)
+  const queue = await a.request('admit', { mode: 'steer' })
+  assert.equal(queue.mode, 'queue')
+  assert.match(queue.note!, /插话/)
+  assert.deepEqual(f.model.current(), claude)
+  runtime.steering = true
+  assert.equal((await a.request('admit', { mode: 'steer', rpcId: 'extra' })).mode, 'steer')
+  const queued = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: '[[bridge-reference:00112233-4455-4677-8899-aabbccddeeff]]' }],
+  })
+  f.inbox.nextTurn.push(queued)
+  const denied = await a.request('admit', { mode: 'steer', queuedId: queued.id })
+  assert.equal(denied.ok, false)
+  assert.match(denied.note!, /固定引文/)
+  assert.deepEqual(f.model.current(), claude)
+})
+
+test('model-specific image refusals and inaccessible upload receipts leave the draft before queue admission', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.ctx.provide('agentBridgeRuntime', { read: () => ({ images: false }) } as never)
+  f.ctx.provide('fileUploads', { resolve: () => undefined } as never)
+  const image = await a.request('admit', { attachments: [{ image: 'image/png' }] })
+  assert.equal(image.ok, false)
+  assert.match(image.note!, /图片/)
+  const file = await a.request('admit', { attachments: [{ receipt: 'old' }] })
+  assert.equal(file.ok, false)
+  assert.match(file.note!, /上传/)
+  assert.equal((await a.request('admit')).ok, true)
+})
+
+test('command admission rejects arguments, uploads, stale names and changed accounts before a Codex compact', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const directory = crypto.randomUUID()
+  f.ctx.provide('agentBridgeRuntime', { read: () => ({ directory, commands: ['compact'] }) } as never)
+  f.ctx.provide('agentBridgeV1', { describe: () => ({ engine: 'codex' }) } as never)
+  const command = { name: 'compact', args: false }
+  const send = (override: object) =>
+    a.request('admit', {
+      rpcId: 'bridge-command-' + crypto.randomUUID() + '.' + directory,
+      command,
+      ...override,
+    })
+  for (const input of [
+    { command: { ...command, args: true } },
+    { command: { name: 'missing', args: false } },
+    { attachments: [{ image: 'image/png' }] },
+    { rpcId: 'bridge-command-' + crypto.randomUUID() },
+  ]) {
+    const reply = await send(input)
+    assert.equal(reply.ok, false)
+    assert.match(reply.note!, /命令|压缩/)
+  }
+  assert.equal((await send({})).ok, true)
+  a.select(second)
+  assert.equal((await send({})).ok, false)
+  assert.deepEqual(f.model.current(), claude)
+})
+
+test('reopened timeline exposes interrupted visible text only until the same DSH step has a complete reply', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.session.append('assistant/attempt', {
+    turn: 2,
+    step: 1,
+    stream: [
+      { type: 'text-chunks', texts: ['partial', ' output'] },
+      { type: 'reasoning-chunks', texts: ['internal'] },
+      { type: 'tool-call-chunks', args: ['private tool input'] },
+    ],
+  })
+  f.reopen()
+  const pending = await a.request('timeline')
+  assert.equal(pending.incomplete?.[0]?.text, 'partial output')
+  assert.doesNotMatch(JSON.stringify(pending), /internal|private tool/)
+  f.session.append('assistant/message', {
+    turn: 2,
+    step: 1,
+    message: { content: [{ type: 'text', text: 'partial output completed' }] },
+  })
+  assert.deepEqual((await a.request('timeline')).incomplete, [])
+})
+
+test('an unknown receipt blocks unattended work and queued requests until the owner reviews that exact attempt', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  let key: string | undefined
+  f.ctx.provide('agentBridgeRuntime', { read: () => null, uncertain: async () => key } as never)
+  const queued = createUserMessage({
+    source: { kind: 'user', rpcId: 'queued' as never },
+    content: [{ type: 'text', text: 'same' }],
+  })
+  await a.request('admit', { rpcId: 'queued' })
+  key = 'lost'
+  const review = await a.request('delivery')
+  assert.ok(review.review)
+  assert.doesNotMatch(JSON.stringify(review), /lost/)
+  assert.equal((await a.request('admit', { rpcId: 'new' })).ok, false)
+  await assert.rejects(f.threads.verifyDelivery(f.agent, claude, [queued]), /未确认/)
+  assert.equal((await a.request('review', { revision: review.review })).ok, true)
+  assert.equal(await f.threads.verifyDelivery(f.agent, claude, [queued]), 'ready')
+  await assert.rejects(
+    f.threads.verifyDelivery(f.agent, claude, [
+      { ...queued, source: { kind: 'session-auto-resume' } } as never,
+    ]),
+    /未确认/,
+  )
+  key = 'different'
+  assert.equal((await a.request('review', { revision: review.review })).ok, false)
+  await assert.rejects(f.threads.verifyDelivery(f.agent, claude, [queued]), /未确认/)
+})
+
+test('DSH queue and kernel receipt are separate, and Stop leaves pending user messages for explicit resume', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  const runtime = { turn: 'running', received: false }
+  f.ctx.provide('agentBridgeRuntime', { read: () => runtime } as never)
+  const queued = createUserMessage({
+    source: { kind: 'user', rpcId: 'queued' as never },
+    content: [{ type: 'text', text: 'later' }],
+  })
+  f.inbox.nextTurn.push(queued)
+  Object.assign(f.agent, { status: 'running' })
+  assert.match((await a.request('delivery')).note!, /已排队/)
+  runtime.received = true
+  assert.match((await a.request('delivery')).note!, /内核已接收/)
+  runtime.turn = 'stopping'
+  assert.match((await a.request('delivery')).note!, /请求停止/)
+  runtime.turn = 'cancelled'
+  Object.assign(f.agent, { status: 'idle' })
+  f.session.append('turn/end', { turn: 2, reason: { kind: 'aborted', reason: { kind: 'user' } } })
+  const result = await a.request('delivery')
+  assert.match(result.note!, /已停止.*不会撤销/)
+  assert.deepEqual(result.waiting, [queued.id])
+  assert.equal((await a.request('admit', { rpcId: 'new' })).ok, false)
+  assert.deepEqual(f.inbox.nextTurn, [queued])
+  assert.equal(result.deliveryState, 'cancelled')
+  assert.ok(result.queueRevision)
+  assert.equal((await a.request('delivery')).queueRevision, result.queueRevision)
+  f.inbox.nextTurn[0] = { ...queued, content: [{ type: 'text', text: 'different' }] }
+  assert.notEqual((await a.request('delivery')).queueRevision, result.queueRevision)
+  f.inbox.nextTurn[0] = { ...queued, id: 'replacement' as typeof queued.id }
+  assert.notEqual((await a.request('delivery')).queueRevision, result.queueRevision)
+})
+
+test('merged inputs cannot consume a one-time transfer or bypass the owner grant', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  const { revision } = (await a.request('admit')).switch!
+  assert.ok((await a.request('admit', { decision: 'once', revision, rpcId: 'a' })).ok)
+  const [first, other] = ['a', 'b'].map((rpcId) =>
+    createUserMessage({
+      source: { kind: 'user', rpcId: rpcId as never },
+      content: [{ type: 'text', text: rpcId }],
+    }),
+  )
+  await assert.rejects(f.threads.verifyDelivery(f.agent, second, [first!, other!]), /单独/)
+  assert.match(JSON.stringify((await f.threads.prepare(f.agent, first!, signal, second)).extra), /original/)
+})
+
+test('revoking a delayed remembered transfer after activation never discloses the preview', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.inbox.nextTurn.push({ id: 'queued' })
+  a.select(second)
+  const { revision } = (await a.request('admit')).switch!
+  assert.ok((await a.request('admit', { decision: 'remember', revision })).ok)
+  const message = createUserMessage({
+    source: { kind: 'user', rpcId: 'prompt' as never },
+    content: [{ type: 'text', text: 'begin' }],
+  })
+  f.inbox.nextTurn.splice(0, 1, message)
+  assert.ok(await f.threads.advanceQueue(f.agent))
+  const key = (await a.request('grants')).grants![0]!.key
+  await a.request('revoke', { key })
+  const result = await f.threads.prepare(f.agent, message, signal, second)
+  assert.deepEqual(result.extra, [])
+})
+
+test('the stopped reply remains in the timeline but cannot become a complete excerpt on transfer', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  f.session.append('assistant/message', {
+    turn: 2,
+    step: 1,
+    interrupted: true,
+    message: { content: [{ type: 'text', text: 'partial private' }] },
+  })
+  a.select(second)
+  const result = await a.request('admit')
+  assert.doesNotMatch(result.switch!.excerpt, /partial private/)
+  assert.equal((await a.request('timeline')).incomplete?.[0]?.text, 'partial private')
+})
+
+for (const resumable of [true, false]) {
+  test(
+    resumable
+      ? 'DSH idle maintenance preserves queued work and children, then releases a restorable peer without replay'
+      : 'DSH keeps the original process for a peer unable to restore its thread',
+    async (t) => {
+      const f = await fixture(t)
+      const { a, send, calls, exited } = await profileStreams(t, f, undefined, {
+        id: 'nova',
+        kernel: 'claude',
+        custom: true,
+        reportTurnEnd: true,
+        resumable,
+      })
+      const { installIdleRelease } = await mod('host/composition/installed-profile-registry.js')
+      await send(a)
+      const plugin = f.ctx.plugin({
+        apply(ctx: Context) {
+          installIdleRelease(ctx, f.profiles)
+        },
+      })
+      await plugin
+      t.after(() => plugin.dispose())
+      let last: Promise<void> | undefined
+      Object.assign(f.agent, {
+        runMaintenance(task: (signal: AbortSignal) => Promise<void>) {
+          return (last = task(signal))
+        },
+      })
+      t.mock.timers.enable({ apis: ['setTimeout'] })
+      const idle = async () => {
+        f.ctx.emit('agent/status', { agent: f.agent, status: 'idle' })
+        t.mock.timers.tick(16 * 60_000)
+        await last
+      }
+      f.inbox.nextTurn.push({})
+      await idle()
+      assert.ok(!exited.has('nova'))
+      f.inbox.nextTurn.pop()
+      f.children.push({ kind: 'child', activity: 'running' })
+      await idle()
+      assert.ok(!exited.has('nova'))
+      f.children.pop()
+      await idle()
+      t.mock.timers.reset()
+      assert.equal(exited.has('nova'), resumable)
+      assert.deepEqual(calls, ['new:nova', 'prompt:native-nova'])
+      await send(a)
+      assert.deepEqual(
+        calls.slice(2),
+        resumable ? ['load:native-nova', 'prompt:native-nova'] : ['prompt:native-nova'],
+      )
+    },
+  )
+}
+
+test('retiring a configuration drains the in-flight reply before the owned process exits', async (t) => {
+  const f = await fixture(t)
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const { a, send, calls, exited } = await profileStreams(t, f, undefined, {
+    id: 'nova',
+    kernel: 'claude',
+    custom: true,
+    onPrompt() {
+      started.resolve()
+      return finish.promise
+    },
+  })
+  const turn = send(a)
+  await started.promise
+  const retirement = f.profiles.get('nova').retire(AbortSignal.timeout(4000))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(!exited.has('nova'))
+  finish.resolve()
+  await turn
+  await retirement
+  assert.ok(exited.has('nova'))
+  assert.deepEqual(
+    calls.filter((call) => call.startsWith('prompt:')),
+    ['prompt:native-nova'],
+  )
+})
+
+test('a queued one-shot handoff cannot silently resume without approval across a host restart', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  a.select(second)
+  const rows = new Map()
+  const receipts = {
+    put: async (k: string, v: unknown) => {
+      rows.set(k, v)
+    },
+    get: (k: string) => rows.get(k),
+    delete: async (k: string) => rows.delete(k),
+  }
+  const open = () =>
+    new Threads(f.ctx, f.host, signal, { get: () => undefined, put: async () => {} }, receipts)
+  const before = open()
+  const request = { action: 'admit', sid: f.agent.id, rpcId: 'once' } as const
+  const plan = (await before.run(request)).switch!
+  assert.ok((await before.run({ ...request, decision: 'once', revision: plan.revision })).ok)
+  const message = createUserMessage({
+    source: { kind: 'user', rpcId: 'once' as never },
+    content: [{ type: 'text', text: 'send it' }],
+  })
+  assert.equal(await before.verifyDelivery(f.agent, second, [message]), 'ready')
+  assert.doesNotMatch(JSON.stringify([...rows.values()]), /original|send it/)
+  await assert.rejects(open().verifyDelivery(f.agent, second, [message]), /队列/)
+})
+
+
+test('a kernel exception reports a safe recovery step, without replay or private process data', async (t) => {
+  const f = await fixture(t)
+  f.ctx.provide('settings' as never, { describe: () => [{ ns: 'locale', value: { preference: 'en' } }] } as never)
+  const { a, send, calls } = await profileStreams(t, f, undefined, {
+    id: 'nova',
+    kernel: 'claude',
+    custom: true,
+    promptError: 'private-project /Users/example/keys?token=EXAMPLE',
+  })
+  await assert.rejects(send(a), (e: Error) => {
+    assert.doesNotMatch(e.message + JSON.stringify(e), /private-project|example|EXAMPLE|acperr-/i)
+    assert.match(e.message, /check.*(trace|thread)/i)
+    return true
+  })
+  assert.equal(calls.filter((line) => line.startsWith('prompt:')).length, 1)
+})
+
+test('kernel startup errors cannot publish raw process diagnostics or submit a prompt', async (t) => {
+  const f = await fixture(t)
+  f.ctx.provide('settings' as never, { describe: () => [{ ns: 'locale', value: { preference: 'zh-CN' } }] } as never)
+  const { a, send, calls } = await profileStreams(t, f, undefined, {
+    id: 'nova',
+    kernel: 'claude',
+    custom: true,
+    setupError: 'Sensitive customer codename',
+  })
+  await assert.rejects(send(a), (e: Error) => {
+    assert.doesNotMatch(e.message + JSON.stringify(e), /Sensitive|acperr-/)
+    assert.match(e.message, /内核.*检查/)
+    return true
+  })
+  assert.deepEqual(calls, [])
+})
+
+test('unavailable session controls show localized guidance without echoing the option identifier', async (t) => {
+  const f = await fixture(t)
+  f.ctx.provide('settings' as never, { describe: () => [{ ns: 'locale', value: { preference: 'zh-CN' } }] } as never)
+  const { a, send } = await profileStreams(t, f)
+  await send(a)
+  const adapter = f.profiles.get(a.provider.slice(4))
+  await assert.rejects(adapter.setAgentSessionOption(sid, { kind: 'config', id: 'private-id', value: 'private' }, () => true),
+    (e: Error) => {
+      assert.doesNotMatch(e.message, /private|ACP/)
+      assert.match(e.message, /设置/)
+      return true
+    })
 })

@@ -59,11 +59,11 @@ function owns(node) {
   )
 }
 
-function label(node) {
+function label(node, locale) {
   const text = (node.dataset.sabTip || node.getAttribute('aria-label') || node.title || node.innerText || '')
     .trim()
     .replace(/\s+/g, ' ')
-  const zh = /^zh/i.test(document.documentElement.lang) || /[\u3400-\u9fff]/.test(text)
+  const zh = /^zh(?:-|$)/i.test(locale.getLocale().active)
   const short = text.length > 150 ? text.slice(0, 149) + '…' : text
   if (node.matches('[role="switch"][aria-checked]')) {
     const checked = node.getAttribute('aria-checked') === 'true'
@@ -77,17 +77,24 @@ function label(node) {
   return short ? verb + ' · ' + short : verb
 }
 
-export function mountTooltips() {
+export function mountTooltips(locale) {
   const abort = new AbortController()
   const bubble = document.createElement('div')
   bubble.id = 'sab-acp-tip-' + Math.random().toString(36).slice(2)
   bubble.setAttribute('role', 'tooltip')
   bubble.style.cssText =
-    'position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:5px 9px;border-radius:7px;background:#242427;color:#fff;box-shadow:0 2px 9px #0003;font:500 12px/1.45 system-ui,sans-serif;white-space:normal;overflow-wrap:anywhere'
+    'position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:5px 9px;border-radius:7px;background:var(--dsw-alias-label-primary,CanvasText);color:var(--dsw-alias-bg-base,Canvas);box-shadow:0 2px 9px #0003;font:500 12px/1.45 system-ui,sans-serif;white-space:normal;overflow-wrap:anywhere'
   let current, timer, originalTitle
-  const observer = new MutationObserver(() => {
+  function refresh() {
     if (!current?.isConnected) hide()
+    else if (bubble.isConnected && bubble.textContent !== label(current, locale)) show()
+  }
+  // A translated name can change after the locale notification, when React
+  // commits. Never infer the interface language from account or model names.
+  const observer = new MutationObserver((updates) => {
+    if (!current?.isConnected || updates.some(({ target }) => current.contains(target))) refresh()
   })
+  const unwatch = locale.subscribe(refresh)
   function hide() {
     clearTimeout(timer)
     observer.disconnect()
@@ -105,7 +112,7 @@ export function mountTooltips() {
   }
   function show() {
     if (!current?.isConnected) return hide()
-    const hint = label(current)
+    const hint = label(current, locale)
     if (!hint) return hide()
     // Some DSH controls (e.g. JsonTree copy) supply both a name and a
     // title. Suppress the delayed native duplicate only while ours is open.
@@ -123,7 +130,15 @@ export function mountTooltips() {
     bubble.style.left = Math.max(8, Math.min(left, document.documentElement.clientWidth - width - 8)) + 'px'
     bubble.style.top = Math.max(8, Math.min(top, document.documentElement.clientHeight - height - 8)) + 'px'
     const ids = current.getAttribute('aria-describedby')
-    current.setAttribute('aria-describedby', ids ? ids + ' ' + bubble.id : bubble.id)
+    if (!ids?.split(/\s+/).includes(bubble.id))
+      current.setAttribute('aria-describedby', ids ? ids + ' ' + bubble.id : bubble.id)
+    observer.observe(current, {
+      attributes: true,
+      attributeFilter: ['aria-label', 'data-sab-tip', 'aria-checked', 'aria-expanded'],
+      childList: true,
+      characterData: true,
+      subtree: true,
+    })
     observer.observe(document.body, { childList: true, subtree: true })
   }
   function enter(event) {
@@ -138,6 +153,9 @@ export function mountTooltips() {
   }
   function leave(event) {
     if (!current?.contains(event.target)) return
+    // A language or zoom change can move a focused button away from a
+    // stationary pointer. Keyboard users keep the hint until focus leaves.
+    if (event.type === 'pointerout' && document.activeElement === current) return
     if (!(event.relatedTarget instanceof Node && current.contains(event.relatedTarget))) hide()
   }
   for (const [event, fn] of Object.entries({
@@ -159,6 +177,7 @@ export function mountTooltips() {
   for (const event of ['blur', 'resize']) window.addEventListener(event, hide, { signal: abort.signal })
   return () => {
     abort.abort()
+    unwatch()
     hide()
   }
 }

@@ -69,6 +69,8 @@ export function auditTimelineRowOf(entry: AcpSidecarEntry): AcpAuditTimelineEntr
               ? `OpenCode · ${String(data['model'])}`
               : data['model'],
         )
+        if (subject && typeof data['totalTokens'] === 'number' && Number.isSafeInteger(data['totalTokens']))
+          subject = boundedAuditSubject(`${subject} · ${data['totalTokens']} tokens`)
         status = data['status'] === 'unknown' ? 'review-effect-unknown' : boundedAuditSubject(data['status'])
         if (
           status === 'high' ||
@@ -99,6 +101,8 @@ export function auditTimelineRowOf(entry: AcpSidecarEntry): AcpAuditTimelineEntr
         subject = boundedAuditSubject(toolCall?.['title'] ?? toolCall?.['kind'] ?? data['toolCallId'])
       } else subject = boundedAuditSubject(data['toolCallId'])
       status = boundedAuditSubject(data['phase'] === 'decided' ? data['outcome'] : undefined)
+      if (status === 'cancelled' && ['replaced', 'withdrawn', 'expired'].includes(String(data['note'])))
+        status = String(data['note'])
       if (status === 'selected') {
         if (data['decisionVia'] === 'devin-ai') summaryCode = 'permission.ai-decided'
         else if (data['decisionVia'] === 'opencode-ai') summaryCode = 'permission.opencode-ai-decided'

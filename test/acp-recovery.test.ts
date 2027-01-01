@@ -137,3 +137,32 @@ test('cross-provider and superseded recovery states cannot be retried as the ori
   assert.equal(await store.blockUnconfirmedAutoResume('s'), true)
   assert.deepEqual(await store.readRecoveryState('s', 'idle'), blocked)
 })
+
+test('a replacement thread requires a fresh DSH answer for the displayed recipient and excerpt', async () => {
+  const { confirmContinuation } = await import(
+    new URL('./lib/host/composition/history-continuation.js', adapter).href
+  )
+  const owner = {}
+  let active = owner
+  let answer = 'Continue without history'
+  const binding = {
+    getAgent: () => active,
+    userQuestions: {
+      ask: async ({ questions: [question] }: any) => {
+        assert.match(question.question, /Orbit/)
+        assert.equal(question.detail, 'actual bounded excerpt')
+        if (answer === 'stale') active = {}
+        return { answers: [{ id: question.id, selected: [answer === 'stale' ? 'Include excerpt' : answer] }] }
+      },
+    },
+  }
+  const run = () =>
+    confirmContinuation(binding, 'Orbit', 'actual bounded excerpt', new AbortController().signal)
+  assert.equal(await run(), 'empty')
+  answer = 'Include excerpt'
+  assert.equal(await run(), 'share')
+  answer = 'Cancel'
+  assert.equal(await run(), undefined)
+  answer = 'stale'
+  assert.equal(await run(), undefined)
+})

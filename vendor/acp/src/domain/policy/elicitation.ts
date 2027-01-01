@@ -411,7 +411,7 @@ export interface AcpNativeQuestionUnavailable {
 export interface AcpNativeElicitationDeps {
   readonly userQuestions?: AcpNativeUserQuestionService
   /** The correlated tool uses a separate optional string for each select’s custom answer. */
-  readonly pairedQuestion?: 'claude' | 'opencode'
+  readonly pairedQuestion?: 'claude' | 'opencode' | 'native'
   readonly customFields?:
     ReadonlyMap<string, { name: string; other?: string; hideOther?: boolean; copyOtherToNote?: boolean }> | undefined
   /** Available only for verified external permission forms, never arbitrary questions. */

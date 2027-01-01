@@ -17,7 +17,7 @@ interface SettingsScopeLike {
 }
 import type { ManagedAcpRouteCatalog } from '../data/managed-routes.ts'
 import { iconProfiles, profileIcon } from './AgentIcon.ts'
-import { composeNativeSlot, type EntryProps } from './native-tool-renderer.ts'
+import { composeStockSlot, type EntryProps } from './native-tool-renderer.ts'
 
 type LabelSources = {
   routes: ManagedAcpRouteCatalog['store']
@@ -76,7 +76,9 @@ function createModelPicker({ routes, settings }: LabelSources) {
           createElement(
             'span',
             { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-            opts.fallback,
+            label.placement === 'option' && 'caption' in label.model && typeof label.model.caption === 'string'
+              ? label.model.caption
+              : opts.fallback,
           ),
           qualifier &&
             createElement(
@@ -103,33 +105,28 @@ export function installMemberModelPickerGuard(
 ): void {
   const ModelPicker = createModelPicker(sources)
   const menu = ctx.get('agentBridgeModelMenu', false)
-  composeNativeSlot(
+  composeStockSlot(
     ctx,
     'conversation.input.model',
-    (entry) => {
-      const winner = ctx.slots.entriesOfSlot('conversation.input.model')[0]
-      return (
-        entry.module === '@deepseek-ai/dsh-client-ui-model-selection' &&
-        (entry.options.priority ?? 0) === 0 &&
-        (winner === entry || winner?.registrant === 'acp-member-model-picker') &&
-        ctx.slots
-          .entries('conversation.input.model')
-          .every(
-            (row) => row === entry || row.registrant === 'acp-member-model-picker' || (row.options.priority ?? 0) > 0,
-          )
-      )
-    },
+    '@deepseek-ai/dsh-client-ui-model-selection',
+    {},
+    'acp-member-model-picker',
     (Native, props) => {
       const sessionId = props.sessionId as SessionId
       const native = props as unknown as ModelSelectInjected
       const address = sessions.subagentAddress(sessionId)
+      const captions = (caption?: (key: string) => string | undefined) => {
+        const t = props.t
+        if (!caption || typeof t !== 'function') return props
+        return { ...props, t: (key: string, ...args: unknown[]) => caption(key) ?? t(key, ...args) }
+      }
       if (address === undefined && offerAlternative) {
         // Only compose the stock main-session picker. Removed routes retain
         // their recovery flow, and member sessions keep the guard below.
-        const render = (picker: ModelSelectInjected) => {
+        const render = (picker: ModelSelectInjected, caption?: (key: string) => string | undefined) => {
           const select: ModelSelectInjected['select'] = async (target) =>
             offerAlternative(sessionId, target) ? { ok: true, value: undefined } : picker.select(target)
-          return createElement(ModelPicker, { Native, nativeProps: { ...props, directory: picker.directory, load: picker.load, select } })
+          return createElement(ModelPicker, { Native, nativeProps: { ...captions(caption), directory: picker.directory, load: picker.load, select } })
         }
         return menu && native.available
           ? createElement(menu.component, { picker: native, render })
@@ -174,11 +171,13 @@ export function installMemberModelPickerGuard(
         }
         return native.select(target)
       }
-      return createElement(ModelPicker, { Native, nativeProps: { ...props, select } })
+      const render = (picker: ModelSelectInjected, caption?: (key: string) => string | undefined) => createElement(ModelPicker, {
+        Native, nativeProps: { ...captions(caption), directory: picker.directory, load: picker.load, select: picker.select },
+      })
+      const guarded = { ...native, select }
+      return menu && native.available
+        ? createElement(menu.component, { picker: guarded, render })
+        : render(guarded)
     },
-    // Use the immediately preceding representable rank. Regular negative ranks
-    // stay available to other owners, including ones mounted after this guard.
-    () => ({ priority: -Number.MIN_VALUE }),
-    'acp-member-model-picker',
   )
 }

@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto'
+import type { NativeAccess } from '#bridge-acp'
+import { createHash, randomUUID } from 'node:crypto'
 import type { ContentBlock, ToolCall, ToolKind } from '@agentclientprotocol/sdk/unstable'
 import { NativeSession, type Model, content, httpServers, toolOutput } from './session.ts'
 import {
@@ -48,7 +49,44 @@ export class ClaudeSession extends NativeSession {
   private lastMessage?: { id: string; uuid: string }
   private visible = false
   private used?: number
+  private rejection?: 'auth' | 'rate' | 'billing'
+  private measured = new Map<string, number>()
+  private lastCounters?: number[]
 
+  override nativePermissions() {
+    return { ...super.nativePermissions(), bypassAvailable: this.launch.allowBypass === true }
+  }
+  private beforePlan?: string
+  private initialMode?: string
+  private overridden = false
+  private observeMode(mode: unknown) {
+    if (mode === 'plan' && this.actual.mode !== 'plan')
+      this.beforePlan = this.actual.mode === 'bypassPermissions' ? undefined : this.actual.mode
+    if (
+      typeof mode === 'string' &&
+      ['default', 'plan', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'].includes(mode)
+    )
+      this.actual = { mode }
+    else this.actual = {}
+  }
+  protected override async setPermissions(choice: NativeAccess) {
+    if (choice.approval || choice.sandbox) throw invalid()
+    if (!choice.mode && !this.overridden) return
+    const mode = choice.mode ?? this.initialMode
+    if (
+      !mode ||
+      !this.initialMode ||
+      !['default', 'plan', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'].includes(mode)
+    )
+      throw invalid()
+    this.overridden = true
+    if (mode !== this.actual.mode) {
+      const result = await this.pipe.control('set_permission_mode', { mode })
+      this.observeMode(result.mode)
+      if (this.actual.mode !== mode) throw failed()
+    }
+    this.overridden = !!choice.mode
+  }
   async ready() {
     const { source, fork, cursor, servers } = this.launch
     if ((source && !uuid(source)) || (cursor && !uuid(cursor))) throw invalid()
@@ -64,6 +102,9 @@ export class ClaudeSession extends NativeSession {
       '--permission-prompt-tool',
       'stdio',
     ]
+    // This opt-in only makes a subsequent explicit switch possible. The
+    // session still starts with its own settings and must confirm the mode.
+    if (this.launch.allowBypass) args.push('--allow-dangerously-skip-permissions')
     if (source) args.push('--resume', source)
     if (fork) args.push('--fork-session')
     if (cursor) args.push('--resume-session-at', cursor)
@@ -75,6 +116,12 @@ export class ClaudeSession extends NativeSession {
     )
     const init = await this.pipe.control('initialize')
     if (init.work_in_flight === true || init.work_in_flight?.busy) throw failed()
+    if (identifier(init.account?.email) && identifier(init.account?.organization))
+      this.identity = createHash('sha256')
+        .update(JSON.stringify([init.account.email, init.account.organization]))
+        .digest('hex')
+    this.observeMode(init.current_permission_mode)
+    this.initialMode = this.actual.mode
     this.models = items(init.models)
       .filter((m) => identifier(m.value))
       .map((m) => ({
@@ -103,7 +150,7 @@ export class ClaudeSession extends NativeSession {
           ...(identifier(c.argumentHint) && { input: { hint: c.argumentHint } }),
         })),
     )
-    this.resources({ agents: items(init.agents).map((a) => a.name) })
+    if (Array.isArray(init.agents)) this.resources({ agents: items(init.agents).map((a) => a.name) })
   }
   private async currentEffort(model: Model): Promise<string | undefined> {
     if (!model.efforts?.length) return
@@ -120,11 +167,35 @@ export class ClaudeSession extends NativeSession {
     if (!identifier(before.applied?.effort)) throw invalid()
     // A lone effortLevel also disables an active ultracode workflow on some CLIs.
     const keepWorkflow = before.applied.ultracodeRequested === true
-    await this.pipe.control('apply_flag_settings', {
-      settings: { effortLevel: value, ...(keepWorkflow && { ultracode: true }) },
-    })
-    const after = await this.pipe.control('get_settings')
-    if (after.applied?.effort !== value || (keepWorkflow && !after.applied.ultracodeRequested)) throw failed()
+    const apply = (level: string) =>
+      this.pipe.control('apply_flag_settings', {
+        settings: { effortLevel: level, ...(keepWorkflow && { ultracode: true }) },
+      })
+    const read = async () => {
+      const after = await this.pipe.control('get_settings').catch(() => undefined)
+      return after &&
+        (!keepWorkflow || after.applied?.ultracodeRequested) &&
+        identifier(after.applied?.effort)
+        ? after.applied.effort
+        : undefined
+    }
+    this.resources({ effort: { model: this.model, requested: value } })
+    const accepted = await apply(value).then(
+      () => true,
+      () => false,
+    )
+    let confirmed = await read()
+    if ((!accepted || confirmed !== value) && confirmed !== before.applied.effort) {
+      await apply(before.applied.effort).catch(() => undefined)
+      confirmed = await read()
+    }
+    this.resources({ effort: { model: this.model, requested: value, ...(confirmed && { confirmed }) } })
+    if (!accepted || confirmed !== value) {
+      this.effort = confirmed
+      if (confirmed !== before.applied.effort)
+        this.update({ sessionUpdate: 'config_option_update', configOptions: this.configOptions })
+      throw failed()
+    }
   }
   protected async start(blocks: ContentBlock[]) {
     this.streams.clear()
@@ -133,6 +204,9 @@ export class ClaudeSession extends NativeSession {
     this.lastMessage = undefined
     this.visible = false
     this.used = undefined
+    this.measured.clear()
+    this.lastCounters = undefined
+    this.rejection = undefined
     const parts = blocks
       .map(content)
       .map((block) =>
@@ -186,34 +260,67 @@ export class ClaudeSession extends NativeSession {
       (owner !== this.id && ![...this.children.values()].some((c) => c.id === owner))
     )
       return denied
+    if (name === 'ExitPlanMode') {
+      if (
+        owner !== this.id ||
+        typeof input.plan !== 'string' ||
+        !input.plan.trim() ||
+        this.actual.mode !== 'plan'
+      )
+        return denied
+      const mode = this.beforePlan ?? 'default'
+      const choice = await this.decide(
+        {
+          ...tool(id, name, { ...input, afterApproval: mode }),
+          _meta: { 'dsh/manualApproval': true },
+          title: this.translate('Claude Code · 审核计划', 'Claude Code · Review plan'),
+        },
+        owner,
+        [
+          {
+            optionId: 'yes',
+            kind: 'allow_once',
+            name: this.translate('批准计划 · ', 'Approve plan · ') + mode,
+          },
+          { optionId: 'revise', kind: 'reject_once', name: this.translate('请求修改', 'Request changes') },
+          { optionId: 'no', kind: 'reject_once', name: this.translate('拒绝', 'Deny') },
+        ],
+        cancel,
+      )
+      if (choice === 'revise') {
+        const result = await this.ask(
+          owner,
+          id,
+          'Claude Code',
+          {
+            type: 'object',
+            properties: {
+              revision: {
+                type: 'string',
+                title: this.translate('修改意见', 'Requested plan changes'),
+                maxLength: 8192,
+              },
+            },
+            required: ['revision'],
+          },
+          cancel,
+        )
+        if (typeof result?.revision === 'string' && result.revision.trim())
+          return { behavior: 'deny', message: result.revision }
+      }
+      if (choice !== 'yes' || this.actual.mode !== 'plan' || cancel.aborted) return denied
+      return {
+        behavior: 'allow',
+        updatedInput: input,
+        updatedPermissions: [{ type: 'setMode', mode, destination: 'session' }],
+      }
+    }
     if (name === 'AskUserQuestion') {
       const questions = items(input.questions)
       if (!questions.length || questions.length > 16) return denied
-      const properties = Object.fromEntries(
-        questions.map((q, i) => [
-          'q' + i,
-          {
-            type: 'string',
-            title: q.question,
-            description: items(q.options)
-              .map((o) => o.label)
-              .join(' / '),
-          },
-        ]),
-      )
-      const result = await this.ask(
-        owner,
-        id,
-        'Claude Code',
-        {
-          type: 'object',
-          properties,
-          required: Object.keys(properties),
-        },
-        cancel,
-      )
-      if (!result || questions.some((_, i) => !result['q' + i])) return denied
-      const answers = Object.fromEntries(questions.map((q, i) => [q.question, result['q' + i]]))
+      const result = await this.questions(owner, id, 'Claude Code', questions, cancel)
+      if (!result) return denied
+      const answers = Object.fromEntries(questions.map((q, i) => [q.question, result[i]!.join(', ')]))
       return { behavior: 'allow', updatedInput: { ...input, answers } }
     }
     return (await this.allow(tool(id, name, input), owner, cancel))
@@ -246,16 +353,21 @@ export class ClaudeSession extends NativeSession {
       status === 'completed' ? 'end_turn' : ['cancelled', 'stopped'].includes(status) ? 'cancelled' : 'error',
       false,
       row.owner,
+      { result: text, returned: true },
     )
     this.children.delete(key)
   }
   private system(m: Packet) {
+    if ((m.subtype === 'status' || m.subtype === 'init') && 'permissionMode' in m)
+      this.observeMode(m.permissionMode)
     switch (m.subtype) {
       case 'init':
         this.resources({
-          agents: strings(m.agents),
-          skills: strings(m.skills),
-          mcp: items(m.mcp_servers).map(({ name, status }) => ({ name, status })),
+          ...(Array.isArray(m.agents) && { agents: strings(m.agents) }),
+          ...(Array.isArray(m.skills) && { skills: strings(m.skills) }),
+          ...(Array.isArray(m.mcp_servers) && {
+            mcp: items(m.mcp_servers).map(({ name, status }) => ({ name, status })),
+          }),
         })
         break
       case 'hook_started':
@@ -265,6 +377,8 @@ export class ClaudeSession extends NativeSession {
         if (m.status === 'compacting') this.compact('in_progress')
         break
       case 'compact_boundary':
+        this.used = undefined
+        this.compact('in_progress')
         this.compact('completed')
         break
       case 'task_started': {
@@ -288,16 +402,35 @@ export class ClaudeSession extends NativeSession {
   }
   private assistant(m: Packet, owner: string) {
     const message = m.message
+    if (owner === this.id && m.error) {
+      if (m.error === 'authentication_failed') this.rejection = 'auth'
+      if (m.error === 'rate_limit') this.rejection = 'rate'
+      if (m.error === 'billing_error') this.rejection = 'billing'
+    }
     if (!isPacket(message) || m.error) return
     const stream = this.streams.get(owner)
     const id = identifier(message.id) ? message.id : (stream?.id ?? randomUUID())
     if (owner === this.id && isPacket(message.usage)) {
       const u = message.usage
+      const tokens = [
+        u.input_tokens,
+        u.output_tokens,
+        u.cache_creation_input_tokens,
+        u.cache_read_input_tokens,
+      ]
+      const reported = tokens.filter((n) => n !== undefined)
       this.used =
-        (u.input_tokens ?? 0) +
-        (u.cache_creation_input_tokens ?? 0) +
-        (u.cache_read_input_tokens ?? 0) +
-        (u.output_tokens ?? 0)
+        reported.length >= 2 &&
+        u.input_tokens !== undefined &&
+        u.output_tokens !== undefined &&
+        reported.every((n) => Number.isSafeInteger(n) && n >= 0)
+          ? reported.reduce((a, b) => a + b)
+          : undefined
+      this.lastCounters = undefined
+      if (identifier(message.id) && this.used !== undefined && reported.length === tokens.length) {
+        this.measured.set(message.id, this.used)
+        this.lastCounters = tokens
+      }
     }
     for (const block of items(message.content)) {
       if (block.type === 'text') {
@@ -314,7 +447,6 @@ export class ClaudeSession extends NativeSession {
       )
       if (
         (block.name === 'Agent' || block.name === 'Task') &&
-        this.children.size < 64 &&
         this.launch.children &&
         !this.children.has(block.id)
       ) {
@@ -324,7 +456,7 @@ export class ClaudeSession extends NativeSession {
           title: identifier(input.description) ? input.description : 'Agent',
           task: typeof input.prompt === 'string' ? input.prompt : '',
         }
-        this.child(row.id, row.title, row.task, 'running', false, owner)
+        this.child(row.id, row.title, row.task, 'running', false, owner, { model: input.model })
         this.children.set(block.id, row)
       }
     }
@@ -362,11 +494,27 @@ export class ClaudeSession extends NativeSession {
   private event(m: Packet) {
     if (m.type === 'control_request') return this.control(m)
     if (m.type === 'control_cancel_request') {
-      this.requests.get(m.request_id)?.abort()
+      this.requests.get(m.request_id)?.abort('withdrawn')
       this.requests.delete(m.request_id)
       return
     }
     if (m.session_id && m.session_id !== this.id) throw failed()
+    if (m.type === 'rate_limit_event' && m.session_id === this.id && !m.isReplay && !m.is_replay) {
+      const limit = m.rate_limit_info
+      if (
+        isPacket(limit) &&
+        typeof limit.utilization === 'number' &&
+        (limit.rateLimitType === 'five_hour' || limit.rateLimitType === 'seven_day')
+      )
+        this.limits([
+          {
+            usedPercent: limit.utilization * 100,
+            resetsAt: limit.resetsAt,
+            windowDurationMins: limit.rateLimitType === 'five_hour' ? 300 : 10080,
+          },
+        ])
+      return
+    }
     if (m.type === 'system') return this.system(m)
     if (m.isReplay || m.is_replay) return
     const owner = m.parent_tool_use_id ? this.children.get(m.parent_tool_use_id)?.id : this.id
@@ -385,15 +533,54 @@ export class ClaudeSession extends NativeSession {
     } else if (m.type === 'assistant') this.assistant(m, owner)
     else if (m.type === 'user') this.results(m, owner)
     else if (m.type === 'result' && owner === this.id) {
-      if (this.turn?.controller.signal.aborted) return this.finish({ stopReason: 'cancelled' })
+      if (this.turn?.controller.signal.aborted && m.is_error && m.subtype === 'error_during_execution' && !this.rejection) return this.finish({ stopReason: 'cancelled' })
       if (m.subtype === 'error_max_turns') return this.finish({ stopReason: 'max_turn_requests' })
-      if (m.is_error || m.subtype !== 'success') throw failed()
+      if (m.is_error || m.subtype !== 'success') {
+        if (this.rejection) return this.blocked(this.rejection)
+        throw failed()
+      }
       if (!this.visible && typeof m.result === 'string') this.text(m.result, randomUUID())
       if (this.lastMessage) this.cursor(this.lastMessage.uuid, this.lastMessage.id)
+      const reportedUsd = m.total_cost_usd
+      const hasCost = Number.isFinite(reportedUsd) && reportedUsd >= 0
+      if (this.measured.size || hasCost)
+        this.resources({
+          consumption: {
+            ...(this.measured.size && { turn: [...this.measured.values()].reduce((a, b) => a + b) }),
+            ...(hasCost && { reportedUsd }),
+          },
+        })
       const modelUsage = Object.values(m.modelUsage ?? {})
       if (this.used !== undefined && modelUsage.length === 1 && isPacket(modelUsage[0]))
-        this.usage(this.used, modelUsage[0].contextWindow)
-      this.finish({ stopReason: m.stop_reason === 'max_tokens' ? 'max_tokens' : 'end_turn' })
+        this.usage(this.used, modelUsage[0].contextWindow, true)
+      // Only a single model invocation with matching per-message and result
+      // counters can be attributed to DSH's one request. No cache subtraction.
+      const u = m.usage
+      const single =
+        this.lastCounters &&
+        this.measured.size === 1 &&
+        !this.toolOwners.size &&
+        modelUsage.length === 1 &&
+        m.num_turns === 1 &&
+        isPacket(u) &&
+        Number.isSafeInteger(this.used) &&
+        [u.input_tokens, u.output_tokens, u.cache_creation_input_tokens, u.cache_read_input_tokens].every(
+          (n, i) => n === this.lastCounters?.[i],
+        )
+      this.finish({
+        stopReason: m.stop_reason === 'max_tokens' ? 'max_tokens' : 'end_turn',
+        ...(single && {
+          _meta: {
+            'dsh/usage': {
+              inputTokens: u.input_tokens,
+              outputTokens: u.output_tokens,
+              cacheReadTokens: u.cache_read_input_tokens,
+              cacheWriteTokens: u.cache_creation_input_tokens,
+              totalTokens: this.used,
+            },
+          },
+        }),
+      })
     }
   }
 }

@@ -170,6 +170,8 @@ export interface AcpConnectionOptions extends AcpProcessOptions {
   initializeTimeoutMs?: number
   /** 连接级 `session/update` 监听器（构造时注册，随连接整个生命周期）。 */
   onSessionUpdate?: SessionUpdateListener
+  /** Capture a trace-only sink while the original native turn still owns it. */
+  captureNativeReceipt?: (sessionId: string) => SessionUpdateListener | undefined
   /** 权限请求处理器；缺省回 `cancelled`（fail closed）。 */
   onPermissionRequest?: PermissionRequestHandler
   /** Form/url elicitation handler. If absent, the connection declines fail-closed. */
@@ -206,6 +208,7 @@ export interface AcpProbeCleanup {
 
 /** probe 结果：供 llm-stub 的 listModels与健康端点消费。 */
 export interface AcpProbeResult {
+  permissionReadback?: boolean
   /** probe 建出的临时会话 id（连接已拆除，仅作诊断信息）。 */
   sessionId: string
   /** 会话清理事实（session/new 成功后、拆除前执行）。 */

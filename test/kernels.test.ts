@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { forLanguage } from '../src/client/i18n.tsx'
 import {
   scanHealth,
   connectionAction,
@@ -45,10 +46,12 @@ test('kernel selection respects opaque provider ids, saved models and provider e
   assert.equal(kernelName('acp-custom', 'Local'), 'Local')
   assert.equal(kernelName('acp-codex'), '外部内核')
   assert.equal(routeFor(groups, 'missing'), undefined)
-  assert.deepEqual(routeFor(groups, 'acp-custom', { provider: 'account', model: 'native' }), {
+  assert.equal(routeFor(groups, 'acp-custom', { provider: 'account', model: 'native' }), undefined)
+  assert.equal(routeFor(groups, 'acp-custom', { provider: 'acp-custom', model: 'missing' }), undefined)
+  const follow = { id: 'dsh-acp:current-config', name: 'Follow' }
+  assert.deepEqual(routeFor([{ ...groups[1]!, models: [...groups[1]!.models, follow] }], 'acp-custom'), {
     provider: 'acp-custom',
-    model: 'one',
-    reasoningEffort: 'high',
+    model: follow.id,
   })
   assert.equal(routeFor(groups, 'acp-custom', { provider: 'acp-custom', model: 'two' })?.model, 'two')
 })
@@ -252,7 +255,7 @@ test('retry decisions respect login, compatibility, in-flight checks and failure
     'a',
   )
   assert.equal(result.agents[0]?.state, 'saved-unverified')
-  assert.match(result.note!, /无法完成/)
+  assert.match(result.note!.zh, /无法完成/)
 })
 
 test('explicit batch scan retries detected agents with two workers, retains failures and skips unusable rows', async () => {
@@ -299,7 +302,8 @@ test('explicit batch scan retries detected agents with two workers, retains fail
   assert.equal(result.agents.length, providers.length)
   assert.equal(result.agents[1]?.state, 'unavailable')
   assert.equal(result.agents[2]?.state, 'ready')
-  assert.match(result.note!, /3 个可用/)
+  assert.match(result.note!.zh, /3 个可用/)
+  assert.equal(result.note!.en, 'Kernels checked · 4. Available · 3. Missing results · 1.')
 })
 
 test('a detached adapter cannot launch queued checks', async () => {
@@ -416,11 +420,195 @@ test('the native model menu excludes parked accounts without changing shared sel
   const visible = menuGroups(catalog, known)
   assert.equal(visible[0], catalog[0])
   assert.equal(visible[1]?.models[0]?.name, 'Claude Code · 默认')
-  assert.equal(visible[1]?.models[1], models[1])
+  assert.equal(visible[1]?.models[1]?.name, 'Claude Code · Custom')
   assert.equal(visible.length, 2)
   assert.equal(catalog.length, 3)
   assert.equal(models[0]?.name, 'Default (recommended)')
   assert.equal(missingKernel(visible, known), false)
   assert.equal(missingKernel(visible.slice(0, 1), known), true)
   assert.equal(menuGroups(groups, undefined), groups)
+})
+
+test('provider captions keep user-chosen text and never append an internal transport', async () => {
+  const { profileDisplayName } = await import('../vendor/acp/src/contract/agent-config.ts')
+  const launch = { command: 'example', env: {}, args: [] }
+  for (const [name, nativeKernel] of [
+    ['Claude Code', 'claude'],
+    ['Codex', 'codex'],
+    ['Team ACP', undefined],
+  ] as const)
+    assert.equal(profileDisplayName({ ...launch, name, nativeKernel }), name)
+})
+
+test('the composer merges only managed connections and keeps each selectable model on its actual route', () => {
+  const known = new Map([
+    ['acp-primary', { engine: 'codex' as const, account: 'default', preferred: true }],
+    ['acp-alt', { engine: 'codex' as const, account: 'default' }],
+    ['acp-team', { engine: 'codex' as const, label: 'Team ACP' }],
+  ])
+  const catalog = [
+    {
+      id: 'acp-alt',
+      name: 'Codex',
+      models: [
+        { id: 'shared', name: 'Shared' },
+        { id: 'alt', name: 'Plus' },
+      ],
+    },
+    {
+      id: 'acp-primary',
+      name: 'Codex',
+      models: [
+        { id: 'shared', name: 'Shared' },
+        { id: 'fast', name: 'Fast' },
+      ],
+    },
+    { id: 'acp-team', name: 'Team ACP', models: [{ id: 'fast', name: 'Fast' }] },
+  ]
+  for (const [selected, first] of [
+    [undefined, 'acp-primary'],
+    ['acp-alt', 'acp-alt'],
+  ] as const) {
+    const view = menuGroups(catalog, known, selected)
+    assert.deepEqual(
+      view.map((g) => g.name),
+      ['Codex', 'Team ACP'],
+    )
+    const choices = view[0]!.models.map((m) => [m.name, m.provider]).sort()
+    assert.deepEqual(choices, [
+      ['Codex · Fast', 'acp-primary'],
+      ['Codex · Plus', 'acp-alt'],
+      ['Codex · Shared', first],
+    ])
+    assert.equal(view[1]?.models[0]?.name, 'Team ACP · Fast')
+  }
+})
+
+test('known account aliases name the configured model and tier without claiming an execution receipt', () => {
+  const known = new Map([
+    [
+      'acp-managed',
+      {
+        engine: 'claude' as const,
+        account: 'work',
+        configuredModel: 'kimi-k2',
+        switchable: false,
+      },
+    ],
+  ])
+  const view = menuGroups(
+    [
+      {
+        id: 'acp-managed',
+        name: 'Claude Code',
+        models: [
+          { id: 'opus', name: 'Opus' },
+          { id: 'sonnet', name: 'Sonnet' },
+          { id: 'private', name: 'Workspace' },
+        ],
+      },
+    ],
+    known,
+    'acp-managed',
+    'opus',
+  )
+  assert.deepEqual(
+    view[0]?.models.map((m) => m.caption),
+    ['kimi-k2（配置 · Opus）', 'kimi-k2（配置 · Sonnet） · 需另开会话', 'Workspace · 需另开会话'],
+  )
+})
+
+test('a route with an incomplete inventory still needs a refresh even when its current model is known', () => {
+  const known = new Map([['acp-codex', { engine: 'codex' as const, label: 'Codex' }]])
+  const groups = [
+    {
+      id: 'acp-codex',
+      name: 'Codex',
+      models: [
+        {
+          id: 'only',
+          name: 'Only',
+          badge: { tone: 'warning' as const, text: { zh: '目录不完整', en: 'Incomplete model list' } },
+        },
+      ],
+    },
+  ]
+  assert.equal(missingKernel(groups, known), true)
+  assert.match(menuGroups(groups, known)[0]!.models[0]!.caption!, /目录不完整/)
+})
+
+test('ambiguous resumes expose only eligible threads and an exact saved model takes precedence', async () => {
+  const { resumeChoices } = await import('../src/client/kernels.ts')
+  const target = { provider: 'a', model: 'shared' }
+  const other = { provider: 'b', model: 'old' }
+  const routes = [
+    { id: 'a', name: 'K', models: [{ id: 'shared', name: 'Shared' }] },
+    { id: 'b', name: 'K', models: [{ id: 'shared', name: 'Shared' }] },
+  ]
+  assert.deepEqual(resumeChoices(routes, target, [other, target]), [target])
+  assert.deepEqual(resumeChoices(routes, target, [other]), [other])
+  assert.equal(resumeChoices(routes, target, [other, { ...target, model: 'old' }]).length, 2)
+  assert.deepEqual(resumeChoices(routes, target, [{ provider: 'unknown', model: 'shared' }]), [])
+})
+
+test('recovery, team and model selection guidance stays transport-free in both locales', async () => {
+  const { zh, en } = await import('../vendor/acp/src/client/ui/locales.ts')
+  for (const copy of [zh, en]) {
+    for (const [name, message] of Object.entries(copy)) {
+      if (/^(audit|probe|editor|setupAdd)/.test(name)) continue
+      assert.doesNotMatch(message, /\bACP\b|App Server|Stream JSON/, name)
+    }
+  }
+})
+
+test('DSH switches effort labels without translating profile or model names or changing the route', () => {
+  const catalog = [
+    {
+      id: 'acp-work',
+      name: '编辑 {1}',
+      models: [
+        {
+          id: 'opaque',
+          name: '保存',
+          reasoning: {
+            efforts: [
+              { id: 'high', name: 'High' },
+              { id: 'custom', name: 'High' },
+            ],
+          },
+        },
+      ],
+    },
+  ]
+  const known = new Map([['acp-work', { engine: 'external' as const, label: '编辑 {1}' }]])
+  const menu = menuGroups(catalog, known)
+  assert.equal(menu[0]?.models[0]?.name, '编辑 {1} · 保存')
+  assert.deepEqual(menu[0]?.models[0]?.reasoning?.efforts, [
+    { id: 'high', name: '高' },
+    { id: 'custom', name: 'High' },
+  ])
+  assert.equal(catalog[0]?.models[0]?.reasoning.efforts[0]?.name, 'High')
+})
+
+test('shareable kernel diagnostics explain recovery without disclosing paths, credentials or raw errors', () => {
+  const agent: Health = {
+    name: 'Editor',
+    id: 'custom-private',
+    version: null,
+    state: 'unavailable',
+    local: { id: 'custom-private', cli: 'codex', found: true, path: '/Users/alice/bin/codex' },
+    probe: { phase: 'initialize', failureKind: 'private', message: 'Authorization: Bearer secret' },
+  }
+  const detail = diagnostics(agent).join(' ')
+  assert.doesNotMatch(detail, /alice|private|secret|Authorization|initialize/)
+  assert.match(detail, /重试/)
+})
+
+test('a provider keeps its given name while its unavailability notice follows the client language', () => {
+  const provider = { id: 'acp-local', name: '保存', unavailable: '请启用 Agent Bridge 并检查内核配置' }
+  const english = providerOption(provider, undefined, forLanguage('fr'))
+  assert.equal(english.label, provider.name)
+  assert.equal(english.detail, 'Enable Agent Bridge and check kernel settings.')
+  const chinese = providerOption({ ...provider, unavailable: english.detail }, undefined, forLanguage('zh'))
+  assert.equal(chinese.detail, provider.unavailable)
 })

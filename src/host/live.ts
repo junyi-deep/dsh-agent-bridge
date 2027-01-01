@@ -1,11 +1,25 @@
 import { randomUUID } from 'node:crypto'
 import { lstat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { liveRequest, pending, type LiveResponse, type Delivery, type LiveTarget } from '../shared/live.ts'
+import {
+  liveRequest,
+  pending,
+  type LiveResponse,
+  type DeliveryRecords,
+  type Delivery,
+  type LiveTarget,
+} from '../shared/live.ts'
 import type { LiveAdapter, LivePeer, LiveResult } from './live-adapter.ts'
 
 type Source = { cwd?: string }
-type Ticket = { sid: string; adapter: LiveAdapter; peer: LivePeer; target: LiveTarget; expires: number }
+type Ticket = {
+  cwd?: string
+  sid: string
+  adapter: LiveAdapter
+  peer: LivePeer
+  target: LiveTarget
+  expires: number
+}
 type Job = { sid: string; expires: number; receipt: Delivery }
 const error = (note: string): LiveResponse => ({ kind: 'error', note })
 const expired = '收件人已变化、离线或选择已过期，未发送。请通过 @ 重新选择。'
@@ -20,7 +34,7 @@ const filter = (text: string) => {
       p.name,
       p.id,
       basename(p.cwd),
-      '本机 活跃会话',
+      '本机 活跃会话 local live active chats sessions',
     ]
       .join(' ')
       .toLowerCase()
@@ -81,11 +95,16 @@ export class LiveMailbox {
   private jobs = new Map<string, Job>()
   private reservations = new Set<string>()
   private cache = new Map<LiveAdapter, { until: number; list: Promise<LivePeer[]> }>()
+  private writes = new Map<string, Promise<void>>()
   constructor(
     private adapters: LiveAdapter[],
     private source: (sid: string) => Source | undefined,
     private bound: () => Promise<Set<string>>,
     private stop: AbortSignal,
+    private journal?: {
+      get(sid: string): DeliveryRecords | undefined
+      put(sid: string, rows: DeliveryRecords): Promise<void>
+    },
   ) {
     const timer = setInterval(() => this.prune(), 60_000)
     timer.unref()
@@ -112,13 +131,53 @@ export class LiveMailbox {
     const old = this.cache.get(a)
     if (!fresh && old && old.until > Date.now()) return old.list
     const signal = AbortSignal.any([this.stop, AbortSignal.timeout(3500)])
-    const list = a.discover(signal).catch(() => [])
+    const list = a.discover(signal, true)
     if (!fresh) this.cache.set(a, { list, until: Date.now() + 2500 })
     return list
   }
 
+  // Reserve the pin durably before IPC. The journal never stores the
+  // question, the reply, session titles, process credentials or full paths.
+  private persist(sid: string, pin: string, receipt?: Delivery) {
+    const journal = this.journal
+    if (!journal) return Promise.resolve()
+    const prior = this.writes.get(sid) ?? Promise.resolve()
+    const write = prior
+      .catch(() => {})
+      .then(async () => {
+        const rows = (journal.get(sid) ?? []).filter((r) => r.target.pin !== pin)
+        if (receipt) {
+          const { engine, badge, folder, crossProject } = receipt.target
+          rows.unshift({
+            target: { pin, engine, badge, folder, crossProject },
+            phase: pending(receipt) ? 'unknown' : receipt.phase,
+            time: Date.now(),
+          })
+        }
+        await journal.put(sid, rows.slice(0, 128))
+      })
+      .finally(() => {
+        if (this.writes.get(sid) === write) this.writes.delete(sid)
+      })
+    this.writes.set(sid, write)
+    return write
+  }
   private receipts(sid: string): LiveResponse {
     const rows = [...this.jobs.values()].filter((j) => j.sid === sid).reverse()
+    for (const r of this.journal?.get(sid) ?? []) {
+      if (this.jobs.has(r.target.pin)) continue
+      rows.push({
+        sid,
+        expires: 0,
+        receipt: {
+          restored: true,
+          phase: r.phase,
+          question: '',
+          text: '',
+          target: { ...r.target, status: 'idle', name: r.target.folder },
+        },
+      })
+    }
     return {
       kind: 'deliveries',
       rows: rows.filter((j, i) => i < 8 || pending(j.receipt)).map((j) => ({ ...j.receipt })),
@@ -136,28 +195,53 @@ export class LiveMailbox {
     if (q.action === 'dismiss') {
       const existing = this.jobs.get(q.pin)
       if (existing?.sid === q.sid && !pending(existing.receipt)) this.jobs.delete(q.pin)
+      if (!existing || (existing.sid === q.sid && !pending(existing.receipt)))
+        await this.persist(q.sid, q.pin)
       return this.receipts(q.sid)
     }
     if (q.action === 'find') {
       const [lists, bound] = await Promise.all([
-        Promise.all(this.adapters.map(async (adapter) => ({ adapter, peers: await this.discover(adapter) }))),
+        Promise.all(
+          this.adapters.map(async (adapter) => ({
+            adapter,
+            peers: await this.discover(adapter).catch(() => undefined),
+          })),
+        ),
         this.bound().catch(() => undefined),
       ])
-      if (!bound || this.stop.aborted) return { kind: 'choices', rows: [] }
+      if (!bound || this.stop.aborted) return error('无法核对已绑定会话，请稍后重试。')
       const matches = filter(q.query)
       const entries = lists.flatMap(({ adapter, peers }) =>
-        peers
+        (peers ?? [])
           .filter((peer) => !bound.has(peer.id) && matches(peer, adapter))
           .map((peer) => ({ adapter, peer })),
       )
       entries.sort((a, b) => Number(b.peer.cwd === from.cwd) - Number(a.peer.cwd === from.cwd))
       const rows = entries.slice(0, 18).map(({ adapter, peer }) => {
         const target = label(adapter, peer)
-        this.tickets.set(target.pin, { sid: q.sid, adapter, peer, target, expires: Date.now() + ttl })
+        target.crossProject = !from.cwd || peer.cwd !== from.cwd
+        this.tickets.set(target.pin, {
+          cwd: from.cwd,
+          sid: q.sid,
+          adapter,
+          peer,
+          target,
+          expires: Date.now() + ttl,
+        })
         return target
       })
       while (this.tickets.size > 4096) this.tickets.delete(this.tickets.keys().next().value!)
-      return { kind: 'choices', rows }
+      const inaccessible = lists
+        .filter((l) => !l.peers)
+        .map((l) => (l.adapter.engine === 'claude' ? 'Claude Code' : 'Codex'))
+      const linked = lists.some((l) => l.peers?.some((p) => bound.has(p.id) && matches(p, l.adapter)))
+      const warning = [
+        inaccessible.length ? inaccessible.join('、') + ' 活跃会话不可用' : '',
+        linked ? '已绑定会话请从本机历史或侧栏打开' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      return { kind: 'choices', rows, ...(warning ? { warning } : {}) }
     }
     // The opaque, host-issued address is scoped to one composer, one process
     // incarnation and one submission. Never resolve a stale chip by name.
@@ -166,7 +250,7 @@ export class LiveMailbox {
       return seen.sid === q.sid && seen.receipt.question === q.text ? this.receipts(q.sid) : error(expired)
     const t = this.tickets.get(q.pin)
     if (!t || t.sid !== q.sid) return error(expired)
-    if (!q.text.trim() || /\x00|\[\[bridge-delegate:|dsh-session:/.test(q.text))
+    if (!q.text.trim() || /\x00|\[\[bridge-(delegate|reference):|dsh-session:/.test(q.text))
       return error('只支持纯文本，不能混入引用或委派。')
     const route = JSON.stringify([t.adapter.engine, t.peer.id])
     if (this.reservations.has(route)) return error('正在等待该会话回复，请稍后再发。')
@@ -174,13 +258,15 @@ export class LiveMailbox {
       return error('等待中的消息或回执过多，请稍后重试或关闭已读回执。')
     this.reservations.add(route)
     try {
-      const peers = await this.discover(t.adapter, true)
+      const peers = await this.discover(t.adapter, true).catch(() => [])
       const candidates = peers.filter((p) => p.id === t.peer.id)
       const p = candidates[0]
       const ids = await this.bound().catch(() => undefined)
       if (
         !p ||
         p.instance !== t.peer.instance ||
+        p.name !== t.peer.name ||
+        this.source(t.sid)?.cwd !== t.cwd ||
         p.cwd !== t.peer.cwd ||
         candidates.length !== 1 ||
         !ids ||
@@ -195,8 +281,21 @@ export class LiveMailbox {
       }
       this.tickets.delete(q.pin)
       const receipt: Delivery = { target: t.target, question: q.text, phase: 'sending', text: '' }
+      try {
+        await this.persist(t.sid, q.pin, receipt)
+      } catch {
+        return error('无法保存回执，未投递。')
+      }
+      if (this.stop.aborted || !this.source(t.sid) || this.source(t.sid)?.cwd !== t.cwd) {
+        receipt.phase = 'rejected'
+        await this.persist(t.sid, q.pin, receipt).catch(() => {})
+        return error(expired)
+      }
       this.jobs.set(q.pin, { sid: t.sid, receipt, expires: Date.now() + ttl })
-      void this.deliver(t.adapter, p, receipt).finally(() => this.reservations.delete(route))
+      void this.deliver(t.adapter, p, receipt)
+        .then(() => (this.stop.aborted ? undefined : this.persist(t.sid, q.pin, receipt)))
+        .catch(() => {})
+        .finally(() => this.reservations.delete(route))
       return this.receipts(t.sid)
     } finally {
       if (!this.jobs.has(q.pin)) this.reservations.delete(route)
@@ -213,8 +312,9 @@ export class LiveMailbox {
     } catch {
       result = { phase: 'unknown', text: unknown }
     }
+    if (signal.aborted) result = { phase: 'unknown', text: unknown }
     receipt.phase = result.phase
-    receipt.text =
-      result.text.length > 16000 ? result.text.slice(0, 16000) + '…（完整回复请查看原会话）' : result.text
+    receipt.truncated = result.text.length > 16000
+    receipt.text = result.text.length > 16000 ? result.text.slice(0, 16000) : result.text
   }
 }

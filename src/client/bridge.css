@@ -1,9 +1,3 @@
-/* Scope decorations to Bridge sessions. */
-[data-session-panel]:has(.sab-claude-usage) [data-session-panel-section='claude-style-tokens'],
-[data-session-panel]:has([data-session-panel-section='dsh-context'])
-  [data-session-panel-section='claude-style-context']:has(.dsh-claude-panel-context[aria-hidden='true']) {
-  display: none !important;
-}
 .sab-claude-usage {
   color: var(--dsw-alias-label-secondary, inherit);
   font-size: 13px;
@@ -44,7 +38,7 @@
   border-radius: var(--dsw-radius-sm);
   background: transparent;
 }
-.sab-kernel .sab-trigger:enabled:hover {
+.sab-kernel .sab-trigger:enabled:not([aria-disabled='true']):hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
@@ -67,16 +61,15 @@
 .sab-kernel .sab-trigger[aria-expanded='true'] > svg:last-child {
   transform: rotate(180deg);
 }
-.sab-kernel .sab-trigger:disabled {
+.sab-kernel .sab-trigger:is(:disabled, [aria-disabled='true']) {
   cursor: default;
   opacity: 0.65;
 }
 .sab-kernel [role='alert'] {
   color: var(--dsw-alias-state-error-primary);
-  max-width: 10em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  max-width: min(14em, 33vw);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .sab-kernel .sab-trigger > span {
   min-width: 0;
@@ -291,11 +284,11 @@
   padding: 5px;
   cursor: pointer;
 }
-.sab-live-row button:disabled {
+.sab-live-row button:is(:disabled, [aria-disabled='true']) {
   opacity: 0.4;
   cursor: default;
 }
-.sab-live-row button:enabled:is(:hover, :focus-visible) {
+.sab-live-row button:enabled:not([aria-disabled='true']):is(:hover, :focus-visible) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 .sab-live-row .sab-live-summary {
@@ -368,4 +361,77 @@
   to {
     opacity: 0.25;
   }
+}
+
+.sab-host-permissions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  align-items: center;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary, inherit);
+}
+.sab-host-permissions h3,
+.sab-host-permissions small {
+  width: 100%;
+}
+.sab-kernel .sab-trigger.sab-elevated {
+  color: var(--dsw-alias-state-error-primary);
+}
+.sab.sab-permissions {
+  height: auto;
+  padding: 20px;
+  max-height: min(80dvh, 760px);
+  max-width: min(94vw, 510px);
+  overflow-wrap: anywhere;
+}
+.sab-permissions :is(h3, p, fieldset) {
+  margin: 0 0 10px;
+}
+.sab-permissions small {
+  display: block;
+  color: var(--sub);
+  margin-bottom: 10px;
+}
+.sab-permissions :is(fieldset, footer) {
+  padding: 0;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+  border: none;
+}
+.sab-permissions legend {
+  padding: 4px 0;
+  font-weight: 600;
+}
+.sab-permissions [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.sab-permissions [role='alert'] {
+  color: var(--danger);
+}
+.sab-permissions footer {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.sab-review label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: flex-start;
+  line-height: 1.5;
+  cursor: pointer;
+  gap: 8px;
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+}
+.sab .sab-review label input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  cursor: pointer;
 }

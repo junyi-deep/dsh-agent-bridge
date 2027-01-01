@@ -153,3 +153,30 @@ test('only structured Codex setup rejections can mark a new prompt unsent, never
   for (const data of [null, {}, 'thread_active_writer', { reason: 'toString' }, { reason: 'unknown' }])
     assert.equal(codexRestoreMessage({ code: -32600, data }, 'zh', true), undefined)
 })
+
+test('model discovery retains the classified error, localizes cached guidance and never displays launch data', async () => {
+  const { AcpStubAdapter } = await import(
+    new URL('../lib/acp/lib/host/composition/llm-stub.js', import.meta.url).href
+  )
+  let locale = 'zh-CN'
+  let attempts = 0
+  const provider = 'acp-custom'
+  const adapter = new AcpStubAdapter({
+    agents: () => new Map([[provider, { command: '/private/team/bin', args: [], env: {} }]]),
+    locale: () => locale,
+    subprocess: { ok: true, seam: {} },
+    prepareProbe: async () => {
+      attempts++
+      throw Error('Sensitive customer codename')
+    },
+  })
+  for (locale of ['zh-CN', 'fr-FR']) {
+    await assert.rejects(adapter.listModels(provider), (e: any) => {
+      assert.equal(e.code, 'ACP_PROBE_FAILED')
+      assert.doesNotMatch(e.message, /private|Sensitive|acperr-|ACP/)
+      assert.match(e.message, locale === 'zh-CN' ? /模型.*检查/ : /model.*check/i)
+      return true
+    })
+  }
+  assert.equal(attempts, 1)
+})

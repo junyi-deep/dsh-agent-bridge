@@ -41,3 +41,13 @@ export function optionalClient<T>(scope: Context, service: string, select: (chil
   })
   return value
 }
+
+export function useComposerEntry(
+  ctx: Context,
+  slot: 'conversation.input.model' | 'conversation.input.permission',
+) {
+  return useSyncExternalStore(
+    (notify) => ctx.slots.subscribe(slot, notify),
+    () => ctx.slots.entriesOfSlot(slot)[0],
+  )
+}

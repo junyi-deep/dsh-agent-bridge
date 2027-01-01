@@ -208,3 +208,86 @@ test('engine shortcuts filter by the runtime even if another session title conta
     )
   }
 })
+
+test('重启后可核对外部投递，未决结果标记未知，正文与目标名称不落盘且不重发', async (t) => {
+  const store = new Map<string, unknown>()
+  const ctl = new AbortController()
+  t.after(() => ctl.abort())
+  const peer: LivePeer = {
+    id: randomUUID(),
+    cwd: '/outside/project',
+    instance: randomUUID(),
+    name: 'private title',
+    status: 'idle',
+  }
+  let sent = 0
+  const adapter: LiveAdapter = {
+    engine: 'claude',
+    discover: async () => [peer],
+    async send(_, _text, signal, progress) {
+      sent++
+      progress('queued')
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('offline'))))
+    },
+  }
+  const open = () =>
+    new LiveMailbox(
+      [adapter],
+      () => ({ cwd: '/source/project' }),
+      async () => new Set(),
+      ctl.signal,
+      {
+        get: (id) => store.get(id) as never,
+        put: async (id, rows) => {
+          store.set(id, structuredClone(rows))
+        },
+      },
+    )
+  const box = open()
+  const result = await box.run({ action: 'find', sid: 'one', query: '' })
+  assert(result.kind === 'choices' && result.rows[0]?.crossProject)
+  const req = { action: 'send', sid: 'one', pin: result.rows[0].pin, text: 'private body' }
+  await box.run(req)
+  const restart = open()
+  const receipts = await restart.run({ action: 'read', sid: 'one' })
+  assert(receipts.kind === 'deliveries')
+  assert.equal(receipts.rows[0]?.phase, 'unknown')
+  assert.equal(receipts.rows[0]?.target.badge, peer.id.slice(-8))
+  assert.doesNotMatch(JSON.stringify([...store]), /private|outside/)
+  assert.equal((await restart.run(req)).kind, 'error')
+  assert.equal(sent, 1)
+  await restart.run({ action: 'dismiss', sid: 'one', pin: req.pin })
+  assert.deepEqual(await open().run({ action: 'read', sid: 'one' }), { kind: 'deliveries', rows: [] })
+})
+
+test('区分无匹配、已绑定和来源不可用，收件人改名后旧选项失效', async (t) => {
+  const f = fixture(t)
+  const target = (await f.find())[0]!
+  f.replace([{ ...f.peer, name: 'changed' }])
+  assert.equal((await f.send(target.pin)).kind, 'error')
+  assert.equal(f.sent.length, 0)
+  f.blocked.add(f.peer.id)
+  const linked = await f.run({ action: 'find', query: 'changed' })
+  assert(linked.kind === 'choices' && linked.warning?.includes('绑定'))
+  const ctl = new AbortController()
+  t.after(() => ctl.abort())
+  const unavailable = new LiveMailbox(
+    [
+      {
+        engine: 'codex',
+        discover: async () => {
+          throw Error('hidden')
+        },
+        send: async () => {
+          throw Error()
+        },
+      },
+    ],
+    () => ({}),
+    async () => new Set(),
+    ctl.signal,
+  )
+  const response = await unavailable.run({ action: 'find', sid: 's', query: '' })
+  assert(response.kind === 'choices' && response.warning?.includes('不可用'))
+  assert(!JSON.stringify(response).includes('hidden'))
+})

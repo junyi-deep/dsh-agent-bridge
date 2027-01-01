@@ -1,3 +1,4 @@
+import { hostText } from './host-locale.js'
 // Bundled next to the pinned adapter. No settings values enter the profile,
 // launch fingerprint, event payload, logs, or durable session binding.
 import { createHash } from 'node:crypto'
@@ -45,7 +46,7 @@ export class ClaudeSettings {
       try {
         this.tick()
       } catch {
-        if (!this.closed) this.warn('Claude 配置检查未完成，将稍后重试。')
+        if (!this.closed) this.warn(hostText(this.adapter.hostRoot, 'Claude 配置检查未完成，将稍后重试。', 'Claude settings check incomplete. Another check will run later.'))
       }
     }, 1000)
     this.timer.unref()
@@ -89,7 +90,7 @@ export class ClaudeSettings {
         if (!this.closed && revision === this.revision) this.notify(route)
       })
       .catch(() => {
-        if (!this.closed && revision === this.revision) this.warn('Claude 模型列表刷新失败，可在 ACP 设置中重新检查。')
+        if (!this.closed && revision === this.revision) this.warn(hostText(this.adapter.hostRoot, 'Claude 模型列表刷新失败，可在 内核设置中重新检查。', 'Could not refresh Claude models. Check again in kernel settings.'))
       })
   }
 
@@ -110,7 +111,7 @@ export class ClaudeSettings {
       return
     }
     if (runtime.isBusy || runtime.hostSettlementPending || runtime.hasRetainedHostFeedback?.())
-      throw new Error('Claude 上一轮尚未结束，请稍后重试。')
+      throw new Error(hostText(this.adapter.hostRoot, 'Claude 上一轮尚未结束，请稍后重试。', 'The previous Claude turn is still active. Try again later.'))
     this.adapter.sessionControls.markConfirmedUserModeForRestore(id, runtime, true)
     await runtime.closeForReplacement()
     if (this.stale.get(runtime) === revision) this.stale.delete(runtime)
@@ -136,7 +137,7 @@ export class ClaudeSettings {
       void a.sessionControls
         .serializeSessionControlWrite(id, (owner) => this.reconnect(id, runtime, owner))
         .catch(() => {
-          if (!this.closed) this.warn('Claude 会话刷新未完成，将在下次发送时重新检查原会话。')
+          if (!this.closed) this.warn(hostText(this.adapter.hostRoot, 'Claude 会话刷新未完成，将在下次发送时重新检查原会话。', 'Claude chat refresh incomplete. The original chat will be checked again on the next send.'))
         })
         .finally(() => this.refreshing.delete(runtime))
     }

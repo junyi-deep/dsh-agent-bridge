@@ -1,10 +1,14 @@
+import { useText, localized, type Localized } from './i18n.tsx'
+import { saveDefaultModel, readModelCatalog } from './settings-actions.ts'
+import { ReviewSettings } from './review-settings.tsx'
+import { PermissionDefaults } from './kernel-permissions.tsx'
 import type { AgentForm } from './custom-agents.tsx'
 import { Management } from './management.tsx'
 import { Action } from './action.tsx'
 import { Glyph } from './glyph.tsx'
 import { AgentIcon } from './icons.tsx'
 import { acpRouteId, acpAgentIdFromRoute } from '../../vendor/acp/src/contract/agent-config.ts'
-import { engine } from './profile-directory.ts'
+import { engine, profiles } from './profile-directory.ts'
 import { Choice } from './choice.tsx'
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
@@ -16,6 +20,8 @@ import {
   diagnostics,
   scanHealth,
   agentRows,
+  menuGroups,
+  menuTarget,
   modelDetail,
   providerOption,
   routeFor,
@@ -23,6 +29,7 @@ import {
 } from './kernels.ts'
 
 export type SettingsProps = {
+  zh?: boolean
   form?: AgentForm
   revision: number
   remote: BridgeRemote
@@ -31,15 +38,26 @@ export type SettingsProps = {
   catalog: () => Promise<RemoteResult<ModelCatalog>>
 }
 
-export function Settings({ form, remote, adapter, subscribe, catalog, revision }: SettingsProps) {
+export function Settings({ zh = false, form, remote, adapter, subscribe, catalog, revision }: SettingsProps) {
+  const tr = useText()
   const acp = useSyncExternalStore(subscribe, adapter)
   const [data, setData] = useState<ModelCatalog>()
   const [agents, setAgents] = useState<Health[]>()
   const [version, setVersion] = useState('—')
-  const [draft, setDraft] = useState<DefaultModel>()
-  const [activity, setActivity] = useState<'loading' | 'saving' | null>('loading')
-  const busy = activity !== null
-  const [note, setNote] = useState('')
+  const [edit, editDraft] = useState<DefaultModel>()
+  const draft = edit ?? data?.default
+  const [loading, setLoading] = useState(true)
+  const [status, report] = useState<'saved' | 'different' | 'unknown' | 'saving'>()
+  const saving = status === 'saving'
+  const busy = saving || (loading && !data)
+  const write = useRef({ revision: 0, pending: false })
+  const setDraft = (next: DefaultModel) => {
+    if (status !== 'unknown') report(undefined)
+    editDraft(
+      next.provider === data?.default.provider && next.model === data.default.model ? undefined : next,
+    )
+  }
+  const [note, setNote] = useState<string | Localized>('')
   const [changes, reload] = useState(0)
   const generation = useRef(0)
   const dirty = draft?.provider !== data?.default.provider || draft?.model !== data?.default.model
@@ -47,15 +65,18 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
   const [target, setTarget] = useState<string>()
   async function load(id?: string | true) {
     const token = ++generation.current
-    setActivity('loading')
+    setLoading(true)
     setTarget(typeof id === 'string' ? id : undefined)
     setNote('')
     try {
       const readCatalog = async () => {
-        const models = await catalog().catch(() => undefined)
-        if (generation.current !== token || !models?.ok) return false
-        setData(models.value)
-        if (!dirty) setDraft(models.value.default)
+        const stamp = write.current.revision
+        const models = await readModelCatalog(catalog)
+        if (generation.current !== token || !models) return false
+        // Reads spanning or starting during a write may predate its receipt.
+        if (stamp !== write.current.revision || write.current.pending) return true
+        setData(models)
+        report((old) => (old === 'unknown' ? undefined : old))
         return true
       }
       const active = () => generation.current === token
@@ -64,15 +85,18 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
       }
       const scan = async () => {
         const local = await remote.scanAgents({})
-        if (!local.ok || !active()) throw new Error('无法扫描本机命令')
+        if (!local.ok || !active()) throw new Error(tr('无法扫描本机命令'))
         return local.value
       }
-      const [initial, host] = await Promise.all([
-        acp && scanHealth(acp, scan, id, show, active).catch(() => undefined),
-        remote.hostVersion({}).catch(() => undefined),
-      ])
+      void remote
+        .hostVersion({})
+        .then((host) => {
+          if (active()) setVersion(host.ok ? host.value : '—')
+        })
+        .catch(() => {})
+      const catalogRead = id ? undefined : readCatalog()
+      const initial = acp && (await scanHealth(acp, scan, id, show, active).catch(() => undefined))
       if (!active()) return
-      setVersion(host?.ok ? host.value : '—')
       let health = initial
       if (acp && health && typeof id === 'string' && !health.agents.some((row) => row.id === id)) {
         // The host may still be publishing a newly added account to the adapter.
@@ -95,7 +119,8 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
         }
       }
       if (!active()) return
-      const catalogOk = (data && typeof id === 'string' && !health?.connected) || (await readCatalog())
+      const catalogOk =
+        (data && typeof id === 'string' && !health?.connected) || (await (catalogRead ?? readCatalog()))
       if (!active()) return
       // Model discovery can finish while the settings panel is opening.
       if (acp && health && health.agents.some((a) => a.checking || a.state === 'saved-unverified')) {
@@ -111,7 +136,7 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
               latest = await scanHealth(acp, scan)
               show(latest.agents)
               if (!latest.agents.some((a) => a.checking)) {
-                if (active()) setNote('连接检查完成。')
+                if (active() && id) setNote('连接检查完成。')
                 return
               }
             }
@@ -119,20 +144,20 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
           })().catch(() => {
             if (active()) setNote('无法刷新内核状态，请重新扫描。')
           })
-        } else if (health.agents.some((a) => a.checking)) {
-          health.note = '连接检查完成。'
+        } else if (id && health.agents.some((a) => a.checking)) {
+          health.note = localized((tr) => tr('连接检查完成。'))
         }
       }
       if (!active()) return
       if (!acp) setNote('正在等待内核服务，请检查插件是否已启用。')
       else if (!health) setNote('无法读取内核状态，请检查宿主连接和设置权限。')
       else if (!catalogOk) setNote('无法读取模型目录，请重新扫描。')
-      else setNote(health.note ?? '')
+      else setNote(id ? (health.note ?? '') : '')
     } catch {
       if (generation.current === token) setNote('无法连接宿主，请重新扫描。')
     } finally {
       if (generation.current === token) {
-        setActivity(null)
+        setLoading(false)
         setTarget(undefined)
       }
     }
@@ -144,79 +169,115 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
     }
   }, [acp, revision])
   async function save() {
-    if (!data || !draft) return
-    setActivity('saving')
-    setNote('')
+    if (!data || !draft || !valid || !dirty || write.current.pending || status === 'unknown') return
+    write.current.pending = true
+    report('saving')
     try {
-      const { provider, model } = draft
-      const reply = await remote.setDefault({ provider, model })
-      setNote(reply.ok ? reply.value.note : reply.error.message)
-      if (reply.ok && reply.value.ok) setData({ ...data, default: draft })
+      const result = await saveDefaultModel(draft, remote, catalog)
+      report(result.status)
+      if (result.catalog) setData(result.catalog)
+      if (result.status === 'saved') {
+        editDraft(undefined)
+        if (!result.catalog) setData({ ...data, default: draft })
+      }
     } catch {
-      setNote('保存失败，请检查连接并重试')
+      report('unknown')
     } finally {
-      setActivity(null)
+      write.current = { revision: write.current.revision + 1, pending: false }
     }
   }
-  const group = data?.groups.find((g) => g.id === draft?.provider)
+  const known = profiles.useValue()
+  const groups = menuGroups(data?.groups ?? [], known, draft?.provider, undefined, tr)
+  const group = groups.find((g) => g.id === draft?.provider)
   const valid = group?.models.some((m) => m.id === draft?.model)
   return (
     <section className="sab-settings">
-      <h3>新会话</h3>
+      <h3>{tr('新会话')}</h3>
       <div className="sab-defaults">
         <label>
-          默认内核
+          {tr('默认内核')}
           <Choice
-            label="新会话默认内核"
-            disabled={busy || !data?.groups.length}
+            label={tr('新会话默认内核')}
+            disabled={busy || !groups.length}
             value={draft?.provider ?? ''}
-            placeholder={draft?.provider ? draft.provider + '（不可用）' : '请选择'}
-            onChange={(id) => data && setDraft(routeFor(data.groups, id, data.default))}
-            items={
-              data?.groups.map((p) => ({ ...providerOption(p, data.groups), caption: p.name || p.id })) ?? []
-            }
+            placeholder={draft?.provider ? tr('原内核不可用，请改选') : tr('请选择')}
+            onChange={(id) => {
+              const selected = routeFor(groups, id, data?.default)
+              setDraft(selected ? menuTarget(groups, selected) : { provider: id, model: '' })
+            }}
+            items={groups.map((p) => ({ ...providerOption(p, groups, tr), caption: p.name || p.id }))}
           />
         </label>
         <label>
-          默认模型
+          {tr('默认模型')}
           <Choice
-            label="默认模型"
+            label={tr('默认模型')}
             disabled={busy || !group}
             value={draft?.model ?? ''}
             placeholder={
               draft?.model
-                ? (group?.models.length && agentModelLabel(group.id, draft.model)) ||
-                  draft.model + '（不可用）'
-                : '无可选模型'
+                ? (group?.models.length && agentModelLabel(group.id, draft.model, tr)) ||
+                  tr('{0}（不可用）', draft.model)
+                : group?.models.length
+                  ? tr('请选择模型')
+                  : tr('无可选模型')
             }
-            onChange={(id) => group && setDraft({ provider: group.id, model: id })}
+            onChange={(id) => group && setDraft(menuTarget(groups, { provider: group.id, model: id }))}
             items={
               group?.models.map((m) => ({
                 id: m.id,
-                label: m.name,
+                label: m.caption ?? m.name,
                 provider: group.id,
-                detail: modelDetail(m),
+                detail: modelDetail(m, tr),
               })) ?? []
             }
           />
         </label>
         <Action
-          title="将选中的内核和模型设为 DSH 新会话默认值"
+          title={tr('将选中的内核和模型设为 DSH 新会话默认值')}
           className="main"
-          aria-busy={activity === 'saving'}
-          disabled={busy || !dirty || !valid}
+          aria-busy={saving}
+          disabled={busy || !dirty || !valid || status === 'unknown'}
+          disabledReason={
+            status === 'unknown'
+              ? tr('请先重新读取新会话默认值')
+              : busy
+                ? tr('正在读取或保存，请稍候')
+                : !valid
+                  ? tr('请选择可用的内核和模型')
+                  : tr('没有未保存的更改')
+          }
           onClick={() => void save()}
         >
-          <Glyph name={activity === 'saving' ? 'running' : 'check'} />
-          {activity === 'saving' ? '保存中…' : '保存'}
+          <Glyph name={saving ? 'running' : 'check'} />
+          {saving ? tr('保存中…') : tr('保存')}
         </Action>
       </div>
-      <p>与 DSH 共用默认模型，已绑定的会话保持原内核。</p>
+      {status === 'unknown' ? (
+        <div role="alert" className="sab-inline">
+          {tr('新会话默认值保存结果未知。请先核对，暂勿重复保存。')}
+          <Action title={tr('只读取当前设置，不会重复保存')} disabled={loading} onClick={() => void load()}>
+            {tr('重新读取')}
+          </Action>
+        </div>
+      ) : status === 'different' && dirty ? (
+        <p role="alert">{tr('新会话默认值与所选不同。请核对模型可用性和设置权限后重试。')}</p>
+      ) : dirty ? (
+        <span role="status" className="sab-unsaved">
+          {tr('未保存')}
+        </span>
+      ) : status === 'saved' ? (
+        <p role="status">{tr('已保存新会话默认内核和模型')}</p>
+      ) : null}
+      {group && ['claude', 'codex'].includes(engine(group.id)) && (
+        <PermissionDefaults remote={remote} provider={group.id} zh={zh} />
+      )}
+      <p>{tr('与 DSH 共用新会话默认模型。选择「跟随内核默认」时，由内核决定实际模型。')}</p>
       <div className="sab-health-heading">
-        <h3>内核管理</h3>
+        <h3>{tr('内核管理')}</h3>
         <Action
-          aria-busy={activity === 'loading' && !target}
-          title="重新检测本机命令和内核连接"
+          aria-busy={loading && !target}
+          title={tr('重新检测本机命令和内核连接')}
           disabled={busy}
           onClick={() => {
             reload((n) => n + 1)
@@ -224,21 +285,24 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
           }}
         >
           <Glyph name={busy && !target ? 'running' : 'refresh'} />
-          {activity === 'loading' && !target ? '扫描中…' : '重新扫描'}
+          {loading && !target ? tr('扫描中…') : tr('重新扫描')}
         </Action>
       </div>
       <div role="status" className="sab-settings-note">
-        {note}
+        {tr.message(note)}
       </div>
       <Management form={form} remote={remote} agents={agents} refresh={load} revision={revision + changes} />
-      <h3>宿主与已注册配置</h3>
-      {agentRows(data?.groups ?? [], agents, !!acp, version)
+      {form && <ReviewSettings form={form} adapter={acp} agents={agents} zh={zh} />}
+      <h3>{tr('宿主与已注册配置')}</h3>
+      {agentRows(data?.groups ?? [], agents, !!acp, version, tr)
         .filter(
-          (row) => row.id === 'dsh' || agents?.some((a) => acpRouteId(a.id) === row.id && !a.local?.standard),
+          (row) =>
+            row.id === 'dsh' ||
+            (!form && agents?.some((a) => acpRouteId(a.id) === row.id && !a.local?.standard)),
         )
         .map((row) => {
           const info = agents?.find((a) => acpRouteId(a.id) === row.id)
-          const details = info && diagnostics(info)
+          const details = info && diagnostics(info, tr)
           const open = expanded === row.id && !!details?.length
           const label = (
             <>
@@ -251,7 +315,7 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
               {details?.length ? (
                 <Action
                   className="sab-health-name"
-                  title={(open ? '收起' : '查看') + row.name + ' 的命令路径与诊断'}
+                  title={tr('{0}{1} 的连接诊断', open ? tr('收起') : tr('查看'), row.name)}
                   aria-expanded={open}
                   onClick={() => expand(open ? undefined : row.id)}
                 >
@@ -264,10 +328,12 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
               <span
                 className="sab-health-state"
                 data-ok={
-                  info?.state === 'ready' || (row.id === 'dsh' && row.status === '有可选模型') || undefined
+                  info?.state === 'ready' ||
+                  (row.id === 'dsh' && row.status === tr('有可选模型')) ||
+                  undefined
                 }
               >
-                {busy && !agents ? '检查中' : row.status}
+                {busy && !agents ? tr('检查中') : row.status}
               </span>
               <span className="sab-version">{row.version}</span>
               {row.action && (
@@ -276,7 +342,7 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
                   title={row.name + ' · ' + row.action}
                   onClick={() => void load(acpAgentIdFromRoute(row.id))}
                 >
-                  {target && row.id === acpRouteId(target) ? '检查中…' : row.action}
+                  {target && row.id === acpRouteId(target) ? tr('检查中…') : row.action}
                 </Action>
               )}
               {open && (
@@ -289,7 +355,7 @@ export function Settings({ form, remote, adapter, subscribe, catalog, revision }
             </div>
           )
         })}
-      <p>此处版本来自宿主和协议握手。扫描不会发送模型消息。</p>
+      <p>{tr('此处版本来自宿主和协议握手。扫描不会发送模型消息。')}</p>
     </section>
   )
 }

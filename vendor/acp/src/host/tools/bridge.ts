@@ -1,3 +1,4 @@
+import { hostText } from '../composition/host-locale.ts'
 import { teamMcpNames } from './mcp-names.mjs'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -1271,7 +1272,7 @@ export async function createDshToolBridge(
           const responseMeta = {
             ...(programMeta ?? fileMeta),
             ...(directory.prompt === executedPrompt && sameAdmission() && !bodySignal.aborted &&
-              toolReceipts.issue(definition.name, hostCallId)),
+              toolReceipts.issue(definition.name, hostCallId, result.isError)),
           }
           return { content, isError: result.isError, _meta: responseMeta }
         } finally {
@@ -1662,7 +1663,7 @@ export async function createDshToolBridge(
         text: `DSH blocked ${name} before approval. ${acpWorktreeUnsupported.en}`,
         isCurrentOwner: () => ctx.get('agents', false)?.get(agent.id) === agent,
         notify() {
-          ctx.emit('api-session/error', agent.id, `${acpWorktreeUnsupported.en} (ACP_WORKTREE_FORK_REQUIRED)`)
+          ctx.emit('api-session/error', agent.id, hostText(ctx, acpWorktreeUnsupported.zh, acpWorktreeUnsupported.en))
         },
       }
     },

@@ -209,31 +209,18 @@ const id = 'dsh-acp-agent-control'
 
 test('adapter load, language changes, reconnects and disposal retain one native control and its RPC writes', async () => {
   let active = 'zh'
-  let change: (() => void) | undefined
-  let cleanup!: () => void
-  const slots = Object.assign(new SlotCore(), {
-    inject(_name: string, setup: () => () => void) {
-      cleanup = setup()
-    },
-  })
+  let present!: (value: AcpAgentSessionSnapshotView) => AcpAgentSessionSnapshotView
+  const slots = new SlotCore()
   slots.register(
     { name: 'root', children: { [slot]: { kind: 'list', scope: 'session' } } },
     ({ renderSlot }) => renderSlot(slot, {}),
   )
   const ctx = {
     slots,
-    inject(_keys: string[], effect: (scope: unknown) => void) {
-      effect(ctx)
+    provide(_key: string, service: { present: typeof present }) {
+      present = service.present
     },
-    locale: {
-      getLocale: () => ({ active }),
-      subscribe(fn: () => void) {
-        change = fn
-        return () => {
-          change = undefined
-        }
-      },
-    },
+    locale: { getLocale: () => ({ active }) },
   } as unknown as Context
   const target = { sessionId: 'session', provider: 'acp-claude' }
   const signal = new AbortController().signal
@@ -276,12 +263,14 @@ test('adapter load, language changes, reconnects and disposal retain one native 
     hooks: object
     sid: string
   }
+  const original = winner()
   const props = inject('session')
   assert.equal(props.sid, 'session')
   assert.equal(props.hooks, hooks)
   const handle = props.remote.agentSessionFollow(target, signal)
   const names = []
-  for await (const frame of handle) names.push(frame.snapshot?.modes?.[0]?.name)
+  for await (const frame of handle)
+    names.push(frame.snapshot ? present(frame.snapshot).modes?.[0]?.name : undefined)
   assert.deepEqual(names, ['手动确认', undefined, '手动确认'])
   handle.dispose()
   assert.ok(disposed)
@@ -289,27 +278,23 @@ test('adapter load, language changes, reconnects and disposal retain one native 
   assert.equal(props.remote.setAgentSessionOption(write), write)
   assert.equal(props.remote.setAgentSessionOption, remote.setAgentSessionOption)
   active = 'en'
-  change!()
-  assert.equal(slots.entries(slot).length, 1)
-  assert.equal(winner().options.priority, undefined)
+  assert.equal(winner(), original)
+  assert.equal(present(snapshot), snapshot)
+  active = 'fr'
+  assert.equal(present(snapshot), snapshot)
   active = 'zh-CN'
-  change!()
-  assert.equal(winner().options.priority, -1)
+  assert.equal(winner(), original)
+  assert.equal(present(snapshot).modes?.[0]?.name, '手动确认')
   unmount()
   await Promise.resolve()
   assert.equal(slots.entries(slot).length, 0)
-  cleanup()
-  assert.equal(change, undefined)
   mount()
-  installAcpLocale(ctx)
-  assert.equal(winner().options.priority, -1)
   const other = slots.register({ name: slot, id, priority: -2 }, () => null)
   await Promise.resolve()
   assert.equal(winner().options.priority, -2)
   assert.equal(slots.entries(slot).length, 2)
   other()
   await Promise.resolve()
-  assert.equal(winner().options.priority, -1)
-  cleanup()
+  assert.equal(winner().component, Native)
   assert.equal(slots.entries(slot).length, 1)
 })

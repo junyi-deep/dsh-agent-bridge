@@ -280,7 +280,10 @@ function fakeHost(cwd: string, home: string, bound: boolean | string = false, pa
   } as unknown as Context
   const host = {
     models: async () => ['m'],
-    agent: async () => ({ session: sessions.at(-1), model: { select: (s: unknown) => selected.push(s) } }),
+    agent: async (id: string) => ({
+      session: agents.get(id)?.session,
+      model: { select: (s: unknown) => selected.push(s) },
+    }),
     rename: async () => {},
   } as unknown as NativeHost
   const service = new SessionHistory(ctx, host, home)
@@ -306,7 +309,7 @@ function fakeHost(cwd: string, home: string, bound: boolean | string = false, pa
     assert.deepEqual(decision.messages.at(-1), input)
     return decision.messages
   }
-  return { sessions, archived, selected, run, prepare, send, verifier, profiles }
+  return { ctx, sessions, archived, selected, run, prepare, send, verifier, profiles, host }
 }
 
 test('native continuation is idempotent, rechecks the writer and never injects a history excerpt', async (t) => {
@@ -484,12 +487,12 @@ test('history preview and pending excerpt stay with the exact local profile, eve
   assert.equal((await run(stale)).kind, 'error')
   assert.equal((await run(await prepare())).kind, 'opened')
   assert.deepEqual(selected, [{ provider: replacement, model: 'm' }])
-  assert.equal((await send('next', 'owner', 'test', old)).length, 1)
+  await assert.rejects(send('next', 'owner', 'test', old))
   assert.equal((await send('next', 'owner', 'test', replacement)).length, 2)
   profiles.commandScope = () => undefined
-  assert.equal((await send('next', 'owner', 'test', replacement)).length, 1)
+  await assert.rejects(send('next', 'owner', 'test', replacement))
   profiles.ids.delete('claude/acp')
-  assert.equal((await send('next', 'owner', 'test', replacement)).length, 1)
+  await assert.rejects(send('next', 'owner', 'test', replacement))
 })
 
 test('preview binds direct default-account choice to a revision and original thread, including excerpt consent', async (t) => {
@@ -560,4 +563,195 @@ test('Pi history follows the active branch instead of disclosing abandoned sibli
     [...files.values()][0]?.snapshot.messages.map((m) => m.text),
     ['问题', '当前回答'],
   )
+})
+
+test('history offers every model once and binds a model-specific preview to its real owner', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  const sessionId = '00112233-4455-4677-8899-aabbccddeeff'
+  await write('.claude/projects/' + cwd.replace(/[^a-zA-Z0-9]/g, '-') + '/' + sessionId + '.jsonl', {
+    ...claude,
+    sessionId,
+  })
+  const { host, run, prepare, selected } = fakeHost(cwd, home)
+  host.models = async (provider) =>
+    provider === 'acp-claude-native' ? ['shared', 'fast'] : ['shared', 'plus']
+  const { id, workspace, revision } = await prepare()
+  const preview = await run({ action: 'preview', id, workspace, model: 'fast' })
+  assert(preview.kind === 'preview')
+  assert.equal(preview.defaultRecipient, true)
+  assert.deepEqual(preview.models.sort(), ['fast', 'plus', 'shared'])
+  assert(preview.direct)
+  assert.notEqual(preview.revision, revision)
+  const result = await run({
+    action: 'import',
+    id,
+    workspace,
+    model: 'fast',
+    revision: preview.revision,
+    direct: preview.direct,
+  })
+  assert.equal(result.kind, 'opened')
+  assert.deepEqual(selected, [{ provider: 'acp-claude-native', model: 'fast' }])
+})
+
+test('独立副本和原生续接分别防重，来源变化不覆盖副本，也不静默续接', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  const sessionId = '00112233-4455-4677-8899-aabbccddeeff'
+  const path = await write(
+    '.claude/projects/' + cwd.replace(/[^a-zA-Z0-9]/g, '-') + '/' + sessionId + '.jsonl',
+    { ...claude, sessionId },
+  )
+  const { run, prepare, sessions, verifier } = fakeHost(cwd, home)
+  const request = await prepare()
+  const first = await run(request)
+  const view = await run({ action: 'preview', id: request.id, workspace: 'w' })
+  assert(view.kind === 'preview' && view.native)
+  const resume = { ...request, action: 'resume' as const, revision: view.revision }
+  const original = await run(resume)
+  assert(original.kind === 'opened')
+  assert.notDeepEqual(first, original)
+  assert.deepEqual(await run(resume), original)
+  const copy = { ...request, copy: '00000000-0000-4000-8000-000000000001' }
+  const another = await run(copy)
+  assert(another.kind === 'opened')
+  assert.deepEqual(await run(copy), another)
+  assert.equal(sessions.length, 3)
+  await appendFile(
+    path,
+    JSON.stringify({ ...claude, sessionId, message: { role: 'user', content: 'external change' } }) + '\n',
+  )
+  assert.equal(await verifier.verify(original.sid, 'acp-claude', cwd), undefined)
+  assert.doesNotMatch(JSON.stringify(pendingHistory(sessions[0]!, 'acp-claude')), /external change/)
+  await run({ action: 'list', refresh: true })
+  const updated = await run({ action: 'preview', workspace: 'w', id: request.id })
+  assert(updated.kind === 'preview' && updated.renew)
+  assert.deepEqual(await run({ ...resume, renew: true, revision: updated.revision }), original)
+  assert.equal(await verifier.verify(original.sid, 'acp-claude', cwd), sessionId)
+})
+
+test('较早正文检索按账号隔离，重合工作区必须可分别选择，搜索不扩大复制范围', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  const messages = Array.from({ length: 45 }, (_, i) => ({
+    ...claude,
+    message: { role: 'user', content: i === 2 ? 'old needle' : 'question ' + i },
+  }))
+  await write('.claude/projects/w/a.jsonl', claude)
+  await write('accounts/work/projects/w/a.jsonl', ...messages)
+  const { run, profiles, ctx } = fakeHost(cwd, home)
+  Object.assign(profiles, {
+    historySources: () => [
+      {
+        agent: 'claude',
+        account: 'work',
+        label: 'Work',
+        directory: join(home, 'accounts/work'),
+        active: false,
+      },
+    ],
+  })
+  const [a] = ctx.workspaceRegistry.list()
+  Object.assign(ctx.workspaceRegistry, { list: () => [a, { ...a, id: 'second', title: 'Second' }] })
+  const list = await run({
+    action: 'list',
+    agent: 'claude',
+    account: 'work',
+    query: 'old needle',
+    deep: true,
+  })
+  assert(list.kind === 'list')
+  assert.deepEqual(list.rows.map((r) => r.workspace).sort(), ['second', 'w'])
+  assert.match(list.rows[0]!.excerpt, /old needle/)
+  const preview = await run({ action: 'preview', id: list.rows[0]!.id, workspace: 'second' })
+  assert(preview.kind === 'preview')
+  assert.equal(preview.snapshot.workspace, 'second')
+  assert.doesNotMatch(JSON.stringify(preview.snapshot.messages), /old needle/)
+  assert.equal(preview.native, undefined)
+  const local = await run({ action: 'list', agent: 'claude', account: 'default', workspace: 'second' })
+  assert(local.kind === 'list')
+  assert.notEqual(local.rows[0]!.id, list.rows[0]!.id)
+})
+
+test('同名且同路径的工作区须能区分，另一个工作区不能绕过现有原生绑定', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  await write('.claude/projects/w/a.jsonl', claude)
+  const { run, ctx } = fakeHost(cwd, home, true)
+  const [a] = ctx.workspaceRegistry.list()
+  Object.assign(ctx.workspaceRegistry, { list: () => [a, { ...a, id: 'second', sessionIds: [] }] })
+  const list = await run({ action: 'list' })
+  assert(list.kind === 'list')
+  assert.equal(new Set(list.workspaces.map((w) => w.label)).size, 2)
+  const preview = await run({ action: 'preview', id: list.rows[0]!.id, workspace: 'second' })
+  assert(preview.kind === 'preview')
+  assert.equal(preview.row.sid, 'live')
+  assert.equal(preview.row.boundWorkspace, 'w')
+})
+
+test('独立账号只能按其托管路径原生续接，首发前默认账号变化须重新选择', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  const sessionId = '00112233-4455-4677-8899-aabbccddeeff'
+  const directory = join(home, 'accounts/work')
+  const folder = cwd.replace(/[^a-zA-Z0-9]/g, '-')
+  await write('accounts/work/projects/' + folder + '/' + sessionId + '.jsonl', { ...claude, sessionId })
+  const { profiles, run, verifier, send } = fakeHost(cwd, home)
+  let active = true
+  const local = historyProfiles()
+  Object.assign(profiles, {
+    historySources: () => [{ agent: 'claude', account: 'work', label: 'Work', directory, active }],
+    target: (input: { kernel: string; route: string }, account: string) =>
+      account === 'work'
+        ? { provider: 'acp-work', kernel: 'claude', persistent: true, available: true, account }
+        : local.target(input, account),
+    lookup: (provider: string) =>
+      provider === 'acp-work'
+        ? { account: 'work', kernel: 'claude', persistent: true, available: true }
+        : local.lookup(provider),
+    commandScope: (id: string) =>
+      id === 'work' ? { kernel: 'claude', projectOnly: true } : local.commandScope(id),
+  })
+  const list = await run({ action: 'list', account: 'work' })
+  assert(list.kind === 'list')
+  const id = list.rows[0]!.id
+  const view = await run({ action: 'preview', workspace: 'w', id })
+  assert(view.kind === 'preview' && view.native)
+  const original = await run({ action: 'resume', workspace: 'w', id, revision: view.revision, model: 'm' })
+  assert(original.kind === 'opened')
+  assert.equal(await verifier.verify(original.sid, 'acp-work', cwd), sessionId)
+  active = false
+  assert.equal(await verifier.verify(original.sid, 'acp-work', cwd), undefined)
+  await assert.rejects(send('hello', 'owner', '1', 'acp-work'))
+})
+
+test('更换首发目标时保留草稿，明确不带摘录后不再附加原账号历史', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  await write('.claude/projects/w/a.jsonl', claude)
+  const { prepare, run, send, sessions } = fakeHost(cwd, home)
+  const result = await run(await prepare())
+  assert(result.kind === 'opened')
+  await assert.rejects(send('draft', 'owner', 'q', 'acp-codex'))
+  assert.deepEqual(await run({ action: 'skip', sid: result.sid }), result)
+  assert.equal((await send('draft', 'owner', 'q', 'acp-codex')).length, 1)
+  assert.equal((await send('draft', 'owner', 'q', 'acp-claude')).length, 1)
+  assert.equal(sessions.length, 1)
+})
+
+test('损坏的本机来源单独提示，原生续接必须复核可见摘录以外的变化', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  const sessionId = '00112233-4455-4677-8899-aabbccddeeff'
+  const folder = cwd.replace(/[^a-zA-Z0-9]/g, '-')
+  const path = await write('.claude/projects/' + folder + '/' + sessionId + '.jsonl', {
+    ...claude,
+    sessionId,
+  })
+  const malformed = await write('.pi/agent/sessions/w/partial.jsonl')
+  await appendFile(malformed, '{"type":"session"')
+  const { run, prepare, verifier } = fakeHost(cwd, home)
+  const result = await run({ action: 'list' })
+  assert(result.kind === 'list' && result.total === 1 && result.warning.includes('部分'))
+  const clean = await run({ action: 'list', agent: 'claude' })
+  assert(clean.kind === 'list' && !clean.warning)
+  const request = await prepare()
+  const opened = await run({ ...request, action: 'resume' })
+  assert(opened.kind === 'opened')
+  await appendFile(path, JSON.stringify({ ...claude, sessionId, isMeta: true }) + '\n')
+  assert.equal(await verifier.verify(opened.sid, 'acp-claude', cwd), undefined)
 })

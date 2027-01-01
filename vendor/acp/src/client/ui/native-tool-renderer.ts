@@ -123,6 +123,7 @@ export function composeStockSlot(
   ctx: Context,
   slot:
     | 'conversation.view'
+    | 'conversation.input.model'
     | 'conversation.input.permission'
     | 'conversation.input.overlay'
     | 'conversation.input.dock'
@@ -139,17 +140,17 @@ export function composeStockSlot(
     (entry) => {
       if (entry.module !== module || !matches(entry) || (entry.options.priority ?? 0) !== 0) return false
       const winner = ctx.slots.entriesOfSlot(slot).find(matches)
-      return (
-        (winner === entry || winner?.registrant === registrant) &&
-        ctx.slots
-          .entries(slot)
-          .every(
-            (row) => !matches(row) || row === entry || row.registrant === registrant || (row.options.priority ?? 0) > 0,
-          )
-      )
+      return winner === entry || winner?.registrant === registrant
     },
     wrap,
-    () => ({ priority: -Number.MIN_VALUE }),
+    () => {
+      // Retired entries reserve their ranks but cannot win. Take the nearest
+      // unused rank before stock, leaving other plugins free to take over.
+      const used = new Set(ctx.slots.entries(slot).filter(matches).map(row => row.options.priority))
+      let priority = -Number.MIN_VALUE
+      while (used.has(priority)) priority -= Number.MIN_VALUE
+      return { priority }
+    },
     registrant,
   )
 }

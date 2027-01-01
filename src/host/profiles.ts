@@ -1,5 +1,7 @@
+import { notice } from './language.ts'
 import { Context } from '@deepseek-ai/cordis'
 import { resolvedProfile, scanProfiles } from './managed-profiles.ts'
+import { selected } from './kernel-config.ts'
 import { KernelManager } from './manager.ts'
 import type { ManagerRow } from '../shared/manager.ts'
 import { probeQueue } from '../shared/probes.ts'
@@ -30,12 +32,31 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
   })
   let active = true
   let started = false
+  manager.onReady = (provider) => {
+    if (active && owns(provider)) void ctx.llm.listModels(provider).catch(() => undefined)
+  }
   ctx.effect(() => () => {
     active = false
   })
   return {
     manager,
+    historySources() {
+      return (['claude', 'codex'] as const).flatMap((agent) => {
+        const state = selected(read(), agent)
+        return state.accounts.map(({ id: account, label, provider }) => {
+          let directory: string | undefined
+          if (provider !== 'default' && provider !== 'cc-switch') {
+            try {
+              const env = manager.runtime(agent, account).env
+              directory = agent === 'claude' ? env.CLAUDE_CONFIG_DIR : env.CODEX_HOME
+            } catch {}
+          }
+          return { agent, account, label, directory, active: state.active === account }
+        })
+      })
+    },
     lookup: manager.lookup.bind(manager),
+    preferred: (kernel: ManagerRow['kernel']) => selected(read(), kernel).route,
     target(...args: Parameters<typeof manager.target>) {
       const target = manager.target(...args)
       return target && owns(target.provider) ? target : undefined
@@ -71,7 +92,7 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
         .await()
         .then(async () => {
           if (!active) return
-          if (entry) await manager.discover()
+          if (entry) void manager.discover()
           if (!active) return
           const local = await scanProfiles(manager, config.agents.get())
           await probeQueue(
@@ -85,7 +106,7 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
           )
         })
         .catch(() => {
-          if (active) ctx.logger.warn('外部内核自动检查失败，请检查配置写入权限并重新扫描。')
+          if (active) ctx.logger.warn(notice(ctx, '外部内核自动检查失败，请检查配置写入权限并重新扫描。'))
         })
     },
   }

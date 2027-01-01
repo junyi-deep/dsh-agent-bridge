@@ -4,8 +4,8 @@ import type { AcpConnectionSpec } from '../process/types.ts'
 import { AcpAgentProcess } from '../process/agent-process.ts'
 import type { AcpConnectionOptions, AcpRpcOptions, SessionUpdateListener } from '../../protocol/v1/types.ts'
 import { AcpClientError, AcpDisconnectedError } from '../../protocol/v1/errors.ts'
-import { NativeRequestError, type NativeDriver, type NativeKernel } from './native-driver.ts'
-import type { KernelConnection } from '../../protocol/v1/connection.ts'
+import { NativeRequestError, type NativeDriver, type NativeKernel, type NativeAccess } from './native-driver.ts'
+import { AcpSteeringRequestError, type KernelConnection } from '../../protocol/v1/connection.ts'
 
 type Setup = NonNullable<Parameters<KernelConnection['newSession']>[0]>
 type Fork = NonNullable<Parameters<KernelConnection['forkSession']>[1]>
@@ -25,7 +25,7 @@ export class NativeConnection implements KernelConnection {
   readonly failed = this.disconnected.promise
   readonly agentInfo
   readonly agentCapabilities: Protocol.AgentCapabilities
-  readonly supportsSteering = false
+  get supportsSteering() { return this.kernel === 'codex' }
   readonly protocolVersion = 1
   bridgeCheckedAuth = true
 
@@ -38,7 +38,7 @@ export class NativeConnection implements KernelConnection {
     this.agentInfo = {
       name: 'dsh-agent-bridge-' + kernel,
       version: '1.0.0',
-      title: kernel === 'claude' ? 'Claude Code · Stream JSON' : 'Codex · App Server',
+      title: kernel === 'claude' ? 'Claude Code' : 'Codex',
     }
     this.agentCapabilities = {
       loadSession: kernel === 'codex',
@@ -81,8 +81,26 @@ export class NativeConnection implements KernelConnection {
   async bridgeClaudeSignedOut() {
     return false
   }
-  async steer() {
-    return 'promptRequired' as const
+  private verifyInput(driver: NativeDriver, input: Protocol.ContentBlock[]) {
+    const model = driver.configOptions.find((o) => o.category === 'model')
+    if (!input.some((b) => b.type === 'image')) return
+    const denied = model?.type === 'select' && model.options.some((o) => 'value' in o && o.value === model.currentValue && o._meta?.['dsh/images'] === false)
+    if (denied || input.some((b) => b.type === 'image' && !/^image\/(png|jpeg|gif|webp)$/.test(b.mimeType)))
+      throw new AcpClientError('protocol-error', '所选模型或内核不支持此图片。请更换模型或移除图片。')
+  }
+  async steer(id: string, input: Protocol.ContentBlock[], onDispatch?: () => void | false) {
+    const session = this.session(id)
+    if (!session.steer || !this.listeners.has(id)) return 'promptRequired' as const
+    this.verifyInput(session, input)
+    let sent = false
+    try {
+      return await session.steer(input, () => {
+        if (onDispatch?.() === false) return false
+        sent = true
+      })
+    } catch (error) {
+      throw new AcpSteeringRequestError(sent, error)
+    }
   }
   async setMode(): Promise<never> {
     throw unavailable()
@@ -181,6 +199,14 @@ export class NativeConnection implements KernelConnection {
               this.processes.add(child)
               return child
             },
+            captureReceipt: (id) => {
+              const observer = this.options.captureNativeReceipt
+                ? this.options.captureNativeReceipt(id) : this.options.onSessionUpdate
+              if (observer) return (notice) => {
+                if (!this.isTransportAvailable || this.sessions.get(driver.id) !== driver) return
+                try { observer(notice) } catch { /* An observer cannot affect a later turn. */ }
+              }
+            },
             update: (notice) => {
               if (!this.isTransportAvailable) return
               for (const callback of [this.options.onSessionUpdate, this.listeners.get(driver.id)]) {
@@ -246,6 +272,12 @@ export class NativeConnection implements KernelConnection {
   forkSession(id: string, params: Fork = {}, options: AcpRpcOptions = {}) {
     return this.open('fork', id, params, options)
   }
+  nativePermissions(id: string) {
+    return this.session(id).nativePermissions()
+  }
+  applyNativePermissions(id: string, choice: NativeAccess, options: AcpRpcOptions = {}) {
+    return this.run(() => this.session(id).applyNativePermissions(choice), options, 15_000)
+  }
   setConfigOption(id: string, option: string, value: string | boolean, options: AcpRpcOptions = {}) {
     return this.run(() => this.session(id).configure(option, value), options, 15_000)
   }
@@ -260,6 +292,7 @@ export class NativeConnection implements KernelConnection {
     options.beforeDispatchSignal?.throwIfAborted()
     const driver = this.session(id)
     if (this.listeners.has(id)) throw unavailable()
+    this.verifyInput(driver, input)
     options.beforeDispatch?.()
     return this.run(async () => {
       this.listeners.set(id, listener ?? (() => {}))

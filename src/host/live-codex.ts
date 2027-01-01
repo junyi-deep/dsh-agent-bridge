@@ -12,9 +12,9 @@ const unavailable = () => Error('Codex 本机服务不可用')
 
 // Only the CLI's fixed control socket. No TCP fallback, environment-supplied
 // server URL, process launch, or daemon bootstrap. Never follow arbitrary links.
-async function endpoint() {
+async function endpoint(sourceDirectory?: string) {
   const uid = process.getuid?.()
-  const home = process.env.CODEX_HOME || join(homedir(), '.codex')
+  const home = sourceDirectory || process.env.CODEX_HOME || join(homedir(), '.codex')
   if (uid === undefined || !isAbsolute(home)) throw unavailable()
   async function directory(path: string, unsafe: number) {
     const dir = await lstat(path)
@@ -71,9 +71,13 @@ function rpcError(error: { code?: number; message?: unknown }) {
 
 // One local WebSocket per discovery/send. Unsolicited notifications and server
 // requests (in particular approvals) belong to the original client.
-async function connected<T>(signal: AbortSignal, run: (rpc: Rpc, identity: string) => Promise<T>) {
+async function connected<T>(
+  signal: AbortSignal,
+  run: (rpc: Rpc, identity: string) => Promise<T>,
+  directory?: string,
+) {
   signal.throwIfAborted()
-  const { path, identity } = await endpoint()
+  const { path, identity } = await endpoint(directory)
   signal.throwIfAborted()
   const dispatcher = new Agent({
     socketPath: path,
@@ -122,7 +126,7 @@ async function connected<T>(signal: AbortSignal, run: (rpc: Rpc, identity: strin
   try {
     await ready.promise
     clearTimeout(timeout)
-    if ((await endpoint()).identity !== identity) throw unavailable()
+    if ((await endpoint(directory)).identity !== identity) throw unavailable()
     await rpc('initialize', {
       clientInfo: { name: 'dsh_agent_bridge', version: '1.0' },
       capabilities: { experimentalApi: true },
@@ -141,16 +145,39 @@ const ids = z.object({
   data: z.array(z.uuid()),
   nextCursor: z.string().nullish(),
 })
-async function loaded(rpc: Rpc) {
+async function loaded(rpc: Rpc, requireComplete = false) {
   const threads = new Set<string>()
   let cursor: string | null | undefined
   for (let page = 0; page < 4; page++) {
     const list = ids.parse(await rpc('thread/loaded/list', { cursor, limit: 64 }))
     for (const id of list.data) threads.add(id)
-    if (!list.nextCursor || list.nextCursor === cursor) break
+    if (!list.nextCursor) return threads
+    if (list.nextCursor === cursor) break
     cursor = list.nextCursor
   }
+  if (requireComplete) throw unavailable()
   return threads
+}
+
+// A running control service can establish a conflict even for a thread
+// that does not accept direct messages. Never wake it or read its turns.
+export async function activeCodex(id: string, directory: string) {
+  try {
+    const socket = join(directory, 'app-server-control', 'app-server-control.sock')
+    if (
+      !(await lstat(socket).catch((e: NodeJS.ErrnoException) => {
+        if (e.code !== 'ENOENT') throw e
+      }))
+    )
+      return false
+    return await connected(
+      AbortSignal.timeout(3500),
+      async (rpc) => (await loaded(rpc, true)).has(id),
+      directory,
+    )
+  } catch {
+    return true
+  }
 }
 
 const meta = z.object({
@@ -295,7 +322,7 @@ async function reply(
 export function codexLive(): LiveAdapter {
   return {
     engine: 'codex',
-    async discover(signal) {
+    async discover(signal, reportUnavailable) {
       return connected(signal, async (rpc, identity) => {
         const ids = [...(await loaded(rpc))]
         const rows: LivePeer[] = []
@@ -307,7 +334,10 @@ export function codexLive(): LiveAdapter {
           for (const row of batch) if (row) rows.push(row)
         }
         return rows
-      }).catch(() => [])
+      }).catch(() => {
+        if (reportUnavailable) throw Error('Unavailable')
+        return []
+      })
     },
     async send(peer, text, signal, progress) {
       let submitted = false

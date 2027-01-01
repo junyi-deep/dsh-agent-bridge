@@ -1,4 +1,10 @@
 import {
+  permissionRequest,
+  accessView,
+  type PermissionRequest,
+  type AccessView,
+} from './kernel-permissions.ts'
+import {
   expectedManagerState,
   managerRequest,
   managerView,
@@ -8,7 +14,10 @@ import {
   type KernelId,
 } from './manager.ts'
 export type Manage =
-  ManagerRequest | { action: 'attach'; kernel: KernelId; expectedActive?: string; expectedRevision?: string }
+  | ManagerRequest
+  | { action: 'activity'; stop?: string }
+  | { action: 'toggleCustom'; id: string; enabled: boolean }
+  | { action: 'attach'; kernel: KernelId; expectedActive?: string; expectedRevision?: string }
 import { sessionRequest, sessionView, type SessionRequest, type SessionView } from './bridge-session.ts'
 import { threadsRequest, threadsResult, type ThreadsRequest, type ThreadsResult } from './threads.ts'
 import { liveRequest, liveResponse, type LiveRequest, type LiveResponse } from './live.ts'
@@ -52,6 +61,7 @@ const claudeUsage = z.strictObject({
 export type ClaudeUsage = z.infer<typeof claudeUsage>
 export interface BridgeRemote {
   manage(input: Manage, signal?: AbortSignal): Promise<RemoteResult<ManagerView>>
+  permissions(input: PermissionRequest, signal?: AbortSignal): Promise<RemoteResult<AccessView | null>>
   session(input: SessionRequest, signal?: AbortSignal): Promise<RemoteResult<SessionView | null>>
   live(input: LiveRequest, signal?: AbortSignal): Promise<RemoteResult<LiveResponse>>
   claudeUsage(input: { sid: string }, signal?: AbortSignal): Promise<RemoteResult<ClaudeUsage | null>>
@@ -72,6 +82,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   }
   interface TypertRemoteMap {
     'agentBridge/manage': BridgeRemote['manage']
+    'agentBridge/permissions': BridgeRemote['permissions']
     'agentBridge/session': BridgeRemote['session']
     'agentBridge/live': BridgeRemote['live']
     'agentBridge/threads': BridgeRemote['threads']
@@ -111,10 +122,23 @@ export const contribution: TypertRemoteContribution = {
       'manage',
       z.union([
         managerRequest,
+        z.strictObject({
+          action: z.literal('activity'),
+          stop: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .optional(),
+        }),
+        z.strictObject({
+          action: z.literal('toggleCustom'),
+          id: z.string().regex(/^[a-z][a-z0-9-]*$/),
+          enabled: z.boolean(),
+        }),
         z.strictObject({ action: z.literal('attach'), kernel: kernelId, ...expectedManagerState }),
       ]),
       managerView,
     ),
+    method('permissions', permissionRequest, accessView.nullable()),
     method('session', sessionRequest, sessionView.nullable()),
     method('live', liveRequest, liveResponse),
     method('threads', threadsRequest, threadsResult),

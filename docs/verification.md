@@ -1,10 +1,18 @@
 # 验证范围
 
+## 0.5.0 发布前验收
+
+集成测试时的候选包仍标为 0.4.0，具体构建和覆盖范围见 [Q1–Q102 的分项证据、桌面对照与未验证项](acceptance/integration.md)和[评审修复复验](acceptance/review.md)。下文的历史版本记录仅适用于当时的包。
+
+随后在 macOS 的 DSH Tauri 中发现 Codex 0.180.0 启动时可能在首次账号查询返回前发出更新通知。修复后，Bridge 在该情况下自动复核一次。身份不明确、账号或工作区变化、复核期间再次收到更新时仍中止连接。
+
+本机修复候选包（SHA-256 前缀 `9e7a1d86fe07`）通过 Tauri 菜单重启 Harness 后自动回到工作区。Claude Code、Codex 和 OpenCode 显示可用，Codex 下拉列表列出 9 个模型。核对期间没有切换默认模型或发送消息。本次未复现历史白屏，原始原因仍未确定，尚未完成隔离桌面环境下的全部启动对照。
+
 ## 单插件验收
 
 | 入口 | 运行环境与覆盖内容 | 边界 |
 | --- | --- | --- |
-| [DSH Web](../scripts/check-web.mjs) | macOS 上的 DSH 0.4.0-rc.1 和 Chrome。安装预编译压缩包，首次启动不预写 Bridge 配置。验证停用、启用、卸载、重装、设置分区及插件配置跳转、返回窗口后自动更新登录状态、重启后默认账号和禁用状态、模型选择、键盘与悬停气泡、模拟触屏直接操作 | 真实宿主，模拟 CLI。Tauri 另行手动验证，未覆盖触屏实机 |
+| [DSH Web](../scripts/check-web.mjs) | macOS 上的 DSH 0.4.0-rc.1 和 Chrome。安装预编译压缩包，首次启动不预写 Bridge 配置。验证停用、启用、卸载、重装、设置分区及插件配置跳转、返回窗口后自动更新登录状态、重启后默认账号和禁用状态、模型选择、键盘与悬停气泡、模拟触屏直接操作 | 真实宿主，模拟 CLI。本次未核验 Tauri 外壳和触屏实机 |
 | [Claude 和 Codex ACP](../scripts/verify-bridges.mjs) | `pnpm check` 通过标准输入输出与成品握手，模拟 Claude CLI 验证空闲时拒绝追加、资源字段过滤和 413 提示。构建后另跑 [`pnpm test:codex`](../scripts/check-codex.mjs)，用 Codex 0.180.0 验证空闲追加、资源上报、写锁、恢复和历史回放 | 真实 Codex 测试在 macOS arm64 上使用临时 HOME 和本地回环模型。Claude ACP 使用真实 SDK 和模拟 CLI。未调用付费模型 |
 | [换号和会话](../test/kernel-switch.test.ts) | 临时 SQLite、模拟协议对端和宿主服务。100 条会话切换默认账号时不发送请求。分别检查默认账号不可用、在途任务、授权方向、撤销、回执丢失、原线程恢复和回滚 | 100 条会话在自动化测试中创建，Web 另行验证一条会话的连续换号 |
 | [工具事件](dsh-events.md) | 独立 Web 监听插件检查三种协议的回合、消息和工具活动。Stream JSON 用例覆盖内核工具失败、MCP 回调及宿主执行关联。导入并重开历史摘录只提交一条记录 | 直接工具、撤权、拒绝、未知结果与恢复回放另用隔离服务验证。模拟 CLI 保留回执，真实客户端和其他插件可能不同 |
@@ -47,6 +55,10 @@ pnpm pack:plugins
 deps="$(mktemp -d)"
 npm install --prefix "$deps" @deepseek-ai/dsh@0.4.0-rc.1 playwright-core@1.66.1
 pnpm test:web "$deps"
+for mode in interaction locale delivery coexist team restart approval; do
+  pnpm test:web "$deps" "--$mode" || exit 1
+done
+pnpm test:web "$deps" --delivery --permission-stop
 ```
 
 [浏览器检查](../scripts/check-web.mjs)使用临时 HOME 和 DSH Web profile。DSH 在 macOS 上通过系统查询“文稿”目录，脚本用宿主 `workspace-controller.documentsDirectory` 覆盖默认路径，并限制宿主访问日常目录。
@@ -58,5 +70,18 @@ pnpm test:web "$deps"
 5. 在临时工作区生成包含工具输入和结果的 Claude 历史。预览只显示对话，导入后再次打开不触发新回合或工具执行。
 6. 仅在临时配置中加入两个模拟 ACP 内核，验证原生菜单切换、取消后保留草稿、原线程恢复、活动卡片、80% 阈值自动压缩、编辑自定义配置和触摸操作。监听插件确认内核自带工具没有被记成宿主执行。
 7. 从插件页停用并重新启用 Bridge。通过 `dsh plugin --profile web` 移除本地包并重新安装同一归档，分别重启，检查入口消失和恢复，保留已保存的配置。
+
+各专项都从新安装开始。默认流程没有覆盖所有专项断言。
+
+| 参数 | 增加的核对项 |
+| --- | --- |
+| `--interaction` | 设置草稿、历史筛选、失焦与返回、输入法、窄窗触摸、深浅主题、矮窗下长提示跨页定位与审查复选框对齐 |
+| `--locale` | 切换中文、英文和法语回退，检查菜单、气泡、草稿、错误与焦点 |
+| `--delivery` | 登出时保留图片与草稿，停止后列出每条接收方，另一窗口编辑时清空确认失效，恢复时按原目标逐一发送 |
+| `--delivery --permission-stop` | 用「停止任务后应用」收紧访问范围，恢复排队消息时验证真实请求中的限制 |
+| `--approval` | 等待审批时重启服务，检查决策、请求数量与宿主队列取消记录。已知限制见[集成记录](acceptance/integration.md) |
+| `--coexist` | 独立插件接管和交还模型及权限，卸载后历史可见，重装首发核对账号、权限、线程和请求次数 |
+| `--team` | 重复委派、子代理收件、主模型汇总及跳转 |
+| `--restart` | 在同一临时浏览器配置、同一 Web 地址核对服务重启与浏览器重开，详见[集成记录](acceptance/integration.md) |
 
 脚本会关闭 Web 进程和浏览器，删除临时 profile。测试依赖可以复用。以上 Web 检查不使用真实内核、日常登录或付费模型。

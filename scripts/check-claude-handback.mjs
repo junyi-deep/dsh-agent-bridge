@@ -61,6 +61,7 @@ const runtime = new AcpSessionRuntime({
   },
   prepareLaunch: () => ({ argv: ['agent'] }),
   onPermissionRequest: async (params) => {
+    assert.equal((await service.list('dsh')).find((row) => row.title === 'Claude')?.waitingFor, 'approval')
     reviewed.push([params.sessionId, params.toolCall.title])
     return { outcome: { outcome: 'selected', optionId: 'no' } }
   },
@@ -227,12 +228,33 @@ tracker.begin(connect(), 'root')
 patch('a', { state: running, capabilities: { cancel: {} } }, true)
 assert.equal(await tracker.cancel(first.id), false)
 assert.equal(tracker.list()[0].state, 'interrupted')
+const replayRuntime = {
+  options: { bridgeChildren: tracker },
+  connection: tracker.connection,
+  acpSessionId: 'root',
+}
+const replayService = childService(
+  new Map([
+    [
+      'codex',
+      {
+        runtimeForSession: () => replayRuntime,
+        sessionOf: () => session,
+        runtimeOwners: new WeakMap([[replayRuntime, session]]),
+      },
+    ],
+  ]),
+  storage,
+)
+assert.deepEqual(await replayService.list('dsh'), recovered)
 chunk('a', 'old')
 patch('a', { state: done }, true)
 patch('a', { state: done })
 assert.deepEqual(tracker.projections(), [])
 patch('a', { state: running })
 assert.equal(tracker.list()[0].canCancel, false)
+patch('a', { state: done }, true)
+assert.equal(tracker.list()[0].state, 'running')
 chunk('a', 'second')
 patch('a', { state: done })
 assert.equal(tracker.projections()[0].result.text, 'second')
@@ -342,5 +364,144 @@ assert.equal(tracker.projections()[0].result.text, 'second')
   assert.equal((await read()).events.length, 8)
   await projector.close()
 }
+
+// Two runs of a native child can reuse both the tool ID and its name.
+const cycles = new ChildSessions('cycles', 'codex', storage)
+const childConnection = connect()
+cycles.startPrompt(childConnection, 'parent', 1)
+const childUpdate = (update) => cycles.accept({ sessionId: 'child', update })
+const state = (state) =>
+  cycles.accept({
+    sessionId: 'parent',
+    update: { sessionUpdate: 'subagent_update', sessionId: 'child', state },
+  })
+for (const outcome of ['rejected', 'cancelled']) {
+  state(running)
+  childUpdate({ sessionUpdate: 'tool_call', title: 'shell', toolCallId: 'repeat', status: 'in_progress' })
+  childUpdate({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'repeat',
+    status: 'failed',
+    _meta: { 'dsh/outcome': outcome },
+  })
+  state(done)
+}
+assert.deepEqual(
+  cycles.list().map((row) => [row.cycle, row.messages.map((message) => message.status)]),
+  [
+    [0, ['rejected']],
+    [1, ['cancelled']],
+  ],
+)
+state(running)
+childUpdate({ sessionUpdate: 'tool_call', title: 'shell', toolCallId: 'repeat', status: 'in_progress' })
+state(done)
+assert.equal(cycles.list().at(-1).messages.at(-1).status, 'unknown')
+childUpdate({ sessionUpdate: 'tool_call_update', toolCallId: 'repeat', status: 'completed' })
+assert.equal(cycles.list().at(-1).messages.at(-1).status, 'completed')
+for (const text of ['answer 1', 'answer 2']) {
+  state(running)
+  childUpdate({ sessionUpdate: 'agent_message_chunk', content: block(text) })
+  state(done)
+  const [observed] = cycles.projections(true)
+  assert.equal(observed.result.text, text)
+  observed.projected('history-' + text)
+}
+cycles.close(childConnection)
+const reopened = await childService(new Map(), storage).list('cycles')
+assert.deepEqual(reopened.flatMap((c) => (c.sessionId ? [c.sessionId] : [])).sort(), [
+  'history-answer 1',
+  'history-answer 2',
+])
+assert(!reopened.some((c) => c.canCancel))
+
+// Retain every live control under pressure and flag gaps in stored previews.
+const many = new ChildSessions('many', 'codex', storage)
+const ctl = connect()
+many.startPrompt(ctl, 'root', 1)
+for (let i = 0; i < 70; i++)
+  many.accept({
+    sessionId: 'root',
+    update: {
+      sessionUpdate: 'subagent_update',
+      sessionId: 'worker-' + i,
+      state: running,
+      capabilities: { cancel: {} },
+    },
+  })
+assert.equal(many.list().filter((row) => row.canCancel).length, 70)
+many.accept({
+  sessionId: 'worker-69',
+  update: { sessionUpdate: 'agent_message_chunk', content: block('A'.repeat(10000)) },
+})
+many.accept({
+  sessionId: 'root',
+  update: { sessionUpdate: 'subagent_update', sessionId: 'worker-69', state: done },
+})
+many.close(ctl)
+const persisted = await childService(new Map(), storage).list('many')
+assert.equal(persisted.length, 70)
+assert.equal(persisted.find((row) => row.state === 'completed').partial, true)
+assert(!persisted.some((row) => row.canCancel))
+const delayed = new ChildSessions('late', 'codex', storage)
+delayed.startPrompt(connect(), 'root', 1)
+const announceLate = (state, more = {}) =>
+  delayed.accept({
+    sessionId: 'root',
+    update: { sessionUpdate: 'subagent_update', sessionId: 'worker', state, _meta: { 'dsh/child': more } },
+  })
+announceLate(running, { model: 'preview' })
+delayed.accept({
+  sessionId: 'worker',
+  update: { sessionUpdate: 'agent_message_chunk', content: block('progress') },
+})
+announceLate(done)
+assert.equal(delayed.projections().length, 0)
+assert.equal(delayed.list()[0].body, 'empty')
+const late = []
+delayed.afterPrompt((rows) => late.push(...rows))
+announceLate(done, { result: 'final' })
+await Promise.resolve()
+announceLate(done, { result: 'final' })
+await Promise.resolve()
+assert.deepEqual(
+  late.map((row) => row.result.text),
+  ['final'],
+)
+assert.deepEqual(
+  delayed.list()[0].messages.map((msg) => msg.text),
+  ['progress', 'final'],
+)
+assert.equal(delayed.list()[0].model, 'preview')
+
+// Reopened runtimes may restart their prompt ordinal at the same value.
+// A historical cancellation handle must never address a new activation.
+const reused = new ChildSessions('cycles', 'codex', storage)
+reused.startPrompt(connect(), 'parent', 1)
+reused.accept({
+  sessionId: 'parent',
+  update: {
+    sessionUpdate: 'subagent_update',
+    sessionId: 'child',
+    state: running,
+    capabilities: { cancel: {} },
+  },
+})
+assert(!reopened.some((old) => old.id === reused.list()[0].id))
+
+reused.accept({
+  sessionId: 'missing-parent',
+  update: {
+    sessionUpdate: 'subagent_update',
+    sessionId: 'stray',
+    title: 'Unlinked',
+    state: running,
+    capabilities: { cancel: {} },
+  },
+})
+const stray = reused.list().find((item) => item.title === 'Unlinked')
+assert.equal(stray?.canCancel, false)
+assert(stray?.parentId && !reused.list().some((row) => row.id === stray.parentId))
+assert.equal(reused.requestRoot('stray'), undefined)
 
 console.log('ACP v1 child sessions, handback, nested cancellation, review isolation and replay checks passed')

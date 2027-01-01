@@ -26,15 +26,34 @@ export const sessionRequest = z.discriminatedUnion('action', [
 ])
 const names = z.array(z.string())
 export const sessionResources = z.strictObject({
+  effort: z
+    .strictObject({ model: z.string(), requested: z.string(), confirmed: z.string().optional() })
+    .optional(),
+  consumption: z
+    .strictObject({
+      turn: z.int().nonnegative().optional(),
+      thread: z.int().nonnegative().optional(),
+      reportedUsd: z.number().nonnegative().optional(),
+      session: z.int().nonnegative().optional(),
+    })
+    .optional(),
+  status: z
+    .partialRecord(
+      z.enum(['skills', 'hooks', 'mcp', 'agents']),
+      z.enum(['loading', 'ready', 'partial', 'unavailable']),
+    )
+    .optional(),
+  permissionIssue: z.literal('unsupported').optional(),
   tools: z.array(toolActivity).max(64).optional(),
   skills: names.optional(),
   hooks: names.optional(),
   observed: names.optional(),
   agents: names.optional(),
-  mcp: z.array(z.strictObject({ name: z.string(), status: z.string() })).optional(),
+  mcp: z.array(z.strictObject({ name: z.string(), status: z.string(), tools: names.optional() })).optional(),
 })
 const contextUsage = z.strictObject({ used: z.int().nonnegative(), size: z.int().positive() })
 export const sessionView = z.strictObject({
+  workspace: z.string().optional(),
   children: z.array(bridgeChild),
   savedUsage: contextUsage.optional(),
   resources: sessionResources,
@@ -43,10 +62,22 @@ export const sessionView = z.strictObject({
     .strictObject({
       turn: z.enum(['idle', 'running', 'stopping', 'cancelled', 'finished', 'unknown']),
       followup: z.enum(['none', 'injecting', 'injected', 'promptRequired', 'unknown']),
+      received: z.boolean().optional(),
+      images: z.boolean().optional(),
+      imageModel: z.string().optional(),
       steering: z.boolean(),
       compact: z.boolean(),
+      commands: z.array(z.string()).optional(),
+      directory: z.uuid().optional(),
       usage: contextUsage.optional(),
-      compaction: z.enum(['running', 'completed', 'failed']).optional(),
+      sample: z
+        .strictObject({
+          turn: z.int().nonnegative(),
+          model: z.string(),
+          source: z.enum(['reported', 'estimate']),
+        })
+        .optional(),
+      compaction: z.enum(['running', 'completed', 'failed', 'cancelled', 'unknown']).optional(),
     })
     .nullable(),
   sent: z.boolean().optional(),

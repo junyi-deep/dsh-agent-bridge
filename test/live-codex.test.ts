@@ -301,3 +301,35 @@ test('live Codex refuses nonprivate sockets and symlinks to unverified endpoints
   assert.deepEqual(await api.discover(control()), [])
   assert.equal(calls.length, 0)
 })
+
+test('续接先检查 Codex 已加载线程，占用核验不读取消息也不提交任务', unix, async (t) => {
+  const { state, calls } = await fixture(t)
+  const isolated = process.env.CODEX_HOME!
+  process.env.CODEX_HOME = join(isolated, 'local-login')
+  await mkdir(process.env.CODEX_HOME, { mode: 0o700 })
+  const { SessionHistory } = await import('../src/host/history.ts')
+  type Ctx = import('@deepseek-ai/cordis').Context
+  let history!: Ctx['agentBridgeHistory']
+  const ctx = {
+    provide: (_key: string, service: typeof history) => {
+      history = service
+    },
+    on() {},
+    get: (key: string) =>
+      key === 'bridgeProfiles'
+        ? {
+            commandScope: () => ({ kernel: 'codex' }),
+            lookup: () => ({ kernel: 'codex', available: true, account: 'isolated', persistent: true }),
+            historySources: () => [
+              { agent: 'codex', account: 'isolated', directory: isolated },
+            ],
+          }
+        : undefined,
+  }
+  new SessionHistory(ctx as unknown as Ctx, {} as never, process.env.CODEX_HOME!)
+  calls.length = 0
+  assert.equal(await history.occupied('acp-codex', id, false), true)
+  state.loaded = false
+  assert.equal(await history.occupied('acp-codex', id, false), false)
+  assert(!calls.some((c) => c.method === 'thread/read' || c.method === 'thread/queue/add'))
+})

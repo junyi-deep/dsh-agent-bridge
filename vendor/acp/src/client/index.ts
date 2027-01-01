@@ -140,7 +140,7 @@ const forkOutcomes: Readonly<Record<NativeForkFailure, AcpUiOutcome>> = {
 
 /** Normalize ACP presentation facts and compose the registered native UI. */
 async function registerUi(ctx: ClientContext): Promise<void> {
-  if (typeof document !== 'undefined') ctx.effect(mountTooltips, 'ACP tooltips')
+  if (typeof document !== 'undefined') ctx.effect(() => mountTooltips(ctx.locale), 'ACP tooltips')
   const navigation = new ConversationNavigation(ctx)
   const acpRemote: AcpRemoteLike = ctx.remote.bridgeAcp
   const form = ctx.configForms.get<AcpSettings>(ACP_SETTINGS_NS)
@@ -829,7 +829,7 @@ async function registerUi(ctx: ClientContext): Promise<void> {
       AccountPlanControl,
     ),
   )
-  installNativePermissionControl(ctx, managedRoutes, defaults, () => feedback.report('agent-permission-mode'))
+  installNativePermissionControl(ctx, managedRoutes, defaults)
   ctx.slots.inject('conversation.input.left', () =>
     ctx.slots.register(
       {
@@ -838,6 +838,7 @@ async function registerUi(ctx: ClientContext): Promise<void> {
         order: 80,
         locale: 'acpActivity',
         inject: (sessionId) => ({
+          labels: ctx.get('agentBridgeControlLabels', false),
           publishReview: forComposer(sessionId).review.publish,
           remote: acpRemote,
           sessionAccessSource,
