@@ -22,8 +22,16 @@ import { setTimeout as wait } from 'node:timers/promises'
 const require = createRequire(import.meta.url)
 const deps = process.argv[2]
 const languageOnly = process.argv.includes('--locale')
-const coexist = languageOnly || process.argv.includes('--coexist')
+const approval = process.argv.includes('--approval')
+const restart = approval || process.argv.includes('--restart')
+const coexist = restart || languageOnly || process.argv.includes('--coexist')
 const teamOnly = process.argv.includes('--team')
+if (restart) {
+  assert(
+    !teamOnly && !languageOnly && process.platform !== 'win32',
+    'Run each restart case separately on macOS.',
+  )
+}
 assert(deps, 'Pass an npm prefix with @deepseek-ai/dsh and playwright-core')
 const cli = resolve(deps, 'node_modules/@deepseek-ai/dsh/lib/bin.js')
 const { chromium } = require(resolve(deps, 'node_modules/playwright-core'))
@@ -55,7 +63,7 @@ const env = {
   SystemRoot: process.env.SystemRoot,
   ComSpec: process.env.ComSpec,
 }
-let web, browser, page
+let web, browser, page, restartPort, restartingService
 const errors = []
 const button = (name) => page.getByRole('button', { name, exact: true }).first()
 const tip = (label) => page.getByRole('tooltip').filter({ hasText: label }).first().waitFor({ timeout: 2700 })
@@ -164,7 +172,7 @@ function checkObservation(protocol, turns) {
   console.log('Independent DSH observer verified', protocol, 'session and native tool events.')
 }
 
-async function start() {
+async function start(keepBrowser = false) {
   // A GUI install can discover CLIs outside PATH. Hide those paths even
   // on developer Macs with real authorized CLIs in the Homebrew prefix.
   const fallback = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin']
@@ -201,7 +209,7 @@ async function start() {
       '--host',
       '127.0.0.1',
       '--port',
-      '0',
+      restartPort ?? '0',
     ],
     {
       env,
@@ -218,27 +226,53 @@ async function start() {
     await wait(100)
   const url = output.match(/http:\/\/127\.0\.0\.1:\d+\S*/)?.[0]
   assert(url, 'Isolated DSH did not start')
-  browser = await chromium.launch({
-    channel: 'chrome',
-    headless: true,
-    env,
-    args: ['--disable-background-networking', '--disable-sync', '--no-first-run'],
-  })
-  page = await browser.newPage({ viewport: { width: 1200, height: 816 }, locale: 'zh-CN' })
-
-  page.on('pageerror', (e) => errors.push(e.name))
-  page.on('console', (event) => {
-    // DSH catches rendering failures at the slot boundary, so they do not
-    // raise pageerror. Keep only the first line to omit bundle URLs and stacks.
-    if (event.type() === 'error') errors.push(event.text().split('\n', 1)[0].slice(0, 200))
-  })
-  page.setDefaultTimeout(30000)
+  // Draft state may be scoped to the browser profile and Web origin.
+  // Reuse both while restarting DSH in this disposable environment.
+  if (restart) restartPort ??= new URL(url).port
+  if (!keepBrowser) {
+    const launch = {
+      channel: 'chrome',
+      headless: true,
+      env,
+      args: ['--disable-background-networking', '--disable-sync', '--no-first-run'],
+    }
+    const context = { viewport: { width: 1200, height: 816 }, locale: 'zh-CN' }
+    if (restart) {
+      browser = await chromium.launchPersistentContext(join(root, 'browser'), { ...launch, ...context })
+      page = browser.pages()[0] ?? (await browser.newPage())
+    } else {
+      browser = await chromium.launch(launch)
+      page = await browser.newPage(context)
+    }
+    page.on('pageerror', (e) => errors.push(e.name))
+    page.on('console', (event) => {
+      // DSH catches rendering failures at the slot boundary, so they do not
+      // raise pageerror. Keep only the first line to omit bundle URLs and stacks.
+      if (event.type() !== 'error') return
+      // The old tab retries its expired socket and requests while DSH
+      // is deliberately offline. Still fail on every render or JS error.
+      if (
+        restartingService &&
+        (event
+          .text()
+          .startsWith(`WebSocket connection to 'ws://127.0.0.1:${restartPort}/api/remote.mux' failed:`) ||
+          /^Failed to load resource: (net::ERR_|the server responded with a status of 401)/.test(
+            event.text(),
+          ))
+      )
+        return
+      errors.push(event.text().split('\n', 1)[0].slice(0, 200))
+    })
+    page.setDefaultTimeout(30000)
+  }
   await page.goto(url).catch(() => {
     throw Error('Could not open the isolated Web session')
   })
+  restartingService = false
 }
-async function stop() {
-  await browser?.close()
+async function stop(keepBrowser = false) {
+  restartingService = keepBrowser
+  if (!keepBrowser) await browser?.close()
   if (web && web.exitCode === null) {
     web.kill()
     for (let i = 0; i < 40 && web.exitCode === null && web.signalCode === null; i++) await wait(100)
@@ -452,9 +486,9 @@ validation: try {
       await button('新建会话').click()
       const target = await selectGroup(await openModels(), 'Lifecycle')
       await selectedProvider(target)
-      const submitOnce = async (n) => {
+      const submitOnce = async (n, text = 'Lifecycle-' + n) => {
         await page.locator('[contenteditable=true]:visible').last().click()
-        await page.keyboard.insertText('Lifecycle-' + n)
+        if (text) await page.keyboard.insertText(text)
         await page.keyboard.press('Enter')
         await page
           .getByText(/^Web-reply-/)
@@ -490,6 +524,131 @@ validation: try {
           .getByText(/^Web-reply-/)
           .first()
           .waitFor()
+      }
+      if (approval) {
+        const composer = page.locator('[contenteditable=true]:visible').last()
+        await page.keyboard.press('Alt+j')
+        await selectedProvider(target)
+        await composer.click()
+        await page.keyboard.insertText('web-approval')
+        await page.keyboard.press('Enter')
+        await page.getByText('Web pending response', { exact: true }).first().waitFor()
+        await composer.click()
+        await page.keyboard.insertText('web-queued')
+        await page.keyboard.press('Enter')
+        const queue = page.locator('[data-queue-dock]').filter({ hasText: 'web-queued' })
+        await queue.waitFor({ timeout: 5000 })
+        await page
+          .getByRole('status')
+          .filter({ hasText: /已排队/ })
+          .first()
+          .waitFor({ timeout: 8000 })
+        // The built-in permission form replaces the composer, so arrange
+        // the simulated kernel request only after the queue is visible.
+        writeFileSync(join(root, 'ask-for-approval'), '')
+        const prompt = page.getByText('本会话允许', { exact: true })
+        await prompt.waitFor({ timeout: 7000 })
+        assert.equal(requests().length, 2)
+        assert.deepEqual(read(join(root, 'decisions.jsonl')), [])
+        await stop(true)
+        await start(true)
+        await reopen()
+        await page.getByText('web-approval', { exact: true }).first().waitFor()
+        await page.getByText('待复核', { exact: true }).first().click()
+        await page
+          .getByRole('dialog', { name: '消息投递' })
+          .getByText(/上次请求结果未确认/)
+          .waitFor()
+        const changes = read(join(dsh, 'inbox.jsonl')).filter((entry) => entry.sessionId === sessionId)
+        if (!(await queue.isVisible())) {
+          // A ready agent's driver can explicitly discard pending work at
+          // shutdown. Never infer cancellation from an empty queue alone.
+          const last = changes.at(-1)
+          assert(last?.canceled && last.removed === 1 && last.added === 0)
+          console.log('LIMIT: DSH canceled the queued message during service shutdown.')
+        }
+        assert.equal(await prompt.count(), 0)
+        assert.equal(requests().length, 2)
+        assert.equal(requests().at(-1).threadId, first.threadId)
+        assert.equal(requests().at(-1).account, first.account)
+        assert(!read(join(root, 'decisions.jsonl')).some((r) => r.decision?.startsWith('accept')))
+        assert.deepEqual(errors, [])
+        console.log('Interrupted approval retired. No approval accepted, no additional kernel requests.')
+        break validation
+      }
+      if (restart) {
+        // DSH CLI has no desktop menu. Restart just the Web process with the
+        // same browser tab, then repeat with both processes freshly launched.
+        const composer = () => page.locator('[contenteditable=true]:visible').last()
+        await composer().click()
+        await page.keyboard.insertText('Unsent restart draft')
+        await composer().filter({ hasText: 'Unsent restart draft' }).waitFor()
+        await composer().blur()
+        await wait(1500)
+        const checkSession = async (state) => {
+          await reopen()
+          await page.getByText('Third-party context', { exact: true }).waitFor()
+          await composer().filter({ hasText: 'Unsent restart draft' }).waitFor({ timeout: 4000 })
+          const enabled = state === 'enabled' || state === 'reinstalled'
+          await openSettings()
+          assert.equal(
+            await settingsDialog().getByRole('button', { name: 'Agent 内核', exact: true }).count(),
+            enabled ? 1 : 0,
+          )
+          await closeSettings()
+          assert.equal(requests().length, 1)
+          assert.deepEqual(errors, [])
+        }
+        const compare = async (state) => {
+          for (const keepBrowser of [true, false]) {
+            await stop(keepBrowser)
+            await start(keepBrowser)
+            await checkSession(state)
+            console.log('Web restart:', state, keepBrowser ? 'same tab' : 'new browser')
+          }
+        }
+        await compare('enabled')
+        await button('插件').click()
+        await button('dsh-agent-bridge').click()
+        const toggle = (checked) =>
+          page.getByRole('switch', { name: '启用 dsh-agent-bridge', exact: true, checked })
+        await toggle(true).click()
+        await toggle(false).waitFor()
+        await compare('disabled')
+        await button('插件').click()
+        await button('dsh-agent-bridge').click()
+        await toggle(false).click()
+        await toggle(true).waitFor()
+        await stop()
+        plugin('remove', 'dsh-agent-bridge')
+        await start()
+        await checkSession('absent')
+        await compare('absent')
+        await stop()
+        install(local)
+        await start()
+        await checkSession('reinstalled')
+        await compare('reinstalled')
+        await page.keyboard.press('Alt+j')
+        await selectedProvider(target)
+        const second = await submitOnce(2, '')
+        assert.equal(second.threadId, first.threadId)
+        assert.equal(second.account, first.account)
+        assert.equal(second.sandbox.type, 'workspaceWrite')
+        assert.match(JSON.stringify(second.input), /Unsent restart draft/)
+        await composer().click()
+        await page.keyboard.insertText('web-hold')
+        await page.keyboard.press('Enter')
+        await page.getByText('Web pending response', { exact: true }).first().waitFor()
+        await stop(true)
+        await start(true)
+        await reopen()
+        await page.getByText('web-hold', { exact: true }).first().waitFor()
+        await page.getByText('Third-party context', { exact: true }).waitFor()
+        assert.equal(requests().length, 3)
+        assert.deepEqual(errors, [])
+        console.log('Explicit submission resumed once, interrupted task was not replayed on reopen.')
+        break validation
       }
       await stop()
       plugin('remove', 'dsh-agent-bridge')
@@ -907,7 +1066,14 @@ validation: try {
           console.log('Queue count', requests().length, await page.locator('body').innerText(), errors)
           throw e
         })
-      await button('停止生成').click()
+      const applyRestriction = process.argv.includes('--permission-stop')
+      if (applyRestriction) {
+        await access.click()
+        await button('只读审查').click()
+        await button('停止任务后应用').click()
+      } else {
+        await button('停止生成').click()
+      }
       await page
         .getByText('队列暂停', { exact: true })
         .first()
@@ -937,6 +1103,7 @@ validation: try {
         /web-pending|Alpha private message|Web pending response/,
       )
       assert.equal(requests()[2].account, first.account)
+      if (applyRestriction) assert.equal(requests()[2].sandbox.type, 'readOnly')
       assert.equal(requests()[2].model, first.model)
       assert.match(JSON.stringify(requests()[2].input), /web-pending/)
       await page.reload()
