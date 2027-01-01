@@ -148,6 +148,7 @@ export class CodexSession extends NativeSession {
     this.updated?.resolve()
   }
   protected override async setPermissions({ mode, approval, sandbox }: NativeAccess) {
+    if (this.accountChanged) throw invalid()
     if (mode || (approval && !approvals.includes(approval)) || (sandbox && !sandboxes.has(sandbox)))
       throw invalid()
     if (!approval && !sandbox && !this.overridden) return
@@ -173,7 +174,7 @@ export class CodexSession extends NativeSession {
       })
       timer = setTimeout(() => receipt.reject(failed()), 3000)
       await receipt.promise
-      if (!check()) throw failed()
+      if (this.accountChanged || !check()) throw failed()
       this.overridden = override
     } finally {
       this.updated = undefined

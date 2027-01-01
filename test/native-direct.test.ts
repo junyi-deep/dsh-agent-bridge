@@ -804,6 +804,7 @@ test('native quota appears only for a verified identity and is invalidated on ac
   assert.deepEqual(read()?.windows, [{ remaining: 15, minutes: 300, reset: 4102444800000 }])
   await prompt('deny')
   assert.equal(read(), undefined)
+  await assert.rejects(agent.applyNativePermissions!(sessionId, { sandbox: 'dangerFullAccess' }))
 })
 
 test('structured Codex limit rejections differ from connection loss without echo or resend', async (t) => {
