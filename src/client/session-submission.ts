@@ -68,3 +68,33 @@ export function guardSubmissions(session: ISession, admit: Admit, abandon: (id: 
     guarded.delete(session)
   }
 }
+
+type DraftInput = {
+  getSnapshot(): { draft: string; attachmentIds: readonly string[] }
+  subscribe(listener: () => void): () => void
+}
+
+// A projected choice is durable. Only an untouched input may keep following
+// the catalog. Read attachment IDs too, without reading attachment contents.
+export function followBlankModel(input: DraftInput, keep: () => void) {
+  let started = false
+  const observe = () => {
+    const draft = input.getSnapshot()
+    if (started || (!draft.draft && !draft.attachmentIds.length)) return
+    started = true
+    keep()
+  }
+  const stop = input.subscribe(observe)
+  observe()
+  return stop
+}
+
+// The stock picker closes a checked row without calling select. Observe its
+// public radio semantics (including search) without cancelling the host action.
+export function confirmsCurrent(target: Element, key?: string, shift = false) {
+  if (key && key !== 'Enter' && (key !== 'Tab' || shift)) return false
+  const active = key && target.getAttribute('aria-activedescendant')
+  if (key && !active) return false // A focused button emits its own click.
+  const row = active ? target.ownerDocument.getElementById(active) : target.closest('[role="menuitemradio"]')
+  return row?.matches('[role="menuitemradio"][aria-checked="true"]:not(:disabled)') === true
+}

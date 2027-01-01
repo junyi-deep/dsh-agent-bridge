@@ -94,7 +94,11 @@ export function HistoryImport({ remote, open }: Props) {
           break
         case 'preview':
           show(v)
-          setModel(v.models[0] ?? '')
+          setModel(
+            request.action === 'preview' && request.model
+              ? request.model
+              : (v.models.find((m) => delegatedModelLabel(m)) ?? (v.models.length === 1 ? v.models[0]! : '')),
+          )
           break
         case 'opened':
           show(undefined)
@@ -206,32 +210,15 @@ export function HistoryImport({ remote, open }: Props) {
             </>
           )}
           <div className="sab-import-bar">
-            {!known && preview.alternate && (
-              <Choice
-                label="选择默认账号的连接方式"
-                items={[
-                  { id: 'acp', label: 'ACP' },
-                  { id: 'native', label: '原生直连' },
-                ]}
-                value={direct ? 'native' : 'acp'}
-                onChange={(route) =>
-                  void load({
-                    action: 'preview',
-                    id: row.id,
-                    workspace: row.workspace,
-                    ...(route === 'native' ? { direct: true } : {}),
-                  })
-                }
-                disabled={loading}
-              />
-            )}
-            {!known && direct && !preview.alternate && <span>原生直连</span>}
             {!known && models.length > 0 && (
               <Choice
                 label="选择续聊模型"
                 items={models.map((m) => ({ id: m, label: delegatedModelLabel(m) ?? m }))}
                 value={model}
-                onChange={setModel}
+                placeholder="请选择续聊模型"
+                onChange={(model) =>
+                  void load({ action: 'preview', id: row.id, workspace: row.workspace, model })
+                }
                 disabled={loading}
               />
             )}

@@ -47,12 +47,12 @@ export const ACP_PROBE_CACHE_ERROR_TTL_MS = 30_000
  * 结构面快照都直接适配。
  */
 export function acpProbeFresh(
-  entry: { readonly key: string; readonly at: number; readonly result: { readonly kind: 'ok' | 'error' } },
+  entry: { readonly key: string; readonly at: number; readonly result: { readonly kind: 'ok' | 'error'; readonly partial?: boolean } },
   key: string,
   now: number,
 ): boolean {
   if (entry.key !== key) return false
-  const ttl = entry.result.kind === 'ok' ? ACP_PROBE_CACHE_OK_TTL_MS : ACP_PROBE_CACHE_ERROR_TTL_MS
+  const ttl = entry.result.kind === 'ok' && !entry.result.partial ? ACP_PROBE_CACHE_OK_TTL_MS : ACP_PROBE_CACHE_ERROR_TTL_MS
   return now - entry.at < ttl
 }
 

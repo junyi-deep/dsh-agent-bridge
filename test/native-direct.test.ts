@@ -35,7 +35,7 @@ const id = codex ? '${id}' : arg('--session-id') ?? arg('--resume')
 const child = '${child}'
 const cursor = '${cursor}'
 const tool = { id:'tool', type:'commandExecution', command:'fixture', cwd:process.cwd() }
-let effort = 'medium'
+let effort = 'medium', listed = 0
 let input
 const emit = packet => console.log(JSON.stringify(packet))
 const event = (method,params={}) => emit({ method, params:{threadId:id,turnId:'turn',...params} })
@@ -55,7 +55,9 @@ for await (const line of createInterface({ input: process.stdin })) {
       const fork = m.method === 'thread/fork'
       result({thread:{id:fork?child:id,turns:fork?[{id:p.lastTurnId}]:[]},model:'m'})
     } else if (m.method === 'model/list') {
-      result({data:[{model:'m',defaultReasoningEffort:'high',supportedReasoningEfforts:[{reasoningEffort:'high'}]}]})
+      if (!listed++) { emit({id:m.id,error:{code:-32603,message:'temporary inventory failure'}}); continue }
+      if (p.cursor === 'more') { result({data:[{model:'extra'},{model:'ignored', hidden:true}]}); continue }
+      result({nextCursor:'more',data:[{model:'m',defaultReasoningEffort:'high',supportedReasoningEfforts:[{reasoningEffort:'high'}]}]})
     } else if (m.method === 'turn/start') {
       input = p.input[0].text
       if(input==='unknown') {
@@ -141,10 +143,10 @@ for await (const line of createInterface({ input: process.stdin })) {
 }
 `
 
-async function launch(t: TestContext, kernel: 'claude' | 'codex') {
+async function launch(t: TestContext, kernel: 'claude' | 'codex', peer = fixture) {
   const cwd = await mkdtemp(join(tmpdir(), 'bridge native '))
   const script = join(cwd, 'fixture.mjs')
-  await writeFile(script, '#!/usr/bin/env node\n' + fixture, { mode: 0o700 })
+  await writeFile(script, '#!/usr/bin/env node\n' + peer, { mode: 0o700 })
   const cli = process.platform === 'win32' ? join(cwd, 'fixture.cmd') : script
   if (process.platform === 'win32') await writeFile(cli, '@node "%~dp0fixture.mjs" %*\r\n')
   const notices: AcpSessionNotification[] = []
@@ -179,7 +181,7 @@ async function launch(t: TestContext, kernel: 'claude' | 'codex') {
     answer = text === 'allow' ? 'yes' : text === 'cancel' ? 'cancel' : 'no'
     return agent.prompt(sessionId, [{ type: 'text', text }])
   }
-  return { agent, sessionId, prompt, options, notices, requests, asked }
+  return { agent, sessionId, prompt, options, notices, requests, asked, session }
 }
 
 for (const kernel of ['claude', 'codex'] as const) {
@@ -287,4 +289,22 @@ test('Claude effort changes preserve the workflow and require CLI confirmation',
   const result = await agent.setConfigOption(sessionId, 'reasoning_effort', 'high')
   assert.equal(result.configOptions.find((option) => option.id === 'reasoning_effort')?.currentValue, 'high')
   await assert.rejects(agent.setConfigOption(sessionId, 'reasoning_effort', 'low'))
+})
+
+test('Codex retries a transient catalog error and retrieves later pages without hidden models', async (t) => {
+  const { session } = await launch(t, 'codex')
+  const config = session.configOptions?.find((option) => option.category === 'model')
+  assert(config?.type === 'select')
+  assert.deepEqual(
+    config.options.map((item) => ('value' in item ? item.value : null)),
+    ['m', 'extra'],
+  )
+})
+
+test('a partial Codex inventory marks the current model unverified', async (t) => {
+  const { session } = await launch(t, 'codex', fixture.replace('if (!listed++)', 'if (true)'))
+  const config = session.configOptions?.find((option) => option.category === 'model')
+  assert(config?.type === 'select')
+  assert.equal(config.currentValue, 'm')
+  assert.equal(config.description, 'Incomplete model list')
 })

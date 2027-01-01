@@ -7,7 +7,7 @@ import type { ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import { Action } from './action.tsx'
 import { IconAction } from './glyph.tsx'
 import { names } from '../shared/schema.ts'
-import { accountAlias, protocolLabel, providerLabel } from '../shared/profiles.ts'
+import { accountAlias, providerLabel } from '../shared/profiles.ts'
 import { guardSubmissions } from './session-submission.ts'
 
 type Decision = 'once' | 'remember' | 'none'
@@ -91,8 +91,7 @@ function TransferDecision({
         {label(account.source)} → {label(target)}
       </p>
       <p>
-        {names[target.kernel as keyof typeof names]} · {protocolLabel(target.kernel, target.route)} ·{' '}
-        {plan.resume ? '恢复已绑定线程' : '建立独立线程'}
+        {names[target.kernel as keyof typeof names]} · {plan.resume ? '恢复已绑定线程' : '建立独立线程'}
       </p>
       <small>
         将从当前账号的 {plan.messages} 条可见消息中摘录最多 12,000

@@ -1,5 +1,7 @@
+import { incompleteModel } from '../shared/model-catalog.ts'
 import type {
   ModelCatalogFailure,
+  ModelCatalogModel,
   ModelCatalogSelection,
   ModelProviderGroup,
 } from '@deepseek-ai/dsh-api-settings-controller/types'
@@ -60,8 +62,8 @@ export function agentModelLabel(provider: string, model: string) {
 }
 
 export function delegatedModelLabel(model: string) {
-  if (model === 'dsh-acp:current-config') return '跟随 Agent 设置'
-  if (model === 'dsh-acp:agent-managed') return '由 Agent 管理'
+  if (model === 'dsh-acp:current-config') return '跟随内核默认'
+  if (model === 'dsh-acp:agent-managed') return '跟随内核默认'
 }
 
 type Profiles = ReturnType<typeof profiles.read>
@@ -69,27 +71,64 @@ type Profiles = ReturnType<typeof profiles.read>
 export function missingKernel(groups: readonly ModelProviderGroup[], known: Profiles) {
   if (!known) return false
   for (const [id, profile] of known) {
-    if (profile.label && !profile.inactive && !groups.some((g) => g.id === id && g.models.length)) return true
+    if (
+      profile.label &&
+      !profile.inactive &&
+      !groups.some((g) => g.id === id && g.models.length && !g.models.some(incompleteModel))
+    )
+      return true
   }
   return false
 }
 
-// Only generic labels need a kernel name to disambiguate the selected model.
-// Never publish this display copy back to the shared directory.
-export function menuGroups(groups: readonly ModelProviderGroup[], known: Profiles) {
+type ModelOption = ModelCatalogModel & { provider?: string; caption?: string }
+type DisplayGroup = Omit<ModelProviderGroup, 'models'> & { models: readonly ModelOption[] }
+
+// Only the projection is grouped. Every choice retains one concrete provider,
+// including its own effort options. Never infer shared identity from a name.
+export function menuGroups(
+  groups: readonly ModelProviderGroup[],
+  known: Profiles,
+  current?: string,
+  usedModel?: string,
+): readonly DisplayGroup[] {
   if (!known?.size) return groups
-  const visible = groups.filter((g) => !known.get(g.id)?.inactive)
-  const display = visible.map((group) => {
-    if (!known.has(group.id)) return group
-    const models = group.models.map((model) => {
-      const caption =
-        delegatedModelLabel(model.id) ??
-        (model.id === 'default' && /^default( \(recommended\))?$/i.test(model.name) ? '默认' : undefined)
-      return caption ? { ...model, name: group.name + ' · ' + caption } : model
-    })
-    return models.some((m, i) => m !== group.models[i]) ? { ...group, models } : group
+  const buckets = new Map<string, ModelProviderGroup[]>()
+  for (const group of groups) {
+    const profile = known.get(group.id)
+    if (profile?.inactive) continue
+    const key = profile?.account ? JSON.stringify([profile.engine, profile.account]) : group.id
+    if (!buckets.has(key)) buckets.set(key, [])
+    buckets.get(key)!.push(group)
+  }
+  const rank = (id: string) => (id === current ? 0 : known.get(id)?.preferred ? 1 : 2)
+  return Array.from(buckets.values(), (bucket) => {
+    bucket.sort((a, b) => rank(a.id) - rank(b.id))
+    const primary = bucket[0]!
+    if (!known.has(primary.id)) return primary
+    const unique = new Map<string, ModelOption>()
+    for (const group of bucket) {
+      for (const model of group.models) {
+        if (unique.has(model.id)) continue
+        const source = known.get(group.id)
+        let caption =
+          delegatedModelLabel(model.id) ??
+          (model.id === 'default' && /^default( \(recommended\))?$/i.test(model.name) ? '默认' : model.name)
+        if (source?.configuredModel && /^(default|opus|sonnet|haiku|fable)$/i.test(model.id))
+          caption = source.configuredModel + '（配置 · ' + caption + '）'
+        if (usedModel && current === group.id && model.id !== usedModel && source?.switchable === false)
+          caption += ' · 需另开会话'
+        if (incompleteModel(model)) caption += ' · 目录不完整'
+        unique.set(model.id, { ...model, provider: group.id, caption, name: primary.name + ' · ' + caption })
+      }
+    }
+    return { ...primary, models: Array.from(unique.values()) }
   })
-  return display.length === groups.length && display.every((g, i) => g === groups[i]) ? groups : display
+}
+
+export function menuTarget(groups: readonly DisplayGroup[], target: ModelCatalogSelection) {
+  const option = groups.find((g) => g.id === target.provider)?.models.find((m) => m.id === target.model)
+  return option?.provider ? { ...target, provider: option.provider } : target
 }
 
 export function needsHandoff(current: string, target: string) {
@@ -104,7 +143,8 @@ export function routeFor(
   const group = groups.find((g) => g.id === provider)
   const saved = preferred?.provider === provider && group?.models.find((m) => m.id === preferred.model)
   if (saved) return preferred
-  const model = group?.models[0]
+  if (preferred?.provider === provider) return
+  const model = group?.models.find((item) => agentModelLabel(provider, item.id))
   if (!model) return
   const reasoningEffort = model.reasoning?.defaultEffort
   return { provider, model: model.id, ...(reasoningEffort ? { reasoningEffort } : {}) }
@@ -314,10 +354,12 @@ export function modelDetail(model: ModelProviderGroup['models'][number]) {
 }
 
 export function modelChoices(groups: readonly ModelProviderGroup[]) {
-  return groups
+  return menuGroups(groups, profiles.read())
     .filter((group) => selectable(group.id))
     .flatMap((group) =>
-      group.models.map((model) => {
+      group.models.map((option) => {
+        const provider = option.provider ?? group.id
+        const model = option.caption ? { ...option, name: option.caption } : option
         const agent = providerOption(group)
         // OpenCode and Pi often return “service/model”. Put the distinguishing
         // model first so a long service name cannot hide every option on mobile.
@@ -337,13 +379,20 @@ export function modelChoices(groups: readonly ModelProviderGroup[]) {
           .filter(Boolean)
           .join(' · ')
         return {
-          id: JSON.stringify([group.id, model.id]),
-          provider: group.id,
+          id: JSON.stringify([provider, model.id]),
+          provider,
           model: model.id,
           group: modelGroup(group),
           caption,
           detail,
-          label: [...new Set([agent.label, model.name, model.id, detail])].join(' · '),
+          label: [
+            ...new Set([
+              agent.label,
+              model.name,
+              ...(agentModelLabel(group.id, model.id) ? [] : [model.id]),
+              detail,
+            ]),
+          ].join(' · '),
         }
       }),
     )
@@ -423,4 +472,22 @@ export function groupedModels<T extends ModelItem>(
       count: children.filter((x) => !x.disabled).length,
     }
   }).filter((g) => g.children.length)
+}
+
+// Candidates are already scoped to one managed kernel and account by the caller.
+// A single exact model is stronger evidence than the display group's primary id.
+export function resumeChoices<T extends { provider: string; model: string }>(
+  candidates: readonly ModelProviderGroup[],
+  target: ModelCatalogSelection,
+  parked: readonly T[],
+) {
+  const eligible = parked.filter((row) =>
+    candidates.some(
+      (group) =>
+        group.id === row.provider &&
+        group.models.some((model) => model.id === target.model && !incompleteModel(model)),
+    ),
+  )
+  const exact = eligible.filter((row) => row.model === target.model)
+  return exact.length ? exact : eligible
 }
