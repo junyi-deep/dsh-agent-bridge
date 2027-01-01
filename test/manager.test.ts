@@ -571,6 +571,8 @@ test('an account switch publishes configuration and provider together or leaves 
   assert.notEqual(work.profileId, before.profileId)
   assert.equal(existsSync(join(root, 'codex.json')), false)
   assert.equal(manager.target(before)?.account, work.active)
+  assert.equal(manager.lookup('acp-' + work.profileId)?.label, 'Work')
+  assert.equal(manager.lookup('acp-' + before.profileId)?.label, '本机默认')
   assert.equal(manager.lookup('acp-' + before.profileId)?.account, 'default')
   assert.equal(manager.lookup('acp-' + before.profileId)?.persistent, false)
   assert.equal(manager.target(before)?.persistent, true)

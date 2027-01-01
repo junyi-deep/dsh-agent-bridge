@@ -1,3 +1,4 @@
+import { recipientLabel } from '../shared/delegation-history.ts'
 import { useDialog } from './use-dialog.ts'
 import { useText } from './i18n.tsx'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -120,6 +121,21 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
               <IconAction name="close" label={t('关闭', 'Close')} onClick={() => expand(false)} />
             </header>
             <p>{detail}</p>
+            {state?.runningTarget && (
+              <p>
+                {t('当前任务与实时插话', 'Current task and live input')} ·{' '}
+                {recipientLabel(state.runningTarget.label, state.runningTarget, zh)}
+              </p>
+            )}
+            {!!state?.queuedTargets?.length && (
+              <ol aria-label={t('待发接收方', 'Queued recipients')}>
+                {state.queuedTargets.map((target, index) => (
+                  <li key={state.waiting?.[index] ?? index}>
+                    {target ? recipientLabel(target.label, target, zh) : t('接收方待核对', 'Recipient unverified')}
+                  </li>
+                ))}
+              </ol>
+            )}
             <small>
               {t(
                 '原路径仅作引用。上传文件提供只读副本路径，图片作为模型输入。实际读取、工具和子任务结果请在轨迹核对。',

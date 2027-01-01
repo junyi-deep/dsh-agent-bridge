@@ -1135,6 +1135,10 @@ validation: try {
         })
       const delivery = page.getByRole('dialog', { name: '消息投递' })
       await delivery.getByText(/不会撤销/).waitFor()
+      assert.deepEqual(await delivery.getByRole('listitem').allTextContents(), [
+        'Codex · Alpha · web-fast',
+        'Codex · Beta · web-fast',
+      ])
       assert.equal(requests().length, 2)
       // DSH keeps a message's ID when editing its text. A confirmation
       // must expire even when another tab leaves the queue count unchanged.

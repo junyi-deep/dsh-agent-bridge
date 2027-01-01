@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-session-query'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage, fileHandleText, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { createHash, randomUUID } from 'node:crypto'
-import { hasReference, separateReference } from '../shared/threads.ts'
+import { deliveryTarget, hasReference, separateReference } from '../shared/threads.ts'
 import type { Line, Link, ThreadRow, ThreadsRequest, ThreadsResult } from '../shared/threads.ts'
 import type {} from '@deepseek-ai/dsh-session-reference'
 import { deliveryText, route, type NativeHost } from './runtime.ts'
@@ -45,6 +45,7 @@ declare module '@deepseek-ai/dsh-llm' {
 type Agent = Awaited<ReturnType<NativeHost['agent']>>
 type Target = { provider: string; model: string; reasoningEffort?: string }
 export const delivery = z.strictObject({
+  destination: deliveryTarget.optional(),
   workspace: z.string(),
   provider: z.string(),
   model: z.string(),
@@ -316,12 +317,16 @@ export class Threads {
     }
     const pending = agent.inbox.nextTurn.filter((m) => requestOf(m))
     const waiting = pending.map((m) => m.id)
+    const queuedTargets = pending.map((m) => this.readPin(sid, requestOf(m)!)?.destination ?? null)
+    const selection = agent.model.current()
+    const runningTarget = agent.status === 'running' && selection
+      ? deliveryTarget.parse(recipient(this.ctx, selection, '')) : undefined
     // A DSH edit replaces content without changing the message ID.
     const queueRevision = createHash('sha256')
       .update(JSON.stringify([sid, pending.map((m) => [m.id, requestOf(m), m.content])]))
       .digest('hex')
     if (review && this.reviewed.get(agent) !== review)
-      return { ok: true, waiting, queueRevision, review, note: '上次请求结果未确认。请先检查轨迹和原线程，避免重复执行。' }
+      return { ok: true, waiting, queuedTargets, queueRevision, review, note: '上次请求结果未确认。请先检查轨迹和原线程，避免重复执行。' }
     const runtime = this.ctx.get('agentBridgeRuntime', false)?.read(sid, provider)
     const paused = agent.status === 'idle' && waiting.length > 0
     const state = runtime?.turn
@@ -340,7 +345,7 @@ export class Threads {
                   ? '等待内核确认。'
                   : ''
     const queue = waiting.length ? (paused ? '队列暂停' : '已排队') + ' · ' + waiting.length : ''
-    return { ok: true, note: status + queue, waiting, queueRevision, deliveryState: state }
+    return { ok: true, note: status + queue, waiting, queuedTargets, runningTarget, queueRevision, deliveryState: state }
   }
 
   private pins = new Map<string, Delivery>()
@@ -439,6 +444,7 @@ export class Threads {
     const profile = this.ctx.get('bridgeProfiles', false)?.lookup?.(provider)
     if (!workspace || (profile && !profile.available)) return invalid('接收方已变化，请重新核对。')
     const pin = {
+      destination: deliveryTarget.parse(recipient(this.ctx, { provider, model }, workspace.id)),
       provider,
       model,
       reasoningEffort,

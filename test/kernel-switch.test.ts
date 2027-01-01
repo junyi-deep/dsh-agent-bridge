@@ -1715,6 +1715,34 @@ test('a later account waits in the same DSH queue and receives only the excerpt 
   assert.doesNotMatch(JSON.stringify(msg.extra), /private-later/)
 })
 
+test('delivery names the running account separately from the fixed recipient of each queued message', async (t) => {
+  const f = await fixture(t)
+  const a = manageAccounts(f)
+  Object.assign(a.records.get(claude.provider)!, { label: 'Alpha' })
+  Object.assign(a.records.get(second.provider)!, { label: 'Beta' })
+  Object.assign(f.agent, { status: 'running' })
+  const add = async (rpcId: string) => {
+    const result = await a.request('admit', { rpcId })
+    if (result.switch) assert.ok((await a.request('admit', {
+      rpcId, decision: 'none', revision: result.switch.revision,
+    })).ok)
+    else assert.ok(result.ok)
+    f.inbox.nextTurn.push(createUserMessage({
+      source: { kind: 'user', rpcId: rpcId as never },
+      content: [{ type: 'text', text: 'private input' }],
+    }))
+  }
+  await add('first')
+  a.select(second)
+  await add('second')
+  const state = await a.request('delivery')
+  assert.equal(state.runningTarget?.label, 'Claude Code · Alpha · sonnet')
+  assert.deepEqual(state.queuedTargets?.map((row) => row?.label), [
+    'Claude Code · Alpha · sonnet', 'Claude Code · Beta · sonnet',
+  ])
+  assert.doesNotMatch(JSON.stringify(state), /private input|acp-/)
+})
+
 test('a direct steer follows the running account and falls back to its queue while questions are open', async (t) => {
   const f = await fixture(t)
   const a = manageAccounts(f)

@@ -1,6 +1,6 @@
 import { usesChinese } from './language.ts'
 import { beginBatch, report } from './delegation-history.ts'
-import type { Receipt } from '../shared/delegation-history.ts'
+import { type Receipt, type RecipientFlags, recipientLabel } from '../shared/delegation-history.ts'
 import { cleanReport } from './delegations.ts'
 import { delegationInput } from '../shared/delegation-input.ts'
 import { createHash } from 'node:crypto'
@@ -10,7 +10,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import type { NativeHost } from './runtime.ts'
 
-export type Grant = {
+export type Grant = RecipientFlags & {
   sid: string
   provider: string
   model: string
@@ -147,6 +147,9 @@ export async function redeem(
   const batch = beginBatch(agent)
   const outputs: Receipt[] = chosen.map((g) => ({
     name: g.label || g.provider + ' · ' + g.model,
+    ...(g.automaticModel && { automaticModel: true }),
+    ...(g.defaultAccount && { defaultAccount: true }),
+    ...(g.external && { external: true }),
     execution: 'queued',
     status: 'paused',
     body: 'unknown',
@@ -173,7 +176,7 @@ export async function redeem(
         signal,
         prompt: [{ type: 'text', text: prompt }],
         agentOptions: { provider: g.provider, model: g.model },
-        label: (out.name + ' · ' + prompt).slice(0, 100),
+        label: (recipientLabel(out.name, out, usesChinese(ctx)) + ' · ' + prompt).slice(0, 100),
       })
       out.child = child.childId
       signal.addEventListener('abort', dispose, { once: true })

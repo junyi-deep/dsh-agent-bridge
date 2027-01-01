@@ -1,4 +1,4 @@
-import { delegation } from './delegation-history.ts'
+import { delegation, recipientFlags } from './delegation-history.ts'
 import { z } from 'zod'
 import { session } from './schema.ts'
 
@@ -130,7 +130,10 @@ const identity = z.object({
   accountProvider: id,
   persistent: z.boolean(),
 })
+export const deliveryTarget = recipientFlags.extend({ label: z.string() })
 export const threadsResult = z.object({
+  runningTarget: deliveryTarget.optional(),
+  queuedTargets: z.array(deliveryTarget.nullable()).optional(),
   mode,
   review: revision.optional(),
   waiting: z.array(id).optional(),
@@ -158,13 +161,7 @@ export const threadsResult = z.object({
   delegations: z.array(delegation).optional(),
   recipients: z
     .array(
-      z.object({
-        key: revision,
-        label: z.string(),
-        defaultAccount: z.boolean().optional(),
-        automaticModel: z.boolean().optional(),
-        external: z.boolean().optional(),
-      }),
+      recipientFlags.extend({ key: revision, label: z.string() }),
     )
     .optional(),
   incomplete: z
