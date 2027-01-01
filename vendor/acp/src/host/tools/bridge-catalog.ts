@@ -32,7 +32,7 @@ export function bridgeInstructions(names: ReadonlyMap<string, ToolSchema>, prefe
       ? ' Use a complete str_replace_editor view before changing an existing file with DSH.'
       : ' If DSH requires a reread, stop and ask the user to enable DSH read for this session.'
   }
-  return `Prefer your native tools for file operations, search and terminal commands when available and permitted. Use this server's listed DSH tools and skills for supplemental capabilities. Respect each tool's sandbox and approval policy. Never change tools to bypass a denial. Never invoke DSH skills through native skill tools or copy them into native skill directories. ${skillRoute}${readHint}`
+  return `Prefer your native tools for file operations, search and terminal commands when available and permitted. Use this server's listed DSH tools and skills for supplemental capabilities. Respect each tool's sandbox and approval policy. Honor the user's explicitly selected source. Never switch to a tool with the same name after a failure. Never change tools to bypass a denial. Never invoke DSH skills through native skill tools or copy them into native skill directories. ${skillRoute}${readHint}`
 }
 
 function schemaValueKey(schemas: readonly ToolSchema[]): string {

@@ -1,7 +1,8 @@
+import { NativeRequestError } from '../../runtime/session/native-driver.ts'
 import type { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { reserveSteering, codexRestoreIssue } from '../../contract/recovery.mjs'
 import { compactReceipt } from '../../contract/runtime.mjs'
-import { manualGoalResume, pickedCommand } from '../../contract/commands.mjs'
+import { commandRevision, manualGoalResume, pickedCommand } from '../../contract/commands.mjs'
 import { DeferredWorkflows } from '../../contract/workflows.mjs'
 import { ChildSessions } from '../subagent/bridge-children.mjs'
 import type { ClaudeSettings } from './claude-settings.mjs'
@@ -67,6 +68,7 @@ import type {
   GenerateOptions,
   LlmCallConfig,
   ToolSchema,
+  TokenUsage,
   LlmModelInfo,
   LlmProviderInfo,
   LlmResolvedModelInfo,
@@ -3721,6 +3723,8 @@ export class AcpProfileAdapter extends LlmAdapter {
             ...(toolPrompt && { traceApproval: toolPrompt.approval, traceChild: toolPrompt.child }),
             ...(approvalActor(self.profileId, profile) !== undefined ? { reviewInput: () => reviewInput } : {}),
             bridgeCommand,
+            commandRevision: bridgeCommand && commandRevision(messages),
+            ...(admissionProof && { observation: { turn: admissionProof.turn, model: options.model } }),
             projection: validatedPrompt.projection,
             hostBodySignal,
             ...(references && {
@@ -4191,11 +4195,12 @@ export class AcpProfileAdapter extends LlmAdapter {
                 await cancelledRuntimeRetirement
               })
             }
-            // ACP prompt usage has no confirmed cross-Agent accounting contract:
-            // counts may be cumulative and input may include cache traffic.
-            // DSH usage requires per-attempt, disjoint input/cache buckets. Keep
-            // native accounting absent until that translation is provable;
-            // Agent context occupancy remains available through usage_update.
+            // Never accept a peer-supplied ACP usage projection. Only the direct
+            // Claude driver derives disjoint per-attempt counters from matching receipts.
+            if (nativeKernel === 'claude' && finalReason.kind === 'stop' && !bridgeCommand) {
+              const usage = response._meta?.['dsh/usage'] as TokenUsage | undefined
+              if (usage) pushChunk({ type: 'usage', usage })
+            }
             const cancelledModel =
               response.stopReason === 'cancelled' && runtime.cancelledSessionRefreshPending === true
             if (
@@ -4470,9 +4475,9 @@ export class AcpProfileAdapter extends LlmAdapter {
           if (
             settlementFailure === undefined &&
             error instanceof AcpClientError &&
-            (error.kind === 'resource-exhausted' || error.kind === 'protocol-error') &&
-            isRequestError(error.cause) &&
-            error.cause.code !== -32800
+            ((error.cause instanceof NativeRequestError && (error.cause.code === -32003 || error.cause.code === -32000)) ||
+              ((error.kind === 'resource-exhausted' || error.kind === 'protocol-error') &&
+                isRequestError(error.cause) && error.cause.code !== -32800))
           ) {
             try {
               const committedBinding = await terminalSettlement.settle()
@@ -4486,7 +4491,7 @@ export class AcpProfileAdapter extends LlmAdapter {
               }
               retainHealthyRuntimeAfterNotDispatched = true
               const zh = turnLocale()?.toLowerCase().startsWith('zh') ?? false
-              const message = requestFailureMessage(error.cause, error.code, zh, {
+              const message = error.cause instanceof NativeRequestError ? error.cause.message : requestFailureMessage(error.cause, error.code, zh, {
                 peer: runtime.agentInfo?.name,
                 quotaWindow: error.quotaWindow,
                 streamRetryAt: usageClock?.anchor === currentAnchor ? usageClock.clock : undefined,

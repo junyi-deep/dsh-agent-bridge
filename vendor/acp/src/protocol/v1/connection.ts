@@ -63,6 +63,7 @@ import { processWarningReporter } from '../../runtime/process/warnings.ts'
 import { ACP_SUBPROCESS_UNAVAILABLE_MESSAGE } from '../../runtime/process/subprocess.ts'
 import type { AcpConnectionSpec, AcpProcessExit } from '../../runtime/process/types.ts'
 
+import { acpSelectOption } from '../../contract/config-options.ts'
 import { acpConfigOptionsSnapshot, advertisesIndependentModelControls, isModelConfigOption } from './config-options.ts'
 import { AcpClientError, AcpDisconnectedError } from './errors.ts'
 import { PromptQuotaWindows } from './quota-window.ts'
@@ -1128,7 +1129,8 @@ export class AcpClientConnection {
       let modelConfigOptions: Record<string, readonly acp.SessionConfigOption[]> | undefined
       // A named CodeBuddy peer exposes per-model controls even on manually configured profiles.
       const probeByLaunch = probeModelConfigOptions === 'if-anonymous' && init.agentInfo == null
-      if (probeModelConfigOptions === true || probeByLaunch || hasModelSpecificConfiguration(init.agentInfo?.name)) {
+      const checkEffort = spec.nativeKernel || acpSelectOption(initialConfigOptions, 'reasoning')
+      if (checkEffort || probeModelConfigOptions === true || probeByLaunch || hasModelSpecificConfiguration(init.agentInfo?.name)) {
         const sessionCaps = init.agentCapabilities?.sessionCapabilities
         try {
           modelConfigOptions = await probeModelConfigurations(

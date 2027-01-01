@@ -8,6 +8,7 @@ import { TransferApproval } from './transfer-approval.tsx'
 import { NativeSession } from './native-session.tsx'
 import { ThreadPicker, type Route, type ThreadActions } from './threads.tsx'
 import { useModelMenu } from './model-menu.tsx'
+import { Action } from './action.tsx'
 import { Choice } from './choice.tsx'
 import { IconAction } from './glyph.tsx'
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
@@ -121,6 +122,15 @@ export function KernelPicker({
   const offline =
     !scanning &&
     ((isBridgeProvider(current) && !online) || !state.groups.some((g) => g.models.length && selectable(g.id)))
+  const effort = state.current?.reasoningEffort
+  const currentModel = state.groups
+    .find((g) => g.id === current)
+    ?.models.find((m) => m.id === state.current?.model)
+  const staleEffort =
+    effort &&
+    isBridgeProvider(current) &&
+    state.status === 'ready' &&
+    !currentModel?.reasoning?.efforts.some((e) => e.id === effort)
   const switching = pending || state.status === 'selecting'
   async function change(id: string) {
     const choice = choices.find((x) => x.id === id)
@@ -199,6 +209,16 @@ export function KernelPicker({
           onChange={(id) => void change(id)}
           items={choices}
         />
+      )}
+      {staleEffort && state.current && (
+        <Action
+          type="button"
+          title="推理强度待确认，恢复当前模型默认档位并保留草稿"
+          disabled={switching || locked}
+          onClick={() => void changeRoute({ provider: current, model: state.current!.model })}
+        >
+          推理强度待确认 · 恢复默认
+        </Action>
       )}
       {(offline || error) && !switching && (
         <IconAction name="设置" label="检查内核连接或重新扫描" onClick={settings} />

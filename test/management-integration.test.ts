@@ -123,14 +123,18 @@ test('auto compaction is per-session opt-in, owner-only, once per crossing, and 
   const state: BridgeRuntimeView = {
     turn: 'finished',
     compact: true,
+    directory: '8a29a291-156f-4d5e-8ded-104c1d110ee5',
     steering: false,
     followup: 'none',
     usage: { used: 80, size: 100 },
+    sample: { turn: 5, model: 'current', source: 'reported' },
   }
   for (const patch of [
     { compact: false },
     { turn: 'stopping' as const },
     { usage: undefined },
+    { sample: undefined },
+    { sample: { ...state.sample!, source: 'estimate' as const } },
     { compaction: 'running' as const },
     { followup: 'promptRequired' as const },
   ]) {
@@ -149,13 +153,13 @@ test('auto compaction is per-session opt-in, owner-only, once per crossing, and 
     seq: 12,
     snapshotEvents: () => [
       { type: 'user/message', data: { source: { kind: 'user', rpcId: 'rpc', principal } } },
-      { type: 'turn/end', data: { reason: { kind: 'completed' } } },
+      { type: 'turn/end', data: { turn: 5, reason: { kind: 'completed' } } },
     ],
   }
   const agent = {
     id: 's',
     status: 'idle',
-    model: { current: () => ({ provider }) },
+    model: { current: () => ({ provider, model: 'current' }) },
     inbox: { nextStep: [], nextTurn: [] },
     session,
     followup: (m: unknown) => sent.push(m),
@@ -190,13 +194,21 @@ test('auto compaction is per-session opt-in, owner-only, once per crossing, and 
   principal.kind = 'guest'
   await budgets.idle(agent)
   principal.kind = 'owner'
+  for (const patch of [{ turn: 4 }, { model: 'old' }]) {
+    const current = state.sample!
+    state.sample = { ...current, ...patch }
+    await budgets.idle(agent)
+    state.sample = current
+  }
   const pending = budgets.idle(agent)
   session.seq++
   await pending
   assert.equal(sent.length, 0)
   await Promise.all([budgets.idle(agent), budgets.idle(agent)])
   assert.equal(sent.length, 1)
-  assert.match(JSON.stringify(sent), /acp-codex-native:compact/)
+  assert.doesNotMatch(JSON.stringify(sent), /acp-codex-native/)
+  assert.match(JSON.stringify(sent), /kernel:compact/)
+  assert.match(JSON.stringify(sent), /8a29a291-156f-4d5e-8ded-104c1d110ee5/)
   await budgets.idle(agent)
   assert.equal(sent.length, 1)
   state.usage!.used = 60

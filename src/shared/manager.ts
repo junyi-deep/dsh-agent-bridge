@@ -93,8 +93,21 @@ export type ManagerRequest = z.infer<typeof managerRequest>
 export const account = z.strictObject({ id, provider: z.union([z.literal('default'), provider]), ...profile })
 export type Account = z.infer<typeof account>
 const auth = z.enum(['unknown', 'signed-in', 'signed-out', 'configured'])
+export const quotaReport = z.strictObject({
+  at: z.int().positive(),
+  windows: z
+    .array(
+      z.strictObject({
+        remaining: z.number().min(0).max(100),
+        minutes: z.int().positive(),
+        reset: z.int().positive().optional(),
+      }),
+    )
+    .max(8),
+})
 const row = z.strictObject({
   checked: z.strictObject({ id, auth }).optional(),
+  quota: quotaReport.optional(),
   profileId: profileID.optional(),
   profiles: z.array(z.strictObject({ id: profileID, account: id, route, disabled: z.boolean() })).optional(),
   kernel: kernelId,

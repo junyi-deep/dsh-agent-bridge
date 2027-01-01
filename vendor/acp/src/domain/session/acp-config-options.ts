@@ -13,7 +13,11 @@ export function optionsForModel(catalog: ModelOptions, route: string): Options |
   if (isAcpAgentManagedModel(route)) return undefined
   const selected = acpModelSelection(route)
   const specific = catalog.modelConfigOptions
-  if (!specific || selected.kind === 'current-config') return catalog.configOptions
+  if (selected.kind === 'current-config') return catalog.configOptions
+  if (!specific) {
+    const model = acpSelectOption(catalog.configOptions, 'model')
+    return model?.currentValue === selected.value ? catalog.configOptions : undefined
+  }
   return Object.hasOwn(specific, selected.value) ? specific[selected.value] : undefined
 }
 

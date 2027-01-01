@@ -131,7 +131,7 @@ test('only a confirmed cancellation is terminal, child usage and compaction cann
   runtime.applyUpdate({ sessionId: 'parent', update: compact('in_progress') })
   assert.deepEqual(peek().usage, { used: 400, size: 800 })
   assert.equal(peek().compaction, 'running')
-  assert.equal(compactionStatus('running', compact('cancelled')), 'failed')
+  assert.equal(compactionStatus('running', compact('cancelled')), 'cancelled')
   assert.equal(compactionStatus('running', compact('completed')), 'completed')
   runtime.promptActive = true
   runtime.promptSignal = AbortSignal.abort()
@@ -160,4 +160,37 @@ test('manual native compaction emits a receipt only on proof, private summaries 
     assert.equal(compactReceipt('/compact', ok, state), undefined)
   for (const stopReason of ['cancelled', 'refusal', 'max_tokens'])
     assert.equal(compactReceipt('/compact', { stopReason }, 'completed'), undefined)
+})
+
+test('only the matching compaction receipt clears context and records the terminal state', async () => {
+  const { AcpSessionRuntime } = await moduleAt('runtime/session/session-runtime')
+  const owner = {}
+  const runtime = new AcpSessionRuntime({})
+  runtime.sessionId = 'parent'
+  const peek = () =>
+    runtimeView(
+      {
+        runtimeForSession: () => runtime,
+        runtimeOwners: new WeakMap([[runtime, owner]]),
+        sessionOf: () => owner,
+      },
+      's',
+    )
+  const compact = (compactionId: string, status: string) =>
+    runtime.applyUpdate({
+      sessionId: 'parent',
+      update: { sessionUpdate: 'compaction_update', status, compactionId },
+    })
+  runtime.applyUpdate({ sessionId: 'parent', update: { sessionUpdate: 'usage_update', used: 80, size: 100 } })
+  compact('a', 'in_progress')
+  compact('b', 'completed')
+  assert.equal(peek().compaction, 'running')
+  compact('a', 'cancelled')
+  assert.equal(peek().compaction, 'cancelled')
+  compact('a', 'completed')
+  assert.equal(peek().compaction, 'cancelled')
+  compact('b', 'in_progress')
+  compact('b', 'completed')
+  assert.equal(peek().compaction, 'completed')
+  assert.equal(peek().usage, undefined)
 })

@@ -7,7 +7,7 @@ import type { SessionResources, SessionView } from '../shared/bridge-session.ts'
 import type { ThreadsResult } from '../shared/threads.ts'
 import type { ThreadActions } from './threads.tsx'
 import { AgentIcon } from './icons.tsx'
-import { kernelName } from './kernels.ts'
+import { agentModelLabel, kernelName } from './kernels.ts'
 import { engine } from './profile-directory.ts'
 import { Action, Disclosure } from './action.tsx'
 import { Glyph, IconAction } from './glyph.tsx'
@@ -56,38 +56,64 @@ const followups = {
   promptRequired: '需要新一轮',
   unknown: '追加结果未知，请先核对记录',
 }
-const compactState = { running: '压缩中', completed: '已压缩', failed: '压缩失败' }
+const compactState = {
+  running: '压缩中',
+  completed: '已压缩',
+  failed: '压缩失败',
+  cancelled: '压缩已取消',
+  unknown: '结果待确认，正在核对内核回执',
+}
 const stamp = (time: number) =>
   new Date(time).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 
 function ResourceList({ data }: { data: SessionResources }) {
+  const states = { loading: '加载中', partial: '部分加载失败', unavailable: '暂不可用', ready: '已加载' }
   const rows = [
-    ['技能', data.skills],
-    ['MCP', data.mcp?.map((m) => m.name + ' · ' + (mcpState[m.status] ?? '状态未知'))],
-    ['代理角色', data.agents],
-    ['Hooks', data.hooks],
-    ['已触发的 Hooks', data.observed],
+    ['技能', 'skills', data.skills],
+    [
+      'MCP',
+      'mcp',
+      data.mcp?.map((m) =>
+        [
+          m.name,
+          mcpState[m.status] ?? '状态未知',
+          m.tools ? '已提供工具 ' + (m.tools.join('、') || '无') : '工具未上报',
+        ].join(' · '),
+      ),
+    ],
+    ['代理角色', 'agents', data.agents],
+    ['Hooks', 'hooks', data.hooks],
+    ['已触发的 Hooks', 'observed', data.observed],
   ] as const
-  if (!rows.some(([, list]) => list !== undefined))
-    return <p>当前连接还未报告资源。输入 / 可查看命令与技能。</p>
   return (
     <>
-      {rows.map(
-        ([label, list]) =>
-          list && (
-            <details key={label} open={label === 'MCP' && list.length > 0}>
-              <Disclosure title={label}>
-                {label} <small>{list.length}</small>
-              </Disclosure>
-              <div className="sab-tags">
-                {list.map((name, i) => (
-                  <span key={i}>{name}</span>
-                ))}
-              </div>
-            </details>
-          ),
-      )}
-      <small>仅显示内核报告的资源。输入 / 搜索并执行命令。</small>
+      {rows.map(([label, key, list]) => {
+        const state = key === 'observed' ? undefined : data.status?.[key]
+        const status = state && state !== 'ready' ? states[state] : !list ? '未上报' : list.length ? '' : '无'
+        return list?.length ? (
+          <details key={label} open={key === 'mcp'}>
+            <Disclosure title={label}>
+              {label}{' '}
+              <small>
+                {list.length} {status}
+              </small>
+            </Disclosure>
+            <div className="sab-tags">
+              {list.map((name, i) => (
+                <span key={i}>{name}</span>
+              ))}
+            </div>
+          </details>
+        ) : (
+          <p key={label}>
+            {label} · {status}
+          </p>
+        )
+      })}
+      <small>
+        工具执行还需通过当前权限检查。输入 /
+        搜索命令。若内核未推送目录变化，空闲时重连可刷新，可能需要恢复线程。
+      </small>
     </>
   )
 }
@@ -193,7 +219,10 @@ function ChildRows({
                   onClick={() => {
                     const target = row.parentId && tree.has(row.parentId) ? row.parentId : undefined
                     setExpanded(target)
-                    headers.current.get(target ?? id)?.querySelector('button')?.focus()
+                    headers.current
+                      .get(target ?? id)
+                      ?.querySelector('button')
+                      ?.focus()
                   }}
                 >
                   返回父任务
@@ -225,7 +254,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
   const visible = !!tab
   const runtime = data?.runtime
   const usage = runtime?.usage
-  const fallback = fallbackUsage(host, data)
+  const fallback = usage ?? fallbackUsage(host, data)
   const selected = log?.turns?.find((r) => r.seq === point)
   const active =
     locked || !!data?.children.some((c) => ['running', 'cancelling', 'waiting'].includes(c.state))
@@ -439,17 +468,44 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
               {!error && !(tab === '原生记录' ? log : data) && <p>正在同步…</p>}
               {tab === '活动' && data && (
                 <>
+                  {data.resources.effort && (
+                    <p>
+                      {data.resources.effort.model} · 已请求推理强度 {data.resources.effort.requested} ·{' '}
+                      {data.resources.effort.confirmed
+                        ? '内核已确认 ' + data.resources.effort.confirmed
+                        : '待确认'}
+                    </p>
+                  )}
                   {fallback && (
                     <div className="sab-runtime">
                       <div>
-                        {usage ? '内核上下文' : '上次内核上下文'}{' '}
+                        {runtime?.sample ? '内核上下文' : '上次内核上下文'}{' '}
                         {Math.round((fallback.used * 1000) / fallback.size) / 10}%
                         <small>
+                          {runtime?.sample && (
+                            <>
+                              {runtime.sample.source === 'reported' ? '内核上报' : '内核估算'} ·{' '}
+                              {agentModelLabel(provider, runtime.sample.model) || runtime.sample.model} · 第{' '}
+                              {runtime.sample.turn} 轮 ·{' '}
+                            </>
+                          )}
                           {fallback.used.toLocaleString()} / {fallback.size.toLocaleString()} tokens
                         </small>
                       </div>
                       <progress value={fallback.used} max={fallback.size} aria-label="内核上下文用量" />
                     </div>
+                  )}
+                  {runtime?.compaction === 'completed' && !usage && (
+                    <small>压缩已完成，等待内核上报新读数。</small>
+                  )}
+                  {!runtime && !!data.threshold && (
+                    <Action
+                      title="离线关闭本会话附加压缩规则"
+                      disabled={saving}
+                      onClick={() => void setBudget(0)}
+                    >
+                      关闭自动压缩 · {data.threshold}%
+                    </Action>
                   )}
                   {runtime && (
                     <div className="sab-runtime">
@@ -462,7 +518,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                       </div>
                       {((runtime.compact && usage) || !!data.threshold) && (
                         <div className="sab-budget" role="group" aria-label="自动压缩阈值">
-                          <small>自动压缩</small>
+                          <small>附加自动压缩 · 仅按内核上报读数触发</small>
                           {([0, 70, 80, 90] as const).map((n) => (
                             <Action
                               key={n}
@@ -475,7 +531,9 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                                     '% 后，空闲时执行 /compact。可能消耗额度。'
                                   : '停止自动执行 /compact'
                               }
-                              disabled={saving || (!!n && (!runtime.compact || !usage))}
+                              disabled={
+                                saving || (!!n && (!runtime.compact || runtime.sample?.source !== 'reported'))
+                              }
                               onClick={() => void setBudget(n)}
                             >
                               {n ? n + '%' : '关闭'}
@@ -486,13 +544,21 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                       {(runtime.compact || runtime.compaction) && (
                         <div>
                           <small>
-                            {runtime.compaction ? compactState[runtime.compaction] : '由内核压缩当前上下文'}
+                            {runtime.compaction
+                              ? compactState[runtime.compaction]
+                              : '压缩当前内核上下文，保留 DSH 历史'}
                           </small>
                           {runtime.compact && (
                             <Action
                               type="button"
                               title="在本会话执行原生 /compact 命令"
-                              disabled={saving || active || !!error || runtime.compaction === 'running'}
+                              disabled={
+                                saving ||
+                                active ||
+                                !!error ||
+                                runtime.compaction === 'running' ||
+                                runtime.compaction === 'unknown'
+                              }
                               onClick={() => void perform('compact')}
                             >
                               <Glyph name="fold" />
@@ -503,6 +569,28 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                       )}
                     </div>
                   )}
+                  <details>
+                    <Disclosure title="已核实的用量">已核实的用量</Disclosure>
+                    {(
+                      [
+                        ['本轮', data.resources.consumption?.turn],
+                        ['原生线程', data.resources.consumption?.thread],
+                        ['DSH 会话', data.resources.consumption?.session],
+                      ] as const
+                    ).map(([scope, count]) => (
+                      <p key={scope}>
+                        {scope} · {count === undefined ? '未上报' : count.toLocaleString() + ' tokens'}
+                      </p>
+                    ))}
+                    <small>会话仅累计可核实的主任务读数，可能不完整。</small>
+                    <p>
+                      {data.resources.consumption?.reportedUsd === undefined
+                        ? '费用未上报'
+                        : '内核报告费用 · USD ' +
+                          data.resources.consumption.reportedUsd +
+                          ' · 实际扣费以账单为准'}
+                    </p>
+                  </details>
                   <ToolCards items={data.resources.tools ?? []} />
                   <h3>
                     子代理 <small>{children.length}</small>
@@ -516,7 +604,14 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                   />
                 </>
               )}
-              {tab === '资源' && data && <ResourceList data={data.resources} />}
+              {tab === '资源' && data && (
+                <>
+                  <b>
+                    {kernelName(provider)} · {data.workspace || '当前工作区'}
+                  </b>
+                  <ResourceList data={data.resources} />
+                </>
+              )}
               {tab === '原生记录' && log?.ok && (
                 <>
                   <small>
