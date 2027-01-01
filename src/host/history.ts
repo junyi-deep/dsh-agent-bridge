@@ -369,7 +369,10 @@ export class SessionHistory {
 
       created.set(resumedId(s.id), s.id)
     }
-    const attached = this.workspaces().flatMap((w) => w.sessionIds.map((sid) => ({ wid: w.id, sid })))
+    const spaces = this.workspaces()
+    const paths = new Map(spaces.map((w) => [String(w.id), resolve(w.path)]))
+    const sourceDirectory = (key: string) => paths.get(keys.get(key)?.workspace ?? '')
+    const attached = spaces.flatMap((w) => w.sessionIds.map((sid) => ({ wid: w.id, sid })))
     const result: Bindings = new Map()
     const journal = this.ctx.get('bridgeAcp' as never, false) as Journal | undefined
     const switcher = this.ctx.get('agentBridgeKernelSwitch', false)
@@ -380,11 +383,12 @@ export class SessionHistory {
     }
     if (!journal?.recoverySnapshot) return result
     const providers = this.localProviders()
-    const scoped = new Set(Array.from(keys.values(), (s) => s.workspace))
+    const scoped = new Set(Array.from(keys.keys(), sourceDirectory))
     for (let i = 0; i < attached.length; i += 6) {
       await Promise.all(
         attached.slice(i, i + 6).map(async ({ sid, wid }) => {
-          if (!scoped.has(wid)) return
+          const path = paths.get(wid)
+          if (!path || !scoped.has(path)) return
           for (const saved of switcher?.parked?.(sid) ?? []) {
             const agent = providers.get(saved.provider)
             if (!agent || !saved.nativeId) continue
@@ -393,7 +397,7 @@ export class SessionHistory {
               saved.nativeId,
               this.ctx.get('bridgeProfiles', false)?.lookup?.(saved.provider)?.account,
             )
-            if (keys.get(id)?.workspace === wid) result.set(id, sid)
+            if (sourceDirectory(id) === path) result.set(id, sid)
           }
           let key = useCache && !switcher?.active?.(sid) ? this.bound.get(sid) : undefined
           if (key === undefined) {
@@ -409,7 +413,7 @@ export class SessionHistory {
                 : null
             this.bound.set(sid, key)
           }
-          if (key && keys.get(key)?.workspace === wid) result.set(key, sid)
+          if (key && sourceDirectory(key) === path) result.set(key, sid)
         }),
       )
     }
@@ -583,6 +587,13 @@ export class SessionHistory {
       }
       const roots = new Map(spaces.map((w) => [resolve(w.path), w.id]))
       const workspaces = spaces.map((w) => ({ id: w.id, label: w.title || w.path }))
+      const labels = new Set<string>()
+      const repeated = new Set<string>()
+      for (const { label } of workspaces) {
+        if (labels.has(label)) repeated.add(label)
+        labels.add(label)
+      }
+      for (const w of workspaces) if (repeated.has(w.label)) w.label += ' · ' + w.id
       const directoryKey = () =>
         digest([this.workspaces().map((w) => [resolve(w.path), w.id]), this.sources()])
       const key = directoryKey()
@@ -660,11 +671,13 @@ export class SessionHistory {
       const assigned = await this.bindings([file])
       const row = historyRows([file], { action: 'list' }, assigned, archived).rows[0]!
       row.copies = this.copies(row.id)
-      if (row.sid)
+      if (row.sid) {
+        row.boundWorkspace = spaces.find((w) => w.sessionIds.some((id) => id === row.sid))?.id
         row.parked = this.ctx
           .get('agentBridgeKernelSwitch', false)
           ?.parked?.(row.sid)
           .some((p) => p.nativeId === file.snapshot.nativeId)
+      }
       const base = this.provider(file.snapshot.agent)
       const directProvider = this.provider(file.snapshot.agent, true)
       const [baseModels, directModels] = await Promise.all([
@@ -696,7 +709,9 @@ export class SessionHistory {
       return {
         kind: 'preview',
         recipient: recipient.label,
-        ...(row.sid === resumedId(row.id) && native ? { renew: true } : {}),
+        ...(row.sid === resumedId(row.id) && row.boundWorkspace === row.workspace && native
+          ? { renew: true }
+          : {}),
         ...(native && kernel && (!row.sid || row.sid === resumedId(row.id))
           ? { occupied: !(await this.available(kernel, file.snapshot.nativeId, directory)) }
           : {}),

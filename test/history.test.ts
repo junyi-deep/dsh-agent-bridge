@@ -670,6 +670,21 @@ test('较早正文检索按账号隔离，重合工作区必须可分别选择�
   assert.notEqual(local.rows[0]!.id, list.rows[0]!.id)
 })
 
+test('同名且同路径的工作区须能区分，另一个工作区不能绕过现有原生绑定', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  await write('.claude/projects/w/a.jsonl', claude)
+  const { run, ctx } = fakeHost(cwd, home, true)
+  const [a] = ctx.workspaceRegistry.list()
+  Object.assign(ctx.workspaceRegistry, { list: () => [a, { ...a, id: 'second', sessionIds: [] }] })
+  const list = await run({ action: 'list' })
+  assert(list.kind === 'list')
+  assert.equal(new Set(list.workspaces.map((w) => w.label)).size, 2)
+  const preview = await run({ action: 'preview', id: list.rows[0]!.id, workspace: 'second' })
+  assert(preview.kind === 'preview')
+  assert.equal(preview.row.sid, 'live')
+  assert.equal(preview.row.boundWorkspace, 'w')
+})
+
 test('独立账号只能按其托管路径原生续接，首发前默认账号变化须重新选择', async (t) => {
   const { home, cwd, write, claude } = await project(t)
   const sessionId = '00112233-4455-4677-8899-aabbccddeeff'

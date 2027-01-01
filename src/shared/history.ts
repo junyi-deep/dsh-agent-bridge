@@ -48,6 +48,7 @@ const row = z.strictObject({
   excerpt: z.string(),
   sid: id.optional(),
   parked: z.boolean().optional(),
+  boundWorkspace: id.optional(),
   copies: z.array(z.strictObject({ sid: id, archived: z.boolean() })).optional(),
   archived: z.boolean().optional(),
 })

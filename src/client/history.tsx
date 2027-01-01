@@ -196,6 +196,9 @@ export function HistoryImport({ remote, open, preferred }: Props) {
         <div className="sab-import-next">
           {row.sid && (
             <p>
+              {row.boundWorkspace && row.boundWorkspace !== row.workspace && (
+                <>原线程所在工作区为 {scope.get(row.boundWorkspace)}。</>
+              )}
               {row.archived
                 ? '原线程已归档，请先在侧栏恢复。'
                 : row.parked
