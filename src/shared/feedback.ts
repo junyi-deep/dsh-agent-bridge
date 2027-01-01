@@ -536,7 +536,7 @@ function suffix(rest: string, zh: boolean): string {
 
 function registration(value: string, zh: boolean) {
   const invalid =
-    /^(\d+) (?:项配置无效，已暂停。请修复启动命令和参数。|invalid configurations paused\. Check launch commands and arguments\.)/.exec(
+    /^(\d+) (?:项配置无效，已暂停。请修复启动命令和参数。|invalid configurations? paused\. Check launch commands and arguments\.)/.exec(
       value,
     )
   if (invalid) {
@@ -544,7 +544,7 @@ function registration(value: string, zh: boolean) {
       invalid[1] +
       (zh
         ? ' 项配置无效，已暂停。请修复启动命令和参数。'
-        : ' invalid configurations paused. Check launch commands and arguments.')
+        : ` invalid configuration${invalid[1] === '1' ? '' : 's'} paused. Check launch commands and arguments.`)
     return prefix + suffix(value.slice(invalid[0].length), zh)
   }
   const occupied =
