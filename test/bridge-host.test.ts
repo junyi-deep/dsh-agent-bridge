@@ -315,3 +315,40 @@ test('owner can stage a restriction on a blank session, a branch follows its own
   disableOwner()
   await assert.rejects(api.permissions(request), /owner required/)
 })
+
+test('preparing to disable reports only owned tasks, fences stale stop requests and preserves the inbox', async (t) => {
+  const { ctx, disableOwner } = await fixture(t, ['bridge'])
+  const stopped: string[] = []
+  const task = (id: string, provider: string) => ({
+    id,
+    status: 'running',
+    session: { seq: 2, requestHeader: () => ({ config: { provider } }) },
+    model: { current: () => ({ provider }) },
+    inbox: { nextStep: [], nextTurn: [{}] },
+    cancel(_cause: object, options: { keepInbox: boolean }) {
+      assert.equal(options.keepInbox, true)
+      stopped.push(id)
+    },
+  })
+  let work = task('lead', 'acp-claude')
+  const other = task('source', 'acp-foreign')
+  ctx.provide('agentBridgeReload', {
+    ownsProvider: (id) => id === 'acp-claude',
+    refresh() {},
+    conflicts: () => [],
+  })
+  ctx.agents.list = (() => [work, other]) as never
+  const api = ctx.agentBridgeRemote
+  const state = await api.manage({ action: 'activity' })
+  assert.equal(state.activity?.running, 1)
+  assert.equal(state.activity?.queued, 1)
+  assert.deepEqual(stopped, [])
+  work = task('lead', 'acp-claude')
+  const stale = await api.manage({ action: 'activity', stop: state.activity!.revision })
+  assert.ok(stale.error)
+  assert.deepEqual(stopped, [])
+  await api.manage({ action: 'activity', stop: stale.activity!.revision })
+  assert.deepEqual(stopped, ['lead'])
+  disableOwner()
+  await assert.rejects(api.manage({ action: 'activity' }), /owner required/)
+})

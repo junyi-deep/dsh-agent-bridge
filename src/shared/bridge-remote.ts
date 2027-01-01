@@ -15,6 +15,7 @@ import {
 } from './manager.ts'
 export type Manage =
   | ManagerRequest
+  | { action: 'activity'; stop?: string }
   | { action: 'toggleCustom'; id: string; enabled: boolean }
   | { action: 'attach'; kernel: KernelId; expectedActive?: string; expectedRevision?: string }
 import { sessionRequest, sessionView, type SessionRequest, type SessionView } from './bridge-session.ts'
@@ -121,6 +122,13 @@ export const contribution: TypertRemoteContribution = {
       'manage',
       z.union([
         managerRequest,
+        z.strictObject({
+          action: z.literal('activity'),
+          stop: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .optional(),
+        }),
         z.strictObject({
           action: z.literal('toggleCustom'),
           id: z.string().regex(/^[a-z][a-z0-9-]*$/),

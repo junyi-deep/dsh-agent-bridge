@@ -17,7 +17,7 @@ interface SettingsScopeLike {
 }
 import type { ManagedAcpRouteCatalog } from '../data/managed-routes.ts'
 import { iconProfiles, profileIcon } from './AgentIcon.ts'
-import { composeNativeSlot, type EntryProps } from './native-tool-renderer.ts'
+import { composeStockSlot, type EntryProps } from './native-tool-renderer.ts'
 
 type LabelSources = {
   routes: ManagedAcpRouteCatalog['store']
@@ -105,22 +105,12 @@ export function installMemberModelPickerGuard(
 ): void {
   const ModelPicker = createModelPicker(sources)
   const menu = ctx.get('agentBridgeModelMenu', false)
-  composeNativeSlot(
+  composeStockSlot(
     ctx,
     'conversation.input.model',
-    (entry) => {
-      const winner = ctx.slots.entriesOfSlot('conversation.input.model')[0]
-      return (
-        entry.module === '@deepseek-ai/dsh-client-ui-model-selection' &&
-        (entry.options.priority ?? 0) === 0 &&
-        (winner === entry || winner?.registrant === 'acp-member-model-picker') &&
-        ctx.slots
-          .entries('conversation.input.model')
-          .every(
-            (row) => row === entry || row.registrant === 'acp-member-model-picker' || (row.options.priority ?? 0) > 0,
-          )
-      )
-    },
+    '@deepseek-ai/dsh-client-ui-model-selection',
+    {},
+    'acp-member-model-picker',
     (Native, props) => {
       const sessionId = props.sessionId as SessionId
       const native = props as unknown as ModelSelectInjected
@@ -184,9 +174,5 @@ export function installMemberModelPickerGuard(
         ? createElement(menu.component, { picker: guarded, render })
         : render(guarded)
     },
-    // Use the immediately preceding representable rank. Regular negative ranks
-    // stay available to other owners, including ones mounted after this guard.
-    () => ({ priority: -Number.MIN_VALUE }),
-    'acp-member-model-picker',
   )
 }

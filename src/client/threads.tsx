@@ -191,6 +191,7 @@ export type ThreadActions = {
 }
 export type Route = { provider: string; model: string }
 export function ThreadPicker({
+  controls,
   sid,
   blank,
   locked,
@@ -202,6 +203,7 @@ export function ThreadPicker({
   providerName,
   reset,
 }: {
+  controls?: React.ReactNode
   sid: string
   blank: boolean
   locked: boolean
@@ -266,6 +268,7 @@ export function ThreadPicker({
     const away = (e: PointerEvent) => {
       if (
         e.target instanceof Node &&
+        !(e.target instanceof Element && e.target.closest('.sab-choice, .sab-permissions')) &&
         !card.current?.contains(e.target) &&
         !anchor.current?.contains(e.target) &&
         !saving
@@ -583,6 +586,7 @@ export function ThreadPicker({
                   />
                 )}
                 <div key={preview?.id ?? mode} className="sab-thread-body" aria-busy={loading}>
+                  {!preview && controls}
                   {!preview && mode === 'timeline' && (
                     <DelegationHistory
                       sid={sid}

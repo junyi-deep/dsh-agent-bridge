@@ -101,6 +101,17 @@ function childrenOf(profiles, sid) {
 }
 export function childService(profiles, storage) {
   return {
+    activeCount(sid) {
+      let count = 0
+      for (const profile of profiles.values()) {
+        for (const peer of profile.runtimes.values()) {
+          const children = peer.bridgeChildren
+          if (!children || (sid && children.sid !== sid)) continue
+          for (const row of children.rows.values()) if (active.has(row.state)) count++
+        }
+      }
+      return count
+    },
     async list(sid) {
       const saved = await storage
         ?.activitySnapshot(sid, 200, {

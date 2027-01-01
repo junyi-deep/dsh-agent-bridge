@@ -2,6 +2,7 @@ import { followBlankModel } from './session-submission.ts'
 import { pressureOf } from './context-meter.ts'
 import { isBridgeProvider, profiles, selectable } from './profile-directory.ts'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
+import { PermissionMenu } from './kernel-permissions.tsx'
 import { TransferApproval } from './transfer-approval.tsx'
 import { NativeSession } from './native-session.tsx'
 import { ThreadPicker, type Route, type ThreadActions } from './threads.tsx'
@@ -23,6 +24,8 @@ import {
 } from './kernels.ts'
 
 type Props = {
+  hasModelEntry: boolean
+  fallbackPermissions: boolean
   input?: Parameters<typeof followBlankModel>[0]
   session?: ISession
   settings: () => void
@@ -35,6 +38,8 @@ type Props = {
 }
 
 export function KernelPicker({
+  hasModelEntry,
+  fallbackPermissions,
   input,
   session,
   directory,
@@ -176,38 +181,39 @@ export function KernelPicker({
       setPending(false)
     }
   }
+  const selector = !native && (
+    <Choice
+      grouped
+      label="选择内核"
+      title={
+        scanning
+          ? '正在读取本机内核与模型'
+          : switching
+            ? '正在切换模型'
+            : state.error || '选择内核与模型 · ' + (selected?.label ?? kernelName(current))
+      }
+      value={currentKey}
+      disabled={locked || switching || scanning || !choices.length}
+      placeholder={
+        scanning
+          ? '读取内核中…'
+          : switching
+            ? '正在切换…'
+            : offline && !current
+              ? '暂无可用模型'
+              : !current || (blank && !isBridgeProvider(current) && !online && !offline)
+                ? '选择内核'
+                : !selectable(current)
+                  ? kernelName(current) + ' · 下次跟随默认账号'
+                  : kernelName(current) + (delegated && online ? ' · ' + delegated : '（不可用）')
+      }
+      onChange={(id) => void change(id)}
+      items={choices}
+    />
+  )
   return (
     <div className="sab-kernel" aria-busy={scanning || switching}>
-      {!native && (
-        <Choice
-          grouped
-          label="选择内核"
-          title={
-            scanning
-              ? '正在读取本机内核与模型'
-              : switching
-                ? '正在切换模型'
-                : state.error || '选择内核与模型 · ' + (selected?.label ?? kernelName(current))
-          }
-          value={currentKey}
-          disabled={locked || switching || scanning || !choices.length}
-          placeholder={
-            scanning
-              ? '读取内核中…'
-              : switching
-                ? '正在切换…'
-                : offline && !current
-                  ? '暂无可用模型'
-                  : !current || (blank && !isBridgeProvider(current) && !online && !offline)
-                    ? '选择内核'
-                    : !selectable(current)
-                      ? kernelName(current) + ' · 下次跟随默认账号'
-                      : kernelName(current) + (delegated && online ? ' · ' + delegated : '（不可用）')
-          }
-          onChange={(id) => void change(id)}
-          items={choices}
-        />
-      )}
+      {!hasModelEntry && selector}
       {staleEffort && state.current && (
         <Action
           type="button"
@@ -225,6 +231,20 @@ export function KernelPicker({
         <TransferApproval locked={locked} zh={actions.zh} session={session} remote={actions.remote} onError={setError} />
       )}
       <ThreadPicker
+        controls={
+          <>
+            {hasModelEntry && selector}
+            {fallbackPermissions && isBridgeProvider(current) && (
+              <PermissionMenu
+                remote={actions.remote}
+                sid={sid}
+                provider={current}
+                running={locked}
+                zh={actions.zh}
+              />
+            )}
+          </>
+        }
         sid={sid}
         blank={blank}
         locked={locked}

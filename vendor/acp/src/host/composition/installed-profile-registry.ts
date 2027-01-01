@@ -322,6 +322,57 @@ export function installAcpSessionRuntimeCleanup(
   }
 }
 
+// Leaving a page is not a lifecycle event. DSH's maintenance claim serializes
+// cold release with a waking message, approvals and other maintenance tasks.
+export function installIdleRelease(ctx: Context, profiles: Map<string, AcpProfileAdapter>) {
+  const timers = new Map<Agent, ReturnType<typeof setTimeout>>()
+  const clear = (agent: Agent) => {
+    clearTimeout(timers.get(agent))
+    timers.delete(agent)
+  }
+  ctx.on('agent/disposed', ({ agent }) => clear(agent), { global: true })
+  ctx.on(
+    'agent/status',
+    ({ agent, status }) => {
+      clear(agent)
+      const provider = agent.model.current()?.provider
+      const id = provider && acpAgentIdFromRoute(provider)
+      const adapter = id && profiles.get(id)
+      if (status !== 'idle' || !adapter || !id || agent.session.header.origin === 'subagent') return
+      const timer = setTimeout(() => {
+        timers.delete(agent)
+        const unchanged = () =>
+          !ctx.fiber.signal.aborted &&
+          ctx.agents.get(agent.id) === agent &&
+          agent.status === 'idle' &&
+          !agent.inbox.nextTurn.length &&
+          !agent.inbox.nextStep.length &&
+          agent.model.current()?.provider === provider &&
+          profiles.get(id) === adapter
+        if (!unchanged()) return
+        try {
+          void agent
+            .runMaintenance(async (signal) => {
+              const members = await ctx.subagents.listDescendants(agent.id, signal)
+              if (members.some((row) => row.kind !== 'child' || row.activity !== 'inactive')) return
+              await adapter.releaseIdle(agent.id, agent.session, () => !signal.aborted && unchanged())
+            })
+            .catch(() => {}) // Unverified idle state retains the live connection.
+        } catch {
+          // A concurrent maintenance claim has priority.
+        }
+      }, 15 * 60_000)
+      timer.unref?.()
+      timers.set(agent, timer)
+    },
+    { global: true },
+  )
+  ctx.effect(() => () => {
+    for (const timer of timers.values()) clearTimeout(timer)
+    timers.clear()
+  })
+}
+
 /** Keep ACP routes synchronized with Loader-owned volatile Agent configuration. */
 export async function installInstalledProfileRegistry(
   ctx: Context,
@@ -382,6 +433,7 @@ export async function installInstalledProfileRegistry(
       () => config.createAgentSessionTool?.get() !== false,
     )
   const profileAdapters = new Map<string, AcpProfileAdapter>()
+  installIdleRelease(ctx, profileAdapters)
   const bridgeSwitch =
     sidecar &&
     createKernelSwitch(ctx, sidecar, profileAdapters, {
@@ -614,7 +666,8 @@ export async function installInstalledProfileRegistry(
   // Adapters are also the owner of provider-composition recovery verbs. Keep
   // this map available before constructing the additive Remote service.
   const retiringProfiles = new Set<Promise<void>>()
-  const closeProfile = (adapter: AcpProfileAdapter): Promise<void> => {
+  const retirements = new AbortController()
+  const closeProfile = (adapter: AcpProfileAdapter, drain = false): Promise<void> => {
     const completion = Promise.withResolvers<void>()
     retiringProfiles.add(completion.promise)
     const release = (): void => {
@@ -622,7 +675,8 @@ export async function installInstalledProfileRegistry(
     }
     void completion.promise.then(release, release)
     try {
-      void adapter.close().then(completion.resolve, completion.reject)
+      const close = drain ? adapter.retire(retirements.signal) : adapter.close()
+      void close.then(completion.resolve, completion.reject)
     } catch (error) {
       completion.reject(error)
     }
@@ -1190,7 +1244,7 @@ export async function installInstalledProfileRegistry(
       handle()
       registrations.delete(id)
       const adapter = profileAdapters.get(id)
-      if (adapter !== undefined) void closeProfile(adapter).catch(() => undefined)
+      if (adapter !== undefined) void closeProfile(adapter, true).catch(() => undefined)
       profileAdapters.delete(id)
     }
     // Advance only after the whole registration succeeds. A rename or catalog
@@ -1244,6 +1298,7 @@ export async function installInstalledProfileRegistry(
     yield own(
       ctx.effect(() => async () => {
         disposed = true
+        retirements.abort()
         stopObservingReviewer?.()
         await handoffs?.close()
         await stopCreates?.()
@@ -1259,7 +1314,7 @@ export async function installInstalledProfileRegistry(
         }
         registrations.clear()
         routeGenerations.clear()
-        const results = await Promise.allSettled([...profileAdapters.values()].map(closeProfile))
+        const results = await Promise.allSettled([...profileAdapters.values()].map((adapter) => closeProfile(adapter)))
         for (const result of results) {
           if (result.status === 'rejected')
             log.warn(`dsh-acp: profile runtime disposal failed: ${String(result.reason)}`)
