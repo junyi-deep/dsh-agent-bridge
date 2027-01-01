@@ -1,3 +1,4 @@
+import { notice } from './language.ts'
 import { Context } from '@deepseek-ai/cordis'
 import { resolvedProfile, scanProfiles } from './managed-profiles.ts'
 import { selected } from './kernel-config.ts'
@@ -105,7 +106,7 @@ export function createProfiles(ctx: Context, config: BridgeConfig) {
           )
         })
         .catch(() => {
-          if (active) ctx.logger.warn('外部内核自动检查失败，请检查配置写入权限并重新扫描。')
+          if (active) ctx.logger.warn(notice(ctx, '外部内核自动检查失败，请检查配置写入权限并重新扫描。'))
         })
     },
   }

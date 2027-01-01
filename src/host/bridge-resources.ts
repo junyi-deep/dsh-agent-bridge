@@ -1,3 +1,4 @@
+import { notice } from './language.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { scopeTarget, type Scoped } from '@deepseek-ai/dsh-scope'
 import { ToolTimeline, type ToolScope, type ToolEvent } from './tool-activity.ts'
@@ -86,7 +87,7 @@ export class BridgeResources {
         appendPluginRecord(agent.session, toolRecord, trace)
         saved.add('bridge:' + trace.callId)
       } catch {
-        if (!warned) this.ctx?.logger.warn('无法保存工具轨迹。')
+        if (!warned) this.ctx?.logger.warn(notice(this.ctx, '无法保存工具轨迹。'))
         warned = true
       }
     }
@@ -126,7 +127,7 @@ export class BridgeResources {
         this.ctx?.emit(receiver, 'dsh-agent-bridge/tool-activity', event)
       } catch {
         // Observation cannot block a tool, change its result, or trigger a retry.
-        this.ctx?.logger.warn('工具活动监听器出错。')
+        this.ctx?.logger.warn(notice(this.ctx, '工具活动监听器出错。'))
       }
     })
     return {
@@ -237,7 +238,7 @@ export class BridgeResources {
               tokens: value.turn,
             })
           } catch {
-            this.ctx?.logger.warn('本轮用量未能保存。')
+            this.ctx?.logger.warn(notice(this.ctx, '本轮用量未能保存。'))
           }
         }
       }

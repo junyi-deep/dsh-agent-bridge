@@ -149,7 +149,17 @@ export const threadsResult = z.object({
   token: z.string().optional(),
   orphans: z.array(z.string()).optional(),
   delegations: z.array(delegation).optional(),
-  recipients: z.array(z.object({ key: revision, label: z.string() })).optional(),
+  recipients: z
+    .array(
+      z.object({
+        key: revision,
+        label: z.string(),
+        defaultAccount: z.boolean().optional(),
+        automaticModel: z.boolean().optional(),
+        external: z.boolean().optional(),
+      }),
+    )
+    .optional(),
   incomplete: z
     .array(z.object({ seq: z.int(), time: z.number(), turn: z.int(), step: z.int(), text: z.string() }))
     .optional(),

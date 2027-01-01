@@ -257,7 +257,8 @@ export abstract class NativeSession {
     return this.id === id || this.childIds.has(id)
   }
   protected translate(zh: string, en: string) {
-    return this.launch.zh ? zh : en
+    const preference = this.launch.zh
+    return (typeof preference === 'function' ? preference() : preference) ? zh : en
   }
   protected async questions(
     sessionId: string,

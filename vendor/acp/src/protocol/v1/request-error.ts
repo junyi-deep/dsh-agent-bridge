@@ -337,7 +337,7 @@ function codexQuotaMessage(
   const usage = /^(?:You['’]ve hit your usage limit|Usage limit reached)\.(?: |$)/i
   const spend = nativeQuota && data.poolId == null && data.codexErrorInfo == null && codexSpendLimit(error.message)
   const extra = spend ? [] : [...new Set(details.map((line) => line.replace(usage, '')).filter(Boolean))]
-  const format = (hint: string) => joinDiagnostics(zh, hint, retry, ...extra)
+  const format = (hint: string) => joinDiagnostics(zh, hint, retry)
   switch (spend || data.codexErrorInfo) {
     case 'workspaceCredits':
       return format(
@@ -423,18 +423,16 @@ function codexQuotaMessage(
     : scoped
       ? `This request reached its ${period}usage limit.`
       : `You’ve reached your ${period}Codex usage limit.`
-  const more = extra.filter((line) => !codexRetryClock(line))
   const next =
     retry ||
     when ||
     reviewAdvice ||
-    (!more.length &&
-      (zh ? '请在「套餐与额度」或 Codex 中查看用量。' : 'Check your usage in Plan and quota or in Codex.'))
+    (zh ? '请在「套餐与额度」或 Codex 中查看用量。' : 'Check your usage in Plan and quota or in Codex.')
   const admin =
     extra.some((line) => /^To get more access now, send a request to your admin or /i.test(line)) &&
     (zh ? '如需提前恢复，请联系管理员。' : 'For earlier access, contact your administrator.')
   const switchModel = named && (zh ? '可切换模型。' : 'You can switch models.')
-  return joinDiagnostics(zh, hint, switchModel, next, admin, ...more)
+  return joinDiagnostics(zh, hint, switchModel, next, admin)
 }
 
 // The v1 placeholder "Codex turn failed." can accompany a specific cause.
@@ -615,11 +613,13 @@ export function requestFailureMessage(
     if (exhausted && (!claude || data.errorKind === 'rate_limit'))
       hint = joinDiagnostics(zh, hint, zh ? '请查看账户用量。' : 'Check your account usage.')
   }
-  const detail = quota || joinDiagnostics(zh, hint, retry, ...lines)
+  // Provider text can contain project names, account identifiers or paths.
+  // Use it for classification only. Surface the approved hint and retry time.
+  const detail = quota || joinDiagnostics(zh, hint, retry)
   // Only a generic internal failure can fall back to verified Host observations.
   const generic = data.codexErrorInfo == null || data.codexErrorInfo === 'other'
   const message =
     detail || (generic && error.code === -32603 && code === 'ACP_PROTOCOL_ERROR' && options.internalFallback?.())
   if (message) return publicAcpErrorMessage(message)
-  return zh ? 'Agent 无法完成本次请求。' : 'The Agent could not complete this request.'
+  return zh ? '内核未能完成请求。请先核对原线程和轨迹。' : 'The kernel could not complete the request. Check the original thread and trace first.'
 }

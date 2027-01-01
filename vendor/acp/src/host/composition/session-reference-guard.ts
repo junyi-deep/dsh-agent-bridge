@@ -120,7 +120,7 @@ export function installSessionReferenceGuard(ctx: Context, ownsProvider: (provid
   // Leave mixed next-step claims to the resolver guard below.
   const reportDiscard = (agent: Agent) => {
     const error = viewerDenied(ctx)
-    ctx.emit('api-session/error', agent.id, `${error.message} (${error.code})`)
+    ctx.emit('api-session/error', agent.id, error.message)
   }
   const unblockOwner = (agent: Agent) => {
     const { nextStep, nextTurn } = agent.inbox

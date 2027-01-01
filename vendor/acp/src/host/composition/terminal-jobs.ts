@@ -1,3 +1,4 @@
+import { hostText } from './host-locale.ts'
 import { win32 } from 'node:path'
 import { readReviewOperationDetail } from '../../contract/review-operation-detail.ts'
 import type { Context } from '@deepseek-ai/cordis'
@@ -41,10 +42,10 @@ export function resolveTerminalJobs(ctx: Context, sessionId: string): AcpTermina
       try {
         if (!jobs.list(owner).some((job) => job.id === id)) return
         jobs.remove(id, owner)
-      } catch (error: unknown) {
+      } catch {
         // A presentation cleanup failure must not undo a released ACP handle.
         // Leave the native row in place and retain a Host diagnostic.
-        ctx.logger.warn(`ACP terminal job record could not be retired: ${String(error)}`)
+        ctx.logger.warn(hostText(ctx, '终端任务记录未能清理。', 'Could not clear the terminal job record.'))
       }
     }
     id = jobs.start({
@@ -68,8 +69,8 @@ export function resolveTerminalJobs(ctx: Context, sessionId: string): AcpTermina
                 settled = view.status !== 'running' && view.status !== 'stopping'
                 retireReleased()
               })
-              .catch((error: unknown) => {
-                ctx.logger.warn(`ACP terminal job completion could not be observed: ${String(error)}`)
+              .catch(() => {
+                ctx.logger.warn(hostText(ctx, '无法确认终端任务完成状态。', 'Terminal job completion unconfirmed.'))
               })
             return outcome
           }),
