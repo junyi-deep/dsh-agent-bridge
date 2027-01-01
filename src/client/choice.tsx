@@ -262,6 +262,12 @@ export function MenuCaption({
     }
     if (!row) return
     const target = row
+    // DSH's composer keeps focus while arrow keys move the active option.
+    // Observe only this contributed option and leave selection to DSH.
+    const selected = () => (target.getAttribute('aria-selected') === 'true' ? show() : hide())
+    const highlight = target.matches('[role=option]') ? new MutationObserver(selected) : undefined
+    highlight?.observe(target, { attributes: true, attributeFilter: ['aria-selected'] })
+    if (highlight && target.getAttribute('aria-selected') === 'true') show()
     target.addEventListener('pointerenter', enter)
     row.addEventListener('pointerleave', hide)
     row.addEventListener('focus', focus)
@@ -271,6 +277,7 @@ export function MenuCaption({
     return () => {
       if (dismissMenuHint === hide) dismissMenuHint = undefined
       clearTimeout(timer)
+      highlight?.disconnect()
       target.removeEventListener('pointerenter', enter)
       target.removeEventListener('pointerleave', hide)
       target.removeEventListener('focus', focus)

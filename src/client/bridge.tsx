@@ -309,11 +309,27 @@ export async function apply(ctx: Context) {
                   actions={{
                     remote,
                     open,
-                    openChild(parent, childId) {
+                    zh: /^zh/i.test(scope.get('locale', false)?.getLocale().active ?? 'en'),
+                    async summarize(token) {
+                      const binding = (scope.sessions as unknown as ISessions).binding(sessionId)
+                      if (!binding) return false
+                      const text = /^zh/i.test(scope.get('locale', false)?.getLocale().active ?? 'en')
+                        ? '仅汇总委派结果，勿重复执行。'
+                        : 'Summarize the delegated results only. Do not repeat any tasks.'
+                      return (
+                        await binding.session.prompt(
+                          [{ type: 'text', text }],
+                          'queue',
+                          undefined,
+                          token as SessionRequestId,
+                        )
+                      ).ok
+                    },
+                    openChild(parent, childId, continuable) {
                       scope.uiWorkspace.openSession({
                         parentSessionId: parent as typeof sessionId,
                         childSessionId: childId as typeof sessionId,
-                        mode: 'one-shot',
+                        mode: continuable ? 'continuable' : 'one-shot',
                       })
                     },
                     async compact(provider) {

@@ -1,3 +1,4 @@
+import { delegation } from './delegation-history.ts'
 import { z } from 'zod'
 import { session } from './schema.ts'
 
@@ -55,7 +56,27 @@ export const threadsRequest = z.discriminatedUnion('action', [
     empty: z.literal(true).optional(),
     ...branchTarget,
   }),
-  z.strictObject({ action: z.literal('delegate'), ...sid, provider: id, model: id }),
+  z.strictObject({
+    action: z.literal('reserve'),
+    ...sid,
+    rpcId: id.optional(),
+    tokens: z.array(z.uuid()).min(1).max(4),
+  }),
+  z.strictObject({ action: z.literal('summarize'), ...sid, batch: z.uuid() }),
+  z.strictObject({ action: z.literal('delegations'), ...sid }),
+  z.strictObject({
+    action: z.literal('recipients'),
+    ...sid,
+    targets: z.array(z.strictObject({ provider: id, model: id })).max(24),
+  }),
+  z.strictObject({
+    action: z.literal('delegate'),
+    ...sid,
+    provider: id,
+    model: id,
+    recipient: revision.optional(),
+    copies: z.int().min(1).max(4).optional(),
+  }),
 ])
 export const line = z.object({
   seq: z.int(),
@@ -113,6 +134,9 @@ export const threadsResult = z.object({
   branchRequired: z.literal(true).optional(),
   sid: id.optional(),
   token: z.string().optional(),
+  orphans: z.array(z.string()).optional(),
+  delegations: z.array(delegation).optional(),
+  recipients: z.array(z.object({ key: revision, label: z.string() })).optional(),
   transfers: z.array(z.object({ seq: z.int(), time: z.number(), summary: id })).optional(),
   rows: z.array(threadRow).optional(),
   kernels: z

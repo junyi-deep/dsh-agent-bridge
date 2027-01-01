@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import {
   chmodSync,
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -43,10 +43,27 @@ async function addAndSelect(manager: KernelManager, request: Extract<ManagerRequ
 }
 function command(path: string, source: string) {
   if (win && path.endsWith('claude.exe')) {
-    // Claude discovery deliberately ignores .cmd shims. Use a native Node
-    // executable with a test-only preload so the real lookup still runs.
-    copyFileSync(process.execPath, path)
-    writeFileSync(path + '.cjs', source + '\nprocess.exit(0)')
+    // Windows discovers only a native Claude executable. Node consumes
+    // --version before NODE_OPTIONS preloads, so put the script before
+    // the probe flags, just as the other platforms' launchers do.
+    writeFileSync(path + '.cjs', source)
+    writeFileSync(
+      path + '.cs',
+      `using System.Diagnostics;
+class Launcher {
+  static int Main(string[] flags) {
+    var script = System.Reflection.Assembly.GetExecutingAssembly().Location + ".cjs";
+    var start = new ProcessStartInfo(@"${process.execPath}", (char)34 + script + (char)34 + " " + string.Join(" ", flags));
+    start.UseShellExecute = false;
+    using (var child = Process.Start(start)) {
+      child.WaitForExit();
+      return child.ExitCode;
+    }
+  }
+}`,
+    )
+    const compiler = join(process.env.SystemRoot!, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe')
+    execFileSync(compiler, ['/nologo', '/out:' + path, path + '.cs'])
     return
   }
   if (win) {
@@ -76,9 +93,6 @@ function fixture(t: TestContext) {
     TMPDIR: dir,
   }
   if (win) {
-    const preload = join(dir, 'preload.cjs')
-    writeFileSync(preload, "if (process.execPath.endsWith('claude.exe')) require('./claude.exe.cjs')")
-    env.NODE_OPTIONS = '--require "' + preload.replaceAll('\\', '/') + '"'
     Object.assign(env, {
       SystemRoot: process.env.SystemRoot,
       ComSpec: process.env.ComSpec,
@@ -416,14 +430,11 @@ test('receipt replacement with a directory link cannot remove an unrelated tree'
   assert.equal(stateFor(root, kernel).installed?.id, id)
 })
 
-test(
-  'Claude auth status decodes only the JSON stream and never publishes account details',
-  { skip: win },
-  async (t) => {
-    const { manager, dir, settled } = fixture(t)
-    command(
-      join(dir, 'claude'),
-      `
+test('Claude auth status decodes only the JSON stream and never publishes account details', async (t) => {
+  const { manager, dir, settled } = fixture(t)
+  command(
+    join(dir, binary('claude')),
+    `
     if(process.argv.includes('--version')) console.log('2.1.358 (Claude Code)')
     else if(process.argv.includes('--json')){
       console.error('warning: fake-private-detail')
@@ -431,14 +442,13 @@ test(
     }
     else process.exit(1)
   `,
-    )
-    await issue(manager, { action: 'status', kernel: 'claude' })
-    const item = await settled('claude')
-    assert.equal(item.auth, 'signed-in')
-    assert.equal(item.version, '2.1.358')
-    assert.doesNotMatch(JSON.stringify(item), /fake-private/)
-  },
-)
+  )
+  await issue(manager, { action: 'status', kernel: 'claude' })
+  const item = await settled('claude')
+  assert.equal(item.auth, 'signed-in')
+  assert.equal(item.version, '2.1.358')
+  assert.doesNotMatch(JSON.stringify(item), /fake-private/)
+})
 
 test('a stale manager view cannot authorize a different account, even after switching away and back', async (t) => {
   const { dir, root, config, env, manager } = fixture(t)
@@ -513,15 +523,14 @@ test('discovery prefers a stable native CLI with working protocol switches only 
     'console.log(process.argv.includes("--version")?"codex-cli 0.125.0":"Usage: codex app-server --listen stdio://")',
   )
   command(join(dir, binary('opencode')), 'console.log("1.1.1")')
-  if (!win)
-    command(
-      join(dir, 'claude'),
-      'console.log(process.argv.includes("--version")?"2.1.358 (Claude Code)":"--input-format stream-json --output-format stream-json --include-partial-messages --permission-prompt-tool")',
-    )
+  command(
+    join(dir, binary('claude')),
+    'console.log(process.argv.includes("--version")?"2.1.358 (Claude Code)":"--input-format stream-json --output-format stream-json --include-partial-messages --permission-prompt-tool")',
+  )
   await manager.discover()
   const list = await manager.request({ action: 'list' })
   assert.equal(row(list, 'codex').route, 'native')
-  if (!win) assert.equal(row(list, 'claude').route, 'native')
+  assert.equal(row(list, 'claude').route, 'native')
   assert.equal(row(list, 'opencode').route, 'acp')
   const id = row(list, 'codex').profileId
   assert.ok(id)
