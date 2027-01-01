@@ -126,6 +126,7 @@ class BridgeService extends TypertRemoteService {
       threshold: budgetThreshold.parse(this.budgets.read(sid, provider)),
       runtime,
       savedUsage,
+      workspace: registry.list().find((w) => w.sessionIds.some((id) => id === sid))?.title,
       resources: this.ctx.get('agentBridgeResources', false)?.read(sid, provider) ?? {},
     }
   }
@@ -168,8 +169,24 @@ class BridgeService extends TypertRemoteService {
           }
         }
     }
-    if (request.action === 'list' && !state.error)
-      return { ...state, error: registrationIssues(this.ctx, this.config) }
+    if (request.action === 'list' && !state.error) {
+      const rows = state.rows.map((row) => {
+        const account = row.accounts.find((a) => a.id === row.active)
+        const profile = row.profiles?.find(
+          (p) => p.account === row.active && p.route === 'native' && !p.disabled,
+        )
+        if (
+          row.auth !== 'signed-in' ||
+          !profile ||
+          !account ||
+          !['default', 'isolated'].includes(account.provider)
+        )
+          return row
+        const quota = this.ctx.get('agentBridgeResources', false)?.quota('acp-' + profile.id)
+        return quota ? { ...row, quota } : row
+      })
+      return { ...state, rows, error: registrationIssues(this.ctx, this.config) }
+    }
     return state
   }
   async scanAgents() {
@@ -435,6 +452,15 @@ export async function apply(ctx: Context, config: BridgeConfig) {
       if (typeof m.source.rpcId === 'string' && m.source.rpcId.startsWith('bridge-command-')) {
         if (!ctx.get('agentBridgeV1', false)?.describe(modelSelection.provider) || first?.type !== 'text')
           return { kind: 'reject' }
+        if (first.text.startsWith('/kernel:')) {
+          const revision = m.source.rpcId.split('.')[1]
+          if (
+            !revision ||
+            ctx.get('agentBridgeRuntime', false)?.read(agent.id, modelSelection.provider)?.directory !==
+              revision
+          )
+            return { kind: 'reject' }
+        }
         const text = unwrapCommand(modelSelection.provider, first.text)
         if (!text) return { kind: 'reject' }
         const content = [{ ...first, text }, ...m.content.slice(1)]

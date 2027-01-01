@@ -93,3 +93,81 @@ test('Codex command refresh clears removed skills only on the bound Codex profil
     assert.deepEqual(catalog.read('s', route).skills, route === provider ? [] : ['qa'])
   }
 })
+
+test('a command-only preview never confirms an empty skill directory or grant', () => {
+  const ctx = new Context()
+  ctx.provide('bridgeProfiles', { lookup: () => ({ kernel: 'codex' }) } as never)
+  const catalog = new BridgeResources(ctx)
+  const runtime = {}
+  const observe = (raw: unknown) =>
+    catalog.observe('s', 'acp-codex', runtime, () => true, { _meta: { 'dsh/resources': raw } })
+  const read = () => sessionResources.parse(catalog.read('s', 'acp-codex'))
+  observe({ status: { skills: 'loading', mcp: 'loading' } })
+  catalog.observe('s', 'acp-codex', runtime, () => true, {
+    sessionUpdate: 'available_commands_update',
+    availableCommands: [{ name: 'compact' }],
+  })
+  assert.equal(read().skills, undefined)
+  observe({
+    status: { mcp: 'partial' },
+    mcp: [{ name: 'repo', status: 'ready', tools: ['list', 'https://private'], authorized: true }],
+  })
+  assert.deepEqual(read().mcp, [{ name: 'repo', status: 'ready', tools: ['list'] }])
+  assert.deepEqual(read().status, { skills: 'loading', mcp: 'partial' })
+  observe({ status: { skills: 'ready' }, skills: [] })
+  assert.deepEqual(read().skills, [])
+})
+
+test('verified DSH consumption survives eviction and never adds the pre-import thread total or a duplicate', async (t) => {
+  const { freshSession } = await import('./fixtures/session.ts')
+  const ctx = new Context()
+  const session = await freshSession(t, ctx, 'consumption')
+  ctx.provide('agents', { get: () => ({ session }) } as never)
+  let catalog = new BridgeResources(ctx)
+  const runtime = {}
+  const provider = 'acp-codex'
+  const read = () => catalog.read(session.id, provider).consumption
+  for (const turn of [1, 2]) {
+    const prompt = catalog.prompt(
+      { sessionId: session.id, provider, protocol: 'app-server', turn, step: 1 },
+      runtime,
+      () => true,
+    )
+    const measure = () =>
+      catalog.observe(session.id, provider, runtime, () => true, {
+        _meta: { 'dsh/resources': { consumption: { turn: 20, thread: 1000 + 20 * turn } } },
+      })
+    measure()
+    measure()
+    prompt.settle()
+  }
+  assert.deepEqual(read(), { turn: 20, thread: 1040, session: 40 })
+  catalog = new BridgeResources(ctx)
+  assert.deepEqual(read(), { session: 40 })
+  catalog.prompt({ sessionId: session.id, provider, protocol: 'acp', turn: 3, step: 1 }, runtime, () => true)
+  catalog.observe(session.id, provider, runtime, () => true, {
+    _meta: { 'dsh/resources': { consumption: { turn: 9000 } } },
+  })
+  assert.deepEqual(read(), { session: 40 })
+})
+
+test('account details omit stale windows, unrelated routes and conflicting live identities', () => {
+  const catalog = new BridgeResources()
+  const provider = 'acp-codex'
+  const at = Date.now()
+  const windows = [
+    { minutes: 300, remaining: 15 },
+    { minutes: 10080, remaining: 80, reset: at - 1000 },
+  ]
+  const publish = (sessionId: string, identity: string) =>
+    catalog.prompt(
+      { sessionId, provider, protocol: 'app-server' },
+      { nativeAccess: () => ({ read: () => ({ identity, quota: { at, windows } }) }) },
+      () => true,
+    )
+  publish('one', 'a')
+  assert.deepEqual(catalog.quota(provider), { at, windows: [windows[0]] })
+  assert.equal(catalog.quota('acp-other'), undefined)
+  publish('two', 'b')
+  assert.equal(catalog.quota(provider), undefined)
+})

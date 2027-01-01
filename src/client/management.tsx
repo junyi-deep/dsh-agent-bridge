@@ -94,6 +94,15 @@ function Accounts({ row, run }: { row: ManagerRow; run: Run }) {
             </label>
           </div>
           <p>适用于新配置。已有会话保留原协议。</p>
+          <p>
+            {selected?.label} · 账号额度 {row.quota ? new Date(row.quota.at).toLocaleTimeString() : '未上报'}
+          </p>
+          {row.quota?.windows.map((w, i) => (
+            <p key={i}>
+              {w.minutes} 分钟 · 剩余 {w.remaining.toLocaleString()}%
+              {w.reset && ' · 重置于 ' + new Date(w.reset).toLocaleString()}
+            </p>
+          ))}
           {accounts
             .filter((a) => a.id !== 'default')
             .map((account) => (

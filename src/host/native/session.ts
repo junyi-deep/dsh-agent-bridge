@@ -10,6 +10,7 @@ import type {
   AvailableCommand,
 } from '@agentclientprotocol/sdk/unstable'
 import { failed, identifier, invalid, items, type NativeProcess, type Packet } from './transport.ts'
+import { NativeRequestError } from '#bridge-acp'
 import type { NativeAccess, NativeEvidence, NativeLaunch as Launch } from '#bridge-acp'
 
 export type Model = { name: string; value: string; efforts?: string[]; defaultEffort?: string }
@@ -64,8 +65,34 @@ export abstract class NativeSession {
   abstract ready(): Promise<void>
   protected actual: NativeAccess = {}
   protected identity?: string
+  private quota?: NativeEvidence['quota']
+  protected limits(limits: Packet[]) {
+    if (!this.identity) return
+    const at = Date.now()
+    const windows = limits.flatMap(({ usedPercent, windowDurationMins: minutes, resetsAt }) => {
+      if (
+        !Number.isFinite(usedPercent) ||
+        usedPercent < 0 ||
+        usedPercent > 100 ||
+        !Number.isSafeInteger(minutes) ||
+        minutes <= 0
+      )
+        return []
+      if (
+        resetsAt != null &&
+        (!Number.isSafeInteger(resetsAt) || resetsAt * 1000 <= at || resetsAt > 8640000000000)
+      )
+        return []
+      return [{ remaining: 100 - usedPercent, minutes, ...(resetsAt && { reset: resetsAt * 1000 }) }]
+    })
+    this.quota = windows.length ? { at, windows } : undefined
+  }
   nativePermissions(): NativeEvidence {
-    return { actual: { ...this.actual }, identity: this.identity }
+    return {
+      actual: { ...this.actual },
+      identity: this.identity,
+      ...(this.identity && this.quota && { quota: this.quota }),
+    }
   }
   protected async setPermissions(_choice: NativeAccess) {
     throw invalid()
@@ -101,13 +128,15 @@ export abstract class NativeSession {
       },
     ]
     const efforts = this.models.find((m) => m.value === this.model)?.efforts
-    if (efforts?.length && this.effort && efforts.includes(this.effort))
+    // The ACP value is required even when the native driver did not give
+    // a default. Empty is never selectable or sent as an effort.
+    if (efforts?.length)
       options.push({
         type: 'select',
         category: 'thought_level',
         id: 'reasoning_effort',
         name: 'Reasoning effort',
-        currentValue: this.effort,
+        currentValue: this.effort && efforts.includes(this.effort) ? this.effort : '',
         options: efforts.map((value) => ({ name: value, value })),
       })
     return options
@@ -165,9 +194,14 @@ export abstract class NativeSession {
         capabilities: { fork: {} },
       })
   }
-  protected usage(used: number, size: number) {
+  protected usage(used: number, size: number, estimate = false) {
     if (Number.isSafeInteger(used) && used >= 0 && Number.isSafeInteger(size) && size > 0)
-      this.update({ sessionUpdate: 'usage_update', used, size })
+      this.update({
+        sessionUpdate: 'usage_update',
+        used,
+        size,
+        ...(estimate && { _meta: { 'dsh/estimate': true } }),
+      })
   }
   protected compact(status: 'completed' | 'in_progress' | 'cancelled' | 'failed') {
     if (!this.turn || (status === 'in_progress' && this.turn.compact)) return
@@ -371,10 +405,23 @@ export abstract class NativeSession {
   protected finish(response: PromptResponse) {
     const turn = this.turn
     if (!turn) return
-    if (turn.compact) this.compact(response.stopReason === 'cancelled' ? 'cancelled' : 'failed')
+    if (turn.compact && response.stopReason === 'cancelled') this.compact('cancelled')
     turn.controller.abort()
     this.turn = undefined
     turn.resolve(response)
+  }
+  protected blocked(reason: 'auth' | 'rate' | 'quota' | 'billing') {
+    const turn = this.turn
+    if (!turn) return
+    const message = {
+      auth: this.translate('登录已失效，请重新登录。', 'Sign in again to continue.'),
+      rate: this.translate('请求暂时受限，请稍后重试。', 'Temporarily rate limited. Try again later.'),
+      quota: this.translate('账号额度已耗尽，请检查账号详情。', 'Account quota exhausted. Check account details.'),
+      billing: this.translate('账号计费异常，请检查账号详情。', 'Billing issue. Check account details.'),
+    }[reason]
+    turn.controller.abort()
+    this.turn = undefined
+    turn.reject(new NativeRequestError(reason === 'auth' ? -32000 : -32003, message, { reason }))
   }
   protected fail() {
     if (!this.closed) this.launch.disconnect()

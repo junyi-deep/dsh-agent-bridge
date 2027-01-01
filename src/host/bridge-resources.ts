@@ -3,16 +3,24 @@ import { scopeTarget, type Scoped } from '@deepseek-ai/dsh-scope'
 import { ToolTimeline, type ToolScope, type ToolEvent } from './tool-activity.ts'
 import type { SessionResources } from '../shared/bridge-session.ts'
 
-import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
+import type { NativeEvidence } from '#bridge-acp'
+import { quotaReport, type ManagerRow } from '../shared/manager.ts'
+import { z } from 'zod'
+import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import { approval, toolRecord, toolTrace, type ToolTrace } from '../shared/tool-trace.ts'
 
+const consumptionRecord = 'plugin:dsh-agent-bridge/consumption'
+const tokens = z.int().nonnegative()
+const measurement = z.strictObject({ turn: tokens, step: tokens, tokens })
 declare module '@deepseek-ai/dsh-session' {
   interface PluginRecordMap {
     [toolRecord]: ToolTrace
+    [consumptionRecord]: z.infer<typeof measurement>
   }
 }
 
 type Entry = {
+  scope?: ToolScope
   tools?: ToolTimeline
   runtime: WeakRef<object>
   provider: string
@@ -54,6 +62,8 @@ export class BridgeResources {
       existing?.runtime.deref() === runtime && existing.provider === provider
         ? existing
         : { runtime: new WeakRef(runtime), current, provider, data: {} }
+    entry.scope = scope
+    delete entry.data.consumption
     entry.tools ??= new ToolTimeline()
     this.retain(sessionId, entry)
     return {
@@ -198,7 +208,57 @@ export class BridgeResources {
       tools.observe(update)
     }
     const item = (raw ?? {}) as Record<string, unknown>
-    if (commands) {
+    const scope = entry?.runtime.deref() === runtime && entry.provider === provider ? entry.scope : undefined
+    if (
+      scope &&
+      !scope.taskId &&
+      scope.protocol !== 'acp' &&
+      scope.turn !== undefined &&
+      scope.step !== undefined &&
+      current() &&
+      item.consumption &&
+      !data.consumption
+    ) {
+      const value = z
+        .strictObject({
+          turn: tokens.optional(),
+          thread: tokens.optional(),
+          reportedUsd: z.number().nonnegative().optional(),
+        })
+        .safeParse(item.consumption).data
+      const agent = this.ctx?.get('agents', false)?.get(sid as never)
+      if (value && agent?.session.id === sid) {
+        data.consumption = value
+        if (value.turn !== undefined) {
+          try {
+            appendPluginRecord(agent.session, consumptionRecord, {
+              turn: scope.turn,
+              step: scope.step,
+              tokens: value.turn,
+            })
+          } catch {
+            this.ctx?.logger.warn('本轮用量未能保存。')
+          }
+        }
+      }
+    }
+    const effort = item.effort as Record<string, unknown> | undefined
+    if (valid(effort?.model) && valid(effort.requested))
+      data.effort = {
+        model: effort.model,
+        requested: effort.requested,
+        ...(valid(effort.confirmed) && { confirmed: effort.confirmed }),
+      }
+    if (typeof item.status === 'object' && item.status) {
+      for (const key of ['skills', 'hooks', 'mcp', 'agents'] as const) {
+        const state = (item.status as Record<string, unknown>)[key]
+        if (state !== 'loading' && state !== 'partial' && state !== 'ready' && state !== 'unavailable')
+          continue
+        data.status = { ...data.status, [key]: state }
+        if (state === 'unavailable' || state === 'loading') delete data[key]
+      }
+    }
+    if (commands && !data.status?.skills) {
       const skillNames = commands
         .map((x) => x?.name)
         .filter((x) => typeof x === 'string' && /^(\$|skill:)/.test(x))
@@ -214,16 +274,65 @@ export class BridgeResources {
       data.mcp = item.mcp
         .slice(0, 256)
         .filter((m) => valid(m?.name))
-        .map((m) => ({ name: String(m.name), status: states.has(m.status) ? String(m.status) : 'unknown' }))
-    this.retain(sid, { provider, runtime: new WeakRef(runtime), current, data, tools })
+        .map((m) => ({
+          name: String(m.name),
+          status: states.has(m.status) ? String(m.status) : 'unknown',
+          ...(Array.isArray(m.tools) && { tools: names(m.tools) }),
+        }))
+    this.retain(sid, { provider, runtime: new WeakRef(runtime), current, data, tools, scope })
+  }
+  quota(provider: string) {
+    let identity: string | undefined
+    let latest: ManagerRow['quota']
+    const now = Date.now()
+    for (const entry of this.entries.values()) {
+      if (entry.provider !== provider || !entry.current() || !entry.scope || entry.scope.protocol === 'acp')
+        continue
+      const runtime = entry.runtime.deref() as
+        { nativeAccess?(): { read(): NativeEvidence } | undefined } | undefined
+      try {
+        const report = runtime?.nativeAccess?.()?.read()
+        if (!report?.identity || (identity && report.identity !== identity)) return
+        identity = report.identity
+        const quota = quotaReport.safeParse(report.quota).data
+        if (quota && quota.at <= now && now - quota.at < 300000 && (!latest || quota.at > latest.at))
+          latest = quota
+      } catch {
+        return
+      }
+    }
+    if (!latest) return
+    const windows = latest.windows.filter((w) => !w.reset || w.reset > now)
+    if (windows.length) return { at: latest.at, windows }
   }
   read(sid: string, provider: string): SessionResources {
     const entry = this.entries.get(sid)
-    if (!entry || entry.provider !== provider) return {}
-    if (entry.runtime.deref() && entry.current())
-      return entry.tools ? { ...entry.data, tools: entry.tools.list() } : entry.data
-    this.entries.delete(sid)
-    return {}
+    const live = entry?.provider === provider && entry.runtime.deref() && entry.current()
+    if (entry?.provider === provider && !live) this.entries.delete(sid)
+    const result: SessionResources = live
+      ? { ...entry.data, ...(entry.tools && { tools: entry.tools.list() }) }
+      : {}
+    const session = this.ctx?.get('agents', false)?.get(sid as never)?.session
+    if (session?.id === sid) {
+      const rows = new Map<string, number>()
+      const latest = new Map<number, number>()
+      for (const event of session.snapshotEvents()) {
+        const record = pluginRecordOf(event)
+        if (record?.type !== consumptionRecord) continue
+        const value = measurement.safeParse(record.data).data
+        if (!value) continue
+        rows.set(value.turn + '/' + value.step, value.tokens)
+        if (live && value.turn === entry.scope?.turn) latest.set(value.step, value.tokens)
+      }
+      const sum = (values: Map<string | number, number>) => [...values.values()].reduce((a, b) => a + b)
+      if (rows.size && Number.isSafeInteger(sum(rows)))
+        result.consumption = {
+          ...result.consumption,
+          ...(latest.size && { turn: sum(latest) }),
+          session: sum(rows),
+        }
+    }
+    return result
   }
 }
 

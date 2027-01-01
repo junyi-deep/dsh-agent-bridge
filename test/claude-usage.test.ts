@@ -61,6 +61,11 @@ test('Claude usage is scoped to the bound local session and deduplicated by mess
   assert.equal(await localClaudeUsage(home, 's', 'acp-p-' + randomUUID(), 'w', cwd, home), null)
   await appendFile(file, row('d'))
   assert.deepEqual(await read(), { input: 4, read: 8, write: 2, output: 6 })
+  await appendFile(
+    file,
+    row('partial', { message: { id: 'partial', usage: { input_tokens: 1, output_tokens: 2 } } }),
+  )
+  assert.equal(await read(), null, 'missing cache counters do not certify a zero balance')
   await appendFile(file, '{')
   assert.equal(await read(), null)
 })

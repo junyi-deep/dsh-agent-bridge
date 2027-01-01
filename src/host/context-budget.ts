@@ -3,7 +3,7 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { randomUUID } from 'node:crypto'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { BridgeRuntimeView } from './bridge-runtime.ts'
-import { commandToken } from '../shared/native-command.ts'
+import { draftToken } from '../shared/native-command.ts'
 
 type Table = { get(key: string): number | undefined; put(key: string, threshold: number): Promise<void> }
 const key = (sid: string, provider: string) => JSON.stringify([sid, provider])
@@ -12,6 +12,7 @@ export function aboveBudget(runtime: BridgeRuntimeView | null | undefined, thres
   if (
     !threshold ||
     !runtime?.usage ||
+    runtime.sample?.source !== 'reported' ||
     !runtime.compact ||
     runtime.turn !== 'finished' ||
     runtime.compaction ||
@@ -48,15 +49,17 @@ export class ContextBudgets {
     const threshold = this.read(sid, provider)
     if (!threshold) return
     const runtime = read()
-    if (!runtime?.usage) return
+    if (!runtime?.usage || runtime.sample?.source !== 'reported' || runtime.sample.model !== selected.model)
+      return
+    const seq = session.seq
+    const events = session.snapshotEvents()
+    const end = events.findLast((e) => e.type === 'turn/end')
+    if (runtime.sample.turn !== end?.data.turn) return
     let locks = this.latched.get(agent)
     if (!locks) this.latched.set(agent, (locks = new Set()))
     if (runtime.usage.size > 0 && runtime.usage.used < (runtime.usage.size * threshold) / 100)
       locks.delete(provider)
     if (locks.has(provider) || !aboveBudget(runtime, threshold)) return
-    const seq = session.seq
-    const events = session.snapshotEvents()
-    const end = events.findLast((e) => e.type === 'turn/end')
     const last = events.findLast((e) => e.type === 'user/message')?.data.source
     if (
       end?.data.reason.kind !== 'completed' ||
@@ -71,7 +74,13 @@ export class ContextBudgets {
     const registry = this.ctx.workspaceRegistry
     const journal = this.ctx.get('agentBridgeV1', false)
     if (!(await journal?.canDispatch(provider, sid))) return
+    const latest = read()
     if (
+      latest?.sample?.turn !== end.data.turn ||
+      latest.sample.model !== selected.model ||
+      !latest.directory ||
+      latest.directory !== runtime.directory ||
+      agent.model.current()?.model !== selected.model ||
       this.signal.aborted ||
       agent.status !== 'idle' ||
       agent.inbox.nextTurn.length ||
@@ -83,16 +92,17 @@ export class ContextBudgets {
       !registry.list().some((w) => w.sessionIds.includes(sid)) ||
       locks.has(provider) ||
       this.read(sid, provider) !== threshold ||
-      !aboveBudget(read(), threshold)
+      !aboveBudget(latest, threshold)
     )
       return
     locks.add(provider)
     agent.followup(
       createUserMessage({
-        content: [{ type: 'text', text: commandToken(provider, 'compact') }],
-        source: { kind: 'user', rpcId: 'bridge-command-' + randomUUID() } as Parameters<
-          typeof createUserMessage
-        >[0]['source'],
+        content: [{ type: 'text', text: draftToken('compact') }],
+        source: {
+          kind: 'user',
+          rpcId: 'bridge-command-' + randomUUID() + '.' + latest.directory,
+        } as Parameters<typeof createUserMessage>[0]['source'],
       }),
     )
   }

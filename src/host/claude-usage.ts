@@ -55,8 +55,8 @@ export async function localClaudeUsage(
       if (!u || typeof messageId !== 'string' || !messageId) continue
       const usage = {
         input: u.input_tokens,
-        read: u.cache_read_input_tokens ?? 0,
-        write: u.cache_creation_input_tokens ?? 0,
+        read: u.cache_read_input_tokens,
+        write: u.cache_creation_input_tokens,
         output: u.output_tokens,
       }
       if (!Object.values(usage).every((v) => Number.isSafeInteger(v) && v >= 0)) return null
