@@ -1,5 +1,4 @@
 import { NativeRequestError, type NativeAccess, type NativeEvidence } from '../../runtime/session/native-driver.ts'
-import { acpSelectOption } from '../../contract/config-options.ts'
 import { NativeConnection } from '../../runtime/session/native-connection.ts'
 import { claudeSignedOut } from '../../contract/commands.mjs'
 import { hasModelSpecificConfiguration } from '../../agents/compatibility.ts'
