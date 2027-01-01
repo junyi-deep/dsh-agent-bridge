@@ -1,4 +1,4 @@
-import { NativeRequestError } from '../../runtime/session/native-driver.ts'
+import { NativeRequestError, type NativeAccess, type NativeEvidence } from '../../runtime/session/native-driver.ts'
 import { NativeConnection } from '../../runtime/session/native-connection.ts'
 import { claudeSignedOut } from '../../contract/commands.mjs'
 import { hasModelSpecificConfiguration } from '../../agents/compatibility.ts'
@@ -1558,7 +1558,10 @@ export class AcpClientConnection {
   }
 }
 
-export type KernelConnection = Omit<AcpClientConnection, 'listSessions' | 'authMethods' | 'poisonedBy'>
+export type KernelConnection = Omit<AcpClientConnection, 'listSessions' | 'authMethods' | 'poisonedBy'> & {
+  nativePermissions?(id: string): NativeEvidence
+  applyNativePermissions?(id: string, choice: NativeAccess, options?: AcpRpcOptions): Promise<NativeEvidence>
+}
 
 export function openKernelConnection(spec: AcpConnectionSpec, options: AcpConnectionOptions = {}): KernelConnection {
   if (spec.nativeKernel) return new NativeConnection(spec.nativeKernel, spec, options)

@@ -23,6 +23,8 @@ const activity = {
 }
 const toolState: Record<string, string> = {
   pending: '等待中',
+  rejected: '已拒绝',
+  unknown: '结果未知',
   in_progress: '运行中',
   completed: '已完成',
   cancelled: '已取消',
@@ -104,6 +106,7 @@ function ChildRows({
   busy: boolean
 }) {
   const [expanded, setExpanded] = useState<string>()
+  const headers = useRef(new Map<string, HTMLElement>())
   const tree = new Map(items.map((row) => [row.id, row]))
   const ordered: { row: BridgeChild; depth: number }[] = []
   const seen = new Set<string>()
@@ -136,7 +139,13 @@ function ChildRows({
                   : 'failed'
         return (
           <article key={id} style={{ marginInlineStart: Math.min(depth, 5) * 12 }} data-state={state}>
-            <div className="sab-child">
+            <div
+              className="sab-child"
+              ref={(node) => {
+                if (node) headers.current.set(id, node)
+                else headers.current.delete(id)
+              }}
+            >
               <Action
                 type="button"
                 title={(visible ? '收起' : '查看') + '子代理消息与工具 · ' + title}
@@ -178,6 +187,17 @@ function ChildRows({
                 ))}
                 {state === 'waiting' && <small>在父会话的权限卡片中处理请求。</small>}
                 <small>更新于 {stamp(row.updatedAt)}</small>
+                <Action
+                  type="button"
+                  title={depth ? '展开上一级子代理并返回' : '收起子代理并返回父任务'}
+                  onClick={() => {
+                    const target = row.parentId && tree.has(row.parentId) ? row.parentId : undefined
+                    setExpanded(target)
+                    headers.current.get(target ?? id)?.querySelector('button')?.focus()
+                  }}
+                >
+                  返回父任务
+                </Action>
               </div>
             )}
           </article>

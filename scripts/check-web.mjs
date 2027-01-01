@@ -135,7 +135,13 @@ function checkObservation(protocol, turns) {
     const events = session.filter((e) => e.turn === turn)
     assert.deepEqual(
       events.map((e) => e.state ?? e.type),
-      ['turn/start', 'in_progress', 'completed', 'assistant/message', 'turn/end'],
+      [
+        'turn/start',
+        'in_progress',
+        protocol === 'app-server' && turn === 2 ? 'failed' : 'completed',
+        'assistant/message',
+        'turn/end',
+      ],
     )
     assert.equal(events[1].origin, 'kernel')
     assert(events[1].callId)
@@ -258,6 +264,9 @@ try {
   await page.keyboard.press('Escape')
   assert(existsSync(workspace), 'DSH must initialize its default workspace inside the disposable root')
   await openKernels()
+  const review = settingsDialog().getByRole('region', { name: 'AI 辅助审批' })
+  await review.getByText('已关闭', { exact: true }).waitFor()
+  assert.equal(await review.getByRole('button', { name: '启用审查' }).isDisabled(), true)
   const management = page.getByRole('region', { name: '内核管理' })
   await management.getByRole('button', { name: '安装', exact: true }).first().waitFor()
   assert.equal(await management.getByText('未安装', { exact: true }).count(), 5)
@@ -411,9 +420,33 @@ try {
       return requests().at(-1)
     }
     assert.equal(requests().length, 0)
+    const access = button('权限')
+    const hostPermission = page.getByRole('button', { name: /^访问模式，当前/ })
+    await access.waitFor()
+    assert.equal(await hostPermission.count(), 0)
+    await access.hover()
+    await tip('设置内核权限')
+    await page.mouse.move(4, 4)
+    await page.keyboard.press('Tab')
+    await access.focus()
+    await tip('设置内核权限')
+    await access.click()
+    await hostPermission.click()
+    await page.getByText('仅可查看', { exact: true }).last().click()
+    await hostPermission.filter({ hasText: '仅可查看' }).waitFor()
+    await button('工作区编辑').click()
+    await button('仅覆盖当前会话').click()
+    await access.waitFor()
+    await page.getByRole('dialog', { name: '权限' }).waitFor({ state: 'hidden' })
     await send('Alpha private message')
     const first = await reply(1)
     assert(first.account)
+    assert.equal(first.approvalPolicy, 'on-request')
+    assert.equal(first.sandbox.type, 'workspaceWrite')
+    await access.click()
+    await hostPermission.filter({ hasText: '仅可查看' }).waitFor()
+    await page.getByText(/已核实 · 按需询问 · 工作区写入/).waitFor()
+    await page.keyboard.press('Escape')
     assert.equal(first.model, 'web-fast')
 
     // Choose Beta once. No model turn, even when dismissing the transfer prompt.
@@ -448,6 +481,37 @@ try {
     assert.match(JSON.stringify(second.input), /Beta no history/)
     assert.doesNotMatch(JSON.stringify(second.input), /Alpha private message/)
     assert(!JSON.stringify(second.input).includes(first.text))
+    const trajectory = async () => {
+      await page.getByText('轨迹', { exact: true }).first().click()
+      const tools = page.locator('tr[data-kind=tool]')
+      await tools.nth(1).waitFor({ timeout: 5000 })
+      const calls = await tools.evaluateAll((rows) =>
+        rows.map((row) => {
+          let header = row
+          while (header && !header.hasAttribute('data-turn-start')) header = header.previousElementSibling
+          return [
+            header?.querySelector('[aria-label^="第 "]')?.getAttribute('aria-label'),
+            row.hasAttribute('data-error'),
+          ]
+        }),
+      )
+      assert.deepEqual(calls, [
+        ['第 1 轮', false],
+        ['第 2 轮', true],
+      ])
+      await page.getByText('对话', { exact: true }).first().click()
+    }
+    await trajectory()
+    const beforeReopen = read(join(dsh, 'events.jsonl')).length
+    await page.reload()
+    await sessionReady()
+    await page.getByText(second.text, { exact: true }).waitFor()
+    await trajectory()
+    assert.equal(read(join(dsh, 'events.jsonl')).length, beforeReopen)
+    assert.equal(requests().length, 2)
+    console.log(
+      'Reused tool ID kept one success in turn 1 and one failure in turn 2 before and after reload.',
+    )
     // Only Beta's interval may be shared when resuming Alpha.
     await selectDefault('Alpha')
     assert.equal(requests().length, 2)
@@ -501,6 +565,10 @@ try {
       .getByText(/Web child answer/)
       .first()
       .waitFor()
+    await button('返回父任务').focus()
+    await tip('收起子代理并返回父任务')
+    await button('返回父任务').click()
+    assert.equal(await child.getAttribute('aria-expanded'), 'false')
     await button('关闭原生会话面板').click()
     console.log('Native Codex child activity, disclosure and reply verified.')
 
@@ -526,9 +594,14 @@ try {
     await nativeMenu.getByRole('menuitemradio').filter({ hasText: /^高$/ }).click()
     await page.keyboard.press('Escape')
     await modelMenu.filter({ hasText: '高' }).waitFor()
+    await access.click()
+    await button('自动接受编辑').click()
+    await button('仅覆盖当前会话').click()
+    await page.getByRole('dialog', { name: '权限' }).waitFor({ state: 'hidden' })
     await send('Web tool activity')
     await page.getByText('Web Stream JSON reply', { exact: true }).waitFor()
     await button('停止生成').waitFor({ state: 'hidden' })
+    assert.deepEqual(read(join(root, 'claude-mode.jsonl')), ['acceptEdits'])
     assert.deepEqual(read(join(root, 'effort.jsonl')), ['high'])
     await button('原生会话 · 子代理、上下文和分支').click()
     await page.getByRole('progressbar', { name: '内核上下文用量' }).waitFor()
@@ -832,6 +905,22 @@ try {
     await page.getByText(outcome, { exact: true }).last().waitFor()
     await button('停止生成').waitFor({ state: 'hidden' })
   }
+  await page
+    .getByText(/已完成，用时/)
+    .first()
+    .click()
+  await page.getByText('本地审批测试', { exact: true }).first().click()
+  await button('在轨迹中查看本次调用').click()
+  await page.getByText('第 1 轮 · 消息', { exact: true }).waitFor()
+  const approvals = page.locator('tr[data-kind=tool]')
+  await approvals.nth(1).waitFor()
+  for (const [index, approval] of ['拒绝一次', '允许一次'].entries()) {
+    const row = approvals.nth(index)
+    if (index) await row.click()
+    await page.getByText('第 ' + (index + 1) + ' 轮 · 消息', { exact: true }).waitFor()
+    assert.match(await row.innerText(), new RegExp('DSH 审批.*' + approval + '.*等待审批 [0-9]+ ms'))
+  }
+  await page.getByText('对话', { exact: true }).first().click()
   await button('引用会话与查看时间线').click()
   await page.getByLabel('搜索可引用的会话').waitFor()
   await button('关闭会话面板').click()

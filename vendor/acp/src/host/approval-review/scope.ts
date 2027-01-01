@@ -225,7 +225,9 @@ export class ApprovalReviewScope {
     )
       return respond({ humanReviewOnly: 'review-model-unavailable' })
 
+    const usage: import('../../domain/policy/events.ts').ReviewUsage = { requestAttempts: 0 }
     const riskReviewer: NonNullable<ReviewSettings['riskReviewer']> = {
+      usage,
       highRiskAction: active.highRiskAction,
       actor: active.actor,
       actorProfileId: this.id,
@@ -270,7 +272,18 @@ export class ApprovalReviewScope {
             locale,
             signal,
             beforeInference: verifyActor,
-            ...(activity?.inference && { inference: activity.inference }),
+            inference: {
+              requestAttempt() {
+                usage.requestAttempts++
+                activity?.inference?.requestAttempt()
+              },
+              usage(counts) {
+                for (const key of ['inputTokens', 'outputTokens', 'totalTokens'] as const) {
+                  if (Number.isSafeInteger(counts[key]) && counts[key] >= 0) usage[key] = counts[key]
+                }
+                activity?.inference?.usage(counts)
+              },
+            },
           }
           const result =
             reviewer === 'dsh'

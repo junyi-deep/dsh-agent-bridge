@@ -4,7 +4,7 @@ import type { AcpConnectionSpec } from '../process/types.ts'
 import { AcpAgentProcess } from '../process/agent-process.ts'
 import type { AcpConnectionOptions, AcpRpcOptions, SessionUpdateListener } from '../../protocol/v1/types.ts'
 import { AcpClientError, AcpDisconnectedError } from '../../protocol/v1/errors.ts'
-import { NativeRequestError, type NativeDriver, type NativeKernel } from './native-driver.ts'
+import { NativeRequestError, type NativeDriver, type NativeKernel, type NativeAccess } from './native-driver.ts'
 import type { KernelConnection } from '../../protocol/v1/connection.ts'
 
 type Setup = NonNullable<Parameters<KernelConnection['newSession']>[0]>
@@ -245,6 +245,12 @@ export class NativeConnection implements KernelConnection {
   }
   forkSession(id: string, params: Fork = {}, options: AcpRpcOptions = {}) {
     return this.open('fork', id, params, options)
+  }
+  nativePermissions(id: string) {
+    return this.session(id).nativePermissions()
+  }
+  applyNativePermissions(id: string, choice: NativeAccess, options: AcpRpcOptions = {}) {
+    return this.run(() => this.session(id).applyNativePermissions(choice), options, 15_000)
   }
   setConfigOption(id: string, option: string, value: string | boolean, options: AcpRpcOptions = {}) {
     return this.run(() => this.session(id).configure(option, value), options, 15_000)

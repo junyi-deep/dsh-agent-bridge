@@ -41,7 +41,7 @@ import type { AcpSessionNotification, AcpTerminalHandlers } from '../../protocol
 import { waitWithin } from '../process/timeout.ts'
 import { AcpHostSettlementError } from './mcp-lease.ts'
 import type { AcpMcpLease } from './mcp-lease.ts'
-import type { AcpPatchTarget, AcpPermissionFeedback } from '../../domain/policy/permissions.ts'
+import { permissionAnswerer, type AcpPatchTarget, type AcpPermissionFeedback } from '../../domain/policy/permissions.ts'
 import type { AcpPermissionCheck } from '../../domain/policy/permission-check.ts'
 import type { LiveDiagnosticTrace } from '../../contract/live-diagnostic-trace.ts'
 import { AcpClientError } from '../../protocol/v1/errors.ts'
@@ -245,6 +245,12 @@ export interface AcpPermissionReviewContext {
 /** Options for one `prompt()` call. */
 export interface AcpPromptOptions {
   readonly bridgeCommand?: string | undefined
+  readonly traceChild?: (taskId: string, cycle: number, parentTaskId?: string) => {
+    observe(update: Record<string, unknown>, mcp?: object): void
+    approval(call: acp.ToolCallUpdate): ((decision: string, via?: string) => void) | undefined
+    settle(): void
+  }
+  readonly traceApproval?: (call: acp.ToolCallUpdate) => ((decision: string, via?: string) => void) | undefined
   readonly onReviewReply?: (receipt: ReviewReplyActivity) => void
   readonly onDelegationBlocked?: (reason: string) => void
   /** Identity changes when the Host admits new steering input in the same ACP prompt. */
@@ -423,7 +429,7 @@ export class AcpSessionRuntime {
   private bridgeCompaction?: string | undefined
   private promptActive = false
   private activeReview:
-    Pick<AcpPromptOptions, 'bridgeCommand' | 'reviewInput' | 'onReviewReply' | 'onDelegationBlocked'> | undefined
+    Pick<AcpPromptOptions, 'bridgeCommand' | 'reviewInput' | 'traceApproval' | 'onReviewReply' | 'onDelegationBlocked'> | undefined
   /** One map per active prompt. Tool call ids are only meaningful inside this
    * lifetime for permission enrichment and must never leak into another turn. */
   private readonly promptRejections = new Set<string>()
@@ -494,6 +500,31 @@ export class AcpSessionRuntime {
   }
   get agentInfo(): acp.Implementation | null | undefined {
     return this.connection?.agentInfo
+  }
+  private nativeApprovals?: {
+    controller: AbortController
+    read: () => import('./native-driver.ts').NativeEvidence
+  }
+  nativeAccess(signal?: AbortSignal) {
+    const connection = this.connection
+    const id = this.sessionId
+    if (!id || !connection?.nativePermissions || !connection.applyNativePermissions) return
+    const approvals = new AbortController()
+    const read = () => {
+      if (!connection.isTransportAvailable || connection !== this.connection || id !== this.sessionId)
+        throw new Error('Kernel permission connection changed')
+      return connection.nativePermissions!(id)
+    }
+    return {
+      read,
+      approvals,
+      apply: async (choice: import('./native-driver.ts').NativeAccess) => {
+        read()
+        this.nativeApprovals = { controller: approvals, read }
+        await connection.applyNativePermissions!(id, choice, signal ? { signal } : {})
+        return read()
+      },
+    }
   }
   get approvalReviewConnection() {
     const connection = this.connection
@@ -1106,7 +1137,7 @@ export class AcpSessionRuntime {
       const promptToolSnapshots = new Map<string, acp.ToolCallUpdate>()
       this.promptRejections.clear()
       this.promptToolSnapshots = promptToolSnapshots
-      this.options.bridgeChildren?.startPrompt(connection, sessionId, this.promptOrdinal)
+      this.options.bridgeChildren?.startPrompt(connection, sessionId, this.promptOrdinal, promptOptions.traceChild)
       this.activeReview = promptOptions
       this.bridgeFollowup = 'none'
       this.bridgeTurn = 'idle'
@@ -1496,6 +1527,7 @@ export class AcpSessionRuntime {
     }
 
     if (this.connection === connection && this.mcpLease === lease && this.launch === launch) {
+      delete this.nativeApprovals
       this.connection = undefined
       this.verifiedReviewConnection = undefined
       this.mcpLease = undefined
@@ -1741,6 +1773,7 @@ export class AcpSessionRuntime {
                 // A conflicting target is unsafe to present as well as to approve
                 // automatically. The lease also captures forms with extra wording.
                 const captured = targetSignal !== undefined || hostToolName !== undefined
+                if (captured && this.nativeApprovals) signal = AbortSignal.any([signal, this.nativeApprovals.controller.signal])
                 if (captured && (!toolCall || !codexElicitationMatchesCall(params, toolCall)))
                   return { action: 'cancel' }
                 const decisionCurrent = () =>
@@ -1934,7 +1967,7 @@ export class AcpSessionRuntime {
         const changed = (['kind', 'name', 'title', 'rawInput', 'content', 'locations', '_meta'] as const).some(
           (key) => !isDeepStrictEqual(pending.call[key], patched[key]),
         )
-        if (changed || patched.status === 'completed' || patched.status === 'failed') pending.controller.abort()
+        if (changed || patched.status === 'completed' || patched.status === 'failed') pending.controller.abort('expired')
         else this.reviewedOperations.set(next, pending)
       }
     }
@@ -2099,10 +2132,17 @@ export class AcpSessionRuntime {
       return cancelled()
     const handler = this.options.onPermissionRequest
     if (handler === undefined) return cancelled()
-    const signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal].filter(Boolean))
+    const signal = AbortSignal.any([this.permissionSignal(), child?.lifetime.signal, transportSignal, this.nativeApprovals?.controller.signal].filter(Boolean))
     if (isAborted(signal)) return cancelled()
     const snapshots = child?.snapshots ?? this.promptToolSnapshots
+    const finishTrace = child
+      ? child.trace?.approval(params.toolCall)
+      : this.activeReview?.traceApproval?.(params.toolCall)
+    let invalidation: string | undefined
     const reply = await resolvePromptPermission(params, {
+      invalidated(reason) {
+        if (reason === 'expired' || reason === 'withdrawn' || reason === 'replaced') invalidation = reason
+      },
       bridgeChild: child !== undefined,
       snapshots,
       signal,
@@ -2124,9 +2164,20 @@ export class AcpSessionRuntime {
       rememberFeedback: (feedback) => this.rememberFeedback(params.sessionId, feedback),
     })
     const { outcome } = reply
+    const selected = outcome.outcome === 'selected' ? params.options.filter(o => o.optionId === outcome.optionId) : []
+    const kind = selected.length === 1 ? selected[0]?.kind : undefined
+    let decision: string = kind ?? 'unknown'
+    if (outcome.outcome === 'cancelled' || signal.aborted) decision = invalidation ?? 'cancelled'
+    else if (this.options.config?.nativeKernel === 'codex' && params.toolCall._meta?.['dsh/manualApproval'] === true) {
+      if (outcome.optionId === 'turn') decision = 'allow_turn'
+      if (outcome.optionId === 'session') decision = 'allow_session'
+    }
+    finishTrace?.(decision, permissionAnswerer(reply))
+    if (child && !signal.aborted && child.snapshots === snapshots && outcome.outcome === 'selected') {
+      if (kind === 'reject_once' || kind === 'reject_always') child.rejections.add(params.toolCall.toolCallId)
+      else child.rejections.delete(params.toolCall.toolCallId)
+    }
     if (!child && !signal.aborted && snapshots === this.promptToolSnapshots && outcome.outcome === 'selected') {
-      const selected = params.options.filter(o => o.optionId === outcome.optionId)
-      const kind = selected.length === 1 && selected[0]?.kind
       if (kind === 'reject_once' || kind === 'reject_always') this.promptRejections.add(params.toolCall.toolCallId)
       else this.promptRejections.delete(params.toolCall.toolCallId)
     }

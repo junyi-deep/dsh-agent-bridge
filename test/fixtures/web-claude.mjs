@@ -23,15 +23,18 @@ if (args[0] === 'auth' && args[1] === 'status') {
 if (!args.includes('--print')) process.exit(1)
 const emit = (value) => console.log(JSON.stringify(value))
 let servers
-let effort = 'medium'
+let effort = 'medium',
+  mode = 'default'
 for await (const line of createInterface({ input: process.stdin })) {
   const { type, request_id, request, session_id } = JSON.parse(line)
   if (type === 'control_request') {
     if (request.subtype === 'mcp_set_servers') servers = request.servers
     if (request.subtype === 'apply_flag_settings') effort = request.settings.effortLevel
+    if (request.subtype === 'set_permission_mode') mode = request.mode
     const response =
       request.subtype === 'initialize'
         ? {
+            current_permission_mode: mode,
             models: [
               {
                 value: 'default',
@@ -43,9 +46,10 @@ for await (const line of createInterface({ input: process.stdin })) {
           }
         : request.subtype === 'get_settings'
           ? { applied: { effort } }
-          : {}
+          : { mode }
     emit({ type: 'control_response', response: { subtype: 'success', request_id, response } })
   } else if (type === 'user') {
+    appendFileSync(new URL('./claude-mode.jsonl', import.meta.url), JSON.stringify(mode) + '\n')
     appendFileSync(new URL('./claude-turns.jsonl', import.meta.url), '1\n')
     appendFileSync(new URL('./effort.jsonl', import.meta.url), JSON.stringify(effort) + '\n')
     assert.equal(

@@ -24,6 +24,13 @@ const currentState = (value) => {
   if (['error', 'refusal', 'max_tokens', 'max_turn_requests'].includes(value.stopReason)) return 'failed'
   return 'interrupted'
 }
+function settleTools(row) {
+  row.trace?.settle()
+  for (const message of row.messages.values()) {
+    if (message.role === 'tool' && (!message.status || ['pending', 'in_progress'].includes(message.status)))
+      message.status = 'unknown'
+  }
+}
 function append(row, block) {
   if (row.full) return
   const next = row.text + text(block)
@@ -140,22 +147,26 @@ export class ChildSessions {
   close(connection) {
     if (connection !== this.connection) return
     this.connection = undefined
+    this.traceChild = undefined
     this.late = undefined
     for (const row of this.rows.values()) {
       row.lifetime.abort()
+      settleTools(row)
       if (active.has(row.state)) row.state = 'interrupted'
       this.save(row)
     }
     this.rows.clear()
     this.packets.clear()
   }
-  startPrompt(connection, root, anchor) {
+  startPrompt(connection, root, anchor, traceChild) {
     this.begin(connection, root)
     this.late = undefined
+    this.traceChild = traceChild
     this.prompt = anchor
     for (const row of this.rows.values()) row.snapshots.clear()
   }
   endPrompt() {
+    this.traceChild = undefined
     for (const row of this.rows.values()) {
       row.snapshots.clear()
       this.save(row)
@@ -267,6 +278,7 @@ export class ChildSessions {
         state: 'interrupted',
         messages: new Map(),
         snapshots: new Map(),
+        rejections: new Set(),
         lifetime: new AbortController(),
         cycle: 0,
         pending: 0,
@@ -287,6 +299,8 @@ export class ChildSessions {
       const state = currentState(update.state)
       if (resuming || (active.has(state) && row.lifetime.signal.aborted)) {
         row.cycle++
+        row.rejections.clear()
+        row.trace = undefined
         row.lifetime = new AbortController()
         row.snapshots.clear()
         row.projected = undefined
@@ -299,8 +313,11 @@ export class ChildSessions {
         row.pending = 0
       }
       row.state = replay && active.has(state) ? 'interrupted' : state
+      if (!replay && !row.replay && active.has(row.state))
+        row.trace ??= this.traceChild?.(row.id, row.cycle, row.parent?.id)
       if (terminal.has(row.state)) {
         row.cancelling = false
+        settleTools(row)
         row.lifetime.abort()
       }
     }
@@ -374,10 +391,21 @@ export class ChildSessions {
     if (!row) return
     if (type === 'tool_call' || type === 'tool_call_update') {
       if (!key(update.toolCallId)) return
-      const tool = add(row, 'tool:' + update.toolCallId, 'tool')
+      const tool = add(row, 'tool:' + row.cycle + ':' + update.toolCallId, 'tool')
       tool.text = clean(update.title || update.name || tool.text, 256) || '工具调用'
-      if (['pending', 'in_progress', 'completed', 'failed', 'cancelled'].includes(update.status))
-        tool.status = update.status
+      const outcome = row.rejections.has(update.toolCallId) ? 'rejected' : update._meta?.['dsh/outcome']
+      const next = update.status === 'failed' && ['rejected', 'cancelled', 'unknown'].includes(outcome)
+        ? outcome : update.status
+      const known = ['pending', 'in_progress', 'completed', 'failed', 'cancelled', 'rejected', 'unknown']
+      const correction = tool.status === 'unknown' &&
+        (['completed', 'rejected', 'cancelled'].includes(next) || (next === 'failed' && update.rawOutput != null))
+      if (known.includes(next) && (!tool.status || ['pending', 'in_progress'].includes(tool.status) || correction))
+        tool.status = next
+      if (!replay && !row.replay) {
+        row.trace?.observe({ ...update, sessionUpdate: 'tool_call', status: tool.status },
+          update._meta?.is_mcp_tool_call || update.name?.startsWith('mcp__') ? {} : undefined)
+        if (terminal.has(row.state)) this.save(row)
+      }
     } else if (type === 'agent_message_chunk' || type === 'user_message_chunk') {
       const role = type === 'user_message_chunk' ? 'user' : 'assistant'
       const entry = add(row, role + ':' + row.cycle + ':' + (update.messageId ?? ''), role)

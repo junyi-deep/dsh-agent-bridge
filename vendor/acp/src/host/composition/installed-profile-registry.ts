@@ -1305,7 +1305,8 @@ export async function installInstalledProfileRegistry(
     for (const id of ids) if (JSON.stringify(agents[id]) === JSON.stringify(snapshot[id])) snapshot[id] = agents[id]!
     agents = snapshot
     onSettingsChange()
-    const reviewEnabled = config.aiApproval.get()
+    // A legacy enabled flag alone does not authorize a recipient.
+    const reviewEnabled = config.aiApproval.get() && !!config.reviewSelection?.get()
     // A running review without an explicit high-risk preference predates automatic denials.
     const highRiskAction = config.highRiskAction?.get() ?? 'ask'
     reviewIntents.setEnabled(reviewEnabled)

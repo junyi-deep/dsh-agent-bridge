@@ -1,3 +1,5 @@
+import { permissionService, savedAccess } from './kernel-permissions.ts'
+import type { PermissionRequest } from '../shared/kernel-permissions.ts'
 import { ContextBudgets } from './context-budget.ts'
 import { budgetThreshold } from '../shared/bridge-session.ts'
 import type { KernelManager } from './manager.ts'
@@ -78,6 +80,10 @@ class BridgeService extends TypertRemoteService {
       throw new RemoteError('gateway/invocation-unavailable', 'Workspace owner required', {
         endpoint: namespace,
       })
+  }
+  async permissions(request: PermissionRequest) {
+    this.owner()
+    return this.ctx.agentBridgePermissions.request(request)
   }
   async session(request: SessionRequest): Promise<SessionView | null> {
     this.owner()
@@ -292,6 +298,17 @@ export async function apply(ctx: Context, config: BridgeConfig) {
     if (row) await activate(ctx, row)
   }
   ctx.effect(() => () => manager.dispose())
+  const accessStore = await ctx.storageDomain.open(
+    defineDomain({
+      name: 'agent_bridge_permissions',
+      version: 1,
+      tables: { choices: domainTable<string, typeof savedAccess._output>(savedAccess) },
+    }),
+  )
+  ctx.effect(() => () => {
+    void accessStore.close()
+  })
+  ctx.provide('agentBridgePermissions', permissionService(ctx, accessStore.table('choices')))
   ctx.provide('agentBridgeResources', new BridgeResources(ctx))
   ctx.inject(['subprocess', 'dshHomePath', 'attachments'] as never[], async (scope) => {
     await applyAdapter(scope, config, profiles)

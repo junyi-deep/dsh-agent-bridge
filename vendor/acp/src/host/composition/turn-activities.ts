@@ -36,7 +36,10 @@ type Observation = { anchor: string; seq: number }
 export type ApprovalFailure = { kind: 'denied' } | { kind: 'usageLimit'; retryAt: string | undefined }
 
 interface TurnActivityHost {
-  toolPrompt?: { observe(update: Record<string, unknown>, mcp?: McpObservation): void } | undefined
+  toolPrompt?: {
+    observe(update: Record<string, unknown>, mcp?: McpObservation): void
+    link(id: string): string | undefined
+  } | undefined
   sessionId: string
   profile: AcpStubAgentConfig
   profileKind: string
@@ -147,6 +150,7 @@ export function turnActivities(host: TurnActivityHost) {
     }
     const fallbackAnchor = activityOwner.anchor
     const stableActivityId = `${fallbackAnchor}:${activity.activityId}`
+    const rawDetailRef = activity.kind === 'tool' ? host.toolPrompt?.link(activity.activityId.slice('tool:'.length)) : undefined
     const rawPosition = activityPositions.get(activity.activityId)
     const position = rawPosition === undefined ? undefined : Math.max(0, rawPosition - activityOwner.offset)
     activityWriteTail = activityWriteTail.then(async () => {
@@ -166,6 +170,7 @@ export function turnActivities(host: TurnActivityHost) {
           status: activity.status,
           presentation: activity.presentation,
           ...(activity.rawDetail === undefined ? {} : { rawDetail: activity.rawDetail }),
+          ...(rawDetailRef === undefined ? {} : { rawDetailRef }),
         })
       } catch {
         // Activity detail is a presentation aid. A malformed/overlarge

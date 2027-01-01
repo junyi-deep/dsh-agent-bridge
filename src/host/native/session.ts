@@ -6,10 +6,11 @@ import type {
   SessionConfigOption,
   SessionUpdate,
   ToolCall,
+  PermissionOption,
   AvailableCommand,
 } from '@agentclientprotocol/sdk/unstable'
-import { failed, identifier, invalid, type NativeProcess, type Packet } from './transport.ts'
-import type { NativeLaunch as Launch } from '#bridge-acp'
+import { failed, identifier, invalid, items, type NativeProcess, type Packet } from './transport.ts'
+import type { NativeAccess, NativeEvidence, NativeLaunch as Launch } from '#bridge-acp'
 
 export type Model = { name: string; value: string; efforts?: string[]; defaultEffort?: string }
 
@@ -60,6 +61,24 @@ export abstract class NativeSession {
   protected childIds = new Set<string>()
   constructor(protected launch: Launch) {}
   abstract ready(): Promise<void>
+  protected actual: NativeAccess = {}
+  protected identity?: string
+  nativePermissions(): NativeEvidence {
+    return { actual: { ...this.actual }, identity: this.identity }
+  }
+  protected async setPermissions(_choice: NativeAccess) {
+    throw invalid()
+  }
+  async applyNativePermissions(choice: NativeAccess) {
+    if (this.busy || this.turn || this.closed) throw invalid()
+    this.busy = true
+    try {
+      await this.setPermissions(choice)
+      return this.nativePermissions()
+    } finally {
+      this.busy = false
+    }
+  }
   protected abstract start(blocks: ContentBlock[]): Promise<void>
   abstract cancel(id: string): Promise<void>
   protected async selectModel(model: Model) {
@@ -188,30 +207,107 @@ export abstract class NativeSession {
   owns(id: string) {
     return this.id === id || this.childIds.has(id)
   }
+  protected translate(zh: string, en: string) {
+    return this.launch.zh ? zh : en
+  }
+  protected async questions(
+    sessionId: string,
+    id: string,
+    kernel: 'Claude Code' | 'Codex',
+    questions: Packet[],
+    cancel: AbortSignal,
+  ) {
+    const properties: Packet = {}
+    const required: string[] = []
+    for (const [i, q] of questions.entries()) {
+      const key = 'q' + i
+      const options = items(q.options).map(({ label, description }) => ({
+        const: label,
+        title: label,
+        description,
+      }))
+      if (!options.length) {
+        properties[key] = { type: 'string', title: q.question }
+      } else {
+        properties[key] = q.multiSelect
+          ? { type: 'array', title: q.question, items: { type: 'string', anyOf: options }, minItems: 1 }
+          : { type: 'string', title: q.question, oneOf: options }
+        if (kernel === 'Claude Code' || q.isOther) {
+          properties[key + '_custom'] = { type: 'string' }
+          continue
+        }
+      }
+      required.push(key)
+    }
+    const result = await this.ask(
+      sessionId,
+      id,
+      kernel,
+      { type: 'object', properties, required },
+      cancel,
+      true,
+    )
+    if (!result) return
+    const answers: string[][] = []
+    for (const [i, q] of questions.entries()) {
+      const value = result['q' + i]
+      const list: unknown[] = Array.isArray(value) ? value : value === undefined ? [] : [value]
+      const choices = items(q.options)
+      const answer: string[] = []
+      for (const item of list) {
+        if (
+          typeof item !== 'string' ||
+          !item.trim() ||
+          (choices.length && !choices.some((o) => o.label === item))
+        )
+          return
+        answer.push(item)
+      }
+      const custom = result['q' + i + '_custom']
+      if (typeof custom === 'string' && custom.trim() && (kernel === 'Claude Code' || q.isOther))
+        answer.push(custom)
+      if (!answer.length || (!q.multiSelect && answer.length > 1)) return
+      answers.push(answer)
+    }
+    return answers
+  }
   protected async allow(toolCall: ToolCall, sessionId: string, cancel?: AbortSignal) {
+    return (
+      (await this.decide(
+        toolCall,
+        sessionId,
+        [
+          { optionId: 'yes', kind: 'allow_once', name: this.translate('仅允许一次', 'Allow once') },
+          { optionId: 'no', kind: 'reject_once', name: this.translate('拒绝', 'Deny') },
+        ],
+        cancel,
+      )) === 'yes'
+    )
+  }
+  protected async decide(
+    toolCall: ToolCall,
+    sessionId: string,
+    options: PermissionOption[],
+    cancel?: AbortSignal,
+  ) {
     const turn = this.turn
-    if (!turn || !this.owns(sessionId) || turn.controller.signal.aborted) return false
+    if (!turn || !this.owns(sessionId) || turn.controller.signal.aborted || cancel?.aborted) return
     try {
       const result = await this.launch.permission(
-        {
-          sessionId,
-          toolCall,
-          options: [
-            { optionId: 'yes', kind: 'allow_once', name: 'Allow once' },
-            { optionId: 'no', kind: 'reject_once', name: 'Deny' },
-          ],
-        },
+        { sessionId, toolCall, options },
         cancel ? AbortSignal.any([turn.controller.signal, cancel]) : turn.controller.signal,
       )
-      return (
+      if (
         this.turn === turn &&
         !cancel?.aborted &&
         !turn.controller.signal.aborted &&
-        result.outcome.outcome === 'selected' &&
-        result.outcome.optionId === 'yes'
-      )
+        result.outcome.outcome === 'selected'
+      ) {
+        const selected = result.outcome.optionId
+        if (options.some((option) => option.optionId === selected)) return selected
+      }
     } catch {
-      return false
+      // A withdrawn or invalid reply does not authorize execution.
     }
   }
   protected async ask(
@@ -220,6 +316,7 @@ export abstract class NativeSession {
     message: string,
     schema: Packet,
     cancel?: AbortSignal,
+    question = false,
   ) {
     const turn = this.turn
     if (!turn || !this.owns(sessionId) || turn.controller.signal.aborted) return
@@ -231,6 +328,7 @@ export abstract class NativeSession {
           toolCallId,
           message,
           requestedSchema: schema,
+          ...(question && { _meta: { 'dsh/nativeQuestion': true } }),
         },
         cancel ? AbortSignal.any([turn.controller.signal, cancel]) : turn.controller.signal,
       )
