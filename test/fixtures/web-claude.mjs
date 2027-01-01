@@ -1,4 +1,4 @@
-// Synthetic Stream JSON peer. No shell invocation or model connection.
+// Synthetic Stream JSON peer. No model connection. The default Web run uses no shell.
 // Exercise one real, read-only DSH tool over the current prompt's MCP lease.
 import assert from 'node:assert/strict'
 import { appendFileSync } from 'node:fs'
@@ -26,7 +26,7 @@ let servers
 let effort = 'medium',
   mode = 'default'
 for await (const line of createInterface({ input: process.stdin })) {
-  const { type, request_id, request, session_id } = JSON.parse(line)
+  const { type, request_id, request, session_id, message } = JSON.parse(line)
   if (type === 'control_request') {
     if (request.subtype === 'mcp_set_servers') servers = request.servers
     if (request.subtype === 'apply_flag_settings') effort = request.settings.effortLevel
@@ -58,6 +58,11 @@ for await (const line of createInterface({ input: process.stdin })) {
     )
     const send = (type, block, extra) =>
       emit({ type, session_id, message: { role: type, content: [block] }, ...extra })
+    if (args.includes('--downstream-probe')) {
+      const { exercise } = await import('./downstream-claude.mjs')
+      await exercise({ send, emit, message, session_id, servers })
+      continue
+    }
     send('assistant', { type: 'tool_use', name: 'Bash', id: 'shell', input: { command: 'false' } })
     send('user', { type: 'tool_result', tool_use_id: 'shell', is_error: true, content: 'exit 1' })
 
