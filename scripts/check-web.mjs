@@ -242,7 +242,7 @@ async function start(keepBrowser = false) {
       page = browser.pages()[0] ?? (await browser.newPage())
     } else {
       browser = await chromium.launch(launch)
-      page = await browser.newPage(context)
+      page = await (await browser.newContext(context)).newPage()
     }
     page.on('pageerror', (e) => errors.push(e.name))
     page.on('console', (event) => {
@@ -1093,6 +1093,22 @@ validation: try {
       const delivery = page.getByRole('dialog', { name: '消息投递' })
       await delivery.getByText(/不会撤销/).waitFor()
       assert.equal(requests().length, 2)
+      // DSH keeps a message's ID when editing its text. A confirmation
+      // must expire even when another tab leaves the queue count unchanged.
+      await delivery.getByRole('button', { name: /清空队列/ }).click()
+      await delivery.getByRole('button', { name: /确认清空/ }).waitFor()
+      const other = await page.context().newPage()
+      await other.goto(page.url())
+      const dock = other.locator('[data-queue-dock]')
+      await dock.getByRole('button', { expanded: false }).click({ timeout: 6000 })
+      const queued = dock.getByRole('listitem').filter({ hasText: 'web-pending' })
+      await queued.hover()
+      await queued.getByRole('button', { name: '编辑排队消息' }).click()
+      await dock.getByRole('textbox').fill('web-pending-edited')
+      await dock.getByRole('button', { name: '保存排队消息' }).click()
+      await dock.getByText('web-pending-edited', { exact: true }).waitFor()
+      await delivery.getByRole('button', { name: /清空队列.*2/ }).waitFor({ timeout: 4500 })
+      await other.close()
       await button('继续队列').click()
       await page
         .getByText(/^Web-reply-/)
@@ -1113,7 +1129,7 @@ validation: try {
       assert.equal(requests()[2].account, first.account)
       if (applyRestriction) assert.equal(requests()[2].sandbox.type, 'readOnly')
       assert.equal(requests()[2].model, first.model)
-      assert.match(JSON.stringify(requests()[2].input), /web-pending/)
+      assert.match(JSON.stringify(requests()[2].input), /web-pending-edited/)
       await page.reload()
       await sessionReady()
       await button('引用会话与查看时间线').click()

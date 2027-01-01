@@ -314,9 +314,14 @@ export class Threads {
       this.reviewed.set(agent, review)
       return { ok: true, note: '已复核。可以继续队列或发送新消息。' }
     }
-    const waiting = agent.inbox.nextTurn.filter((m) => requestOf(m)).map((m) => m.id)
+    const pending = agent.inbox.nextTurn.filter((m) => requestOf(m))
+    const waiting = pending.map((m) => m.id)
+    // A DSH edit replaces content without changing the message ID.
+    const queueRevision = createHash('sha256')
+      .update(JSON.stringify([sid, pending.map((m) => [m.id, requestOf(m), m.content])]))
+      .digest('hex')
     if (review && this.reviewed.get(agent) !== review)
-      return { ok: true, waiting, review, note: '上次请求结果未确认。请先检查轨迹和原线程，避免重复执行。' }
+      return { ok: true, waiting, queueRevision, review, note: '上次请求结果未确认。请先检查轨迹和原线程，避免重复执行。' }
     const runtime = this.ctx.get('agentBridgeRuntime', false)?.read(sid, provider)
     const paused = agent.status === 'idle' && waiting.length > 0
     const state = runtime?.turn
@@ -335,7 +340,7 @@ export class Threads {
                   ? '等待内核确认。'
                   : ''
     const queue = waiting.length ? (paused ? '队列暂停' : '已排队') + ' · ' + waiting.length : ''
-    return { ok: true, note: status + queue, waiting }
+    return { ok: true, note: status + queue, waiting, queueRevision, deliveryState: state }
   }
 
   private pins = new Map<string, Delivery>()

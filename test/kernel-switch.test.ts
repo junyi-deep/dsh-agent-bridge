@@ -1858,6 +1858,13 @@ test('DSH queue and kernel receipt are separate, and Stop leaves pending user me
   assert.deepEqual(result.waiting, [queued.id])
   assert.equal((await a.request('admit', { rpcId: 'new' })).ok, false)
   assert.deepEqual(f.inbox.nextTurn, [queued])
+  assert.equal(result.deliveryState, 'cancelled')
+  assert.ok(result.queueRevision)
+  assert.equal((await a.request('delivery')).queueRevision, result.queueRevision)
+  f.inbox.nextTurn[0] = { ...queued, content: [{ type: 'text', text: 'different' }] }
+  assert.notEqual((await a.request('delivery')).queueRevision, result.queueRevision)
+  f.inbox.nextTurn[0] = { ...queued, id: 'replacement' as typeof queued.id }
+  assert.notEqual((await a.request('delivery')).queueRevision, result.queueRevision)
 })
 
 test('merged inputs cannot consume a one-time transfer or bypass the owner grant', async (t) => {

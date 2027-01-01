@@ -134,6 +134,8 @@ export const threadsResult = z.object({
   mode,
   review: revision.optional(),
   waiting: z.array(id).optional(),
+  queueRevision: revision.optional(),
+  deliveryState: z.enum(['idle', 'running', 'stopping', 'cancelled', 'finished', 'unknown']).optional(),
   ok: z.boolean(),
   grants: z.array(z.object({ key: revision, source: identity, target: identity })).optional(),
   account: z.object({ source: identity, target: identity.optional() }).optional(),
