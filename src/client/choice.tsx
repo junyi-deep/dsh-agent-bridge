@@ -28,6 +28,7 @@ interface Props {
   defaultValue?: string
   name?: string
   disabled?: boolean
+  disabledReason?: string
   required?: boolean
   title?: string
   placeholder?: string
@@ -45,6 +46,7 @@ export function Choice({
   defaultValue,
   name,
   disabled,
+  disabledReason,
   required,
   title,
   placeholder,
@@ -88,8 +90,11 @@ export function Choice({
     )
   const option = (x: Option) => ({
     ...x,
+    // Keep disabled rows in DSH's arrow-key walk. They are inert both here
+    // and in onSelect, including Enter from a focused search field.
+    disabled: false,
     label: (
-      <MenuCaption label={x.label} hint={label + ' · ' + x.label}>
+      <MenuCaption label={x.label} hint={label + ' · ' + x.label} disabled={x.disabled}>
         {grouped ? <span className="sab-model-name">{x.caption ?? x.label}</span> : render(x)}
         {x.detail && <small>{x.detail}</small>}
       </MenuCaption>
@@ -105,6 +110,7 @@ export function Choice({
         return [
           {
             id,
+            disabled: false,
             label: (
               <MenuCaption label={hint} hint={hint} expanded={expanded}>
                 <AgentIcon agent={engine(provider)} />
@@ -146,6 +152,7 @@ export function Choice({
         selectedId={selected?.id}
         onClose={close}
         onSelect={(next) => {
+          if (items.some((x) => x.id === next && x.disabled)) return
           if (groups.some((g) => g.id === next)) {
             setToggled((prev) => {
               const updated = new Set(prev)
@@ -169,6 +176,7 @@ export function Choice({
             aria-expanded={open && !disabled && !!items.length}
             title={title || label + ' · ' + caption}
             disabled={disabled || !items.length}
+            disabledReason={disabledReason || (!items.length ? caption : undefined)}
             data-missing={required && !disabled && !selected ? '' : undefined}
             onClick={() => (open ? close() : setOpen(true))}
             onKeyDown={(e) => {
@@ -201,16 +209,24 @@ export function MenuCaption({
   label,
   children,
   expanded,
+  disabled,
   clear,
 }: {
   hint: string
   label: string
   children: React.ReactNode
   expanded?: boolean
+  disabled?: boolean
   clear?: string
 }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [bounds, set] = useState<DOMRect>()
+  useLayoutEffect(() => {
+    if (!disabled) return
+    const row = ref.current?.closest('button')
+    row?.setAttribute('aria-disabled', 'true')
+    return () => row?.removeAttribute('aria-disabled')
+  }, [disabled])
   useLayoutEffect(() => {
     if (expanded === undefined) return
     const row = ref.current?.closest('button')

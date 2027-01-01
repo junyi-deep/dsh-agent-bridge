@@ -515,6 +515,184 @@ validation: try {
     const codexRow = () => page.locator('[data-kernel="codex"]')
     await codexRow().getByText('已登录', { exact: true }).waitFor()
     await codexRow().getByRole('button', { name: 'Codex', exact: true }).click()
+    if (process.argv.includes('--interaction')) {
+      const historyDir = join(home, '.claude/projects/web')
+      mkdirSync(historyDir, { recursive: true })
+      writeFileSync(
+        join(historyDir, 'search-test.jsonl'),
+        JSON.stringify({
+          type: 'user',
+          cwd: workspace,
+          sessionId: 'search-test',
+          message: { role: 'user', content: 'search test' },
+        }) + '\n',
+      )
+      const panel = settingsDialog()
+      const history = panel.getByRole('tab', { name: '历史会话' })
+      const settingsTab = panel.getByRole('tab', { name: '内核设置' })
+      const kernel = panel.getByRole('button', { name: /^新会话默认内核/ })
+      await panel.getByRole('button', { name: /^新会话默认内核/, disabled: false }).waitFor()
+      const saved = await kernel.getAttribute('aria-label')
+      const save = button('保存')
+      assert(await save.isDisabled())
+      await page.keyboard.press('Tab')
+      await save.focus()
+      assert(await save.evaluate((el) => el === document.activeElement))
+      await tip('请选择可用的内核和模型')
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Space')
+      assert(await save.isDisabled())
+      await kernel.click()
+      const choices = page.getByRole('menuitem')
+      await choices
+        .filter({ hasText: saved.includes('Codex') ? 'Claude Code' : 'Codex' })
+        .first()
+        .click()
+      const draft = await kernel.getAttribute('aria-label')
+      assert.notEqual(saved, draft)
+      const diagnostic = codexRow().getByText('诊断摘要', { exact: true })
+      await diagnostic.hover({ timeout: 3000 })
+      await tip('诊断摘要')
+      await diagnostic.click()
+      const preview = codexRow().locator('details[open] pre')
+      assert.match(await preview.innerText(), /Codex/)
+      assert.doesNotMatch(await preview.innerText(), /\/Users|\/tmp|\.dsh|acp-|Bearer/)
+      await button('复制诊断摘要').hover()
+      await tip('只复制上方内容')
+      await button('添加账号').click()
+      const name = page.getByLabel('账号名称', { exact: true })
+      await name.fill('Local draft')
+      const light = await kernel.evaluate((el) => getComputedStyle(el).color)
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await page.waitForFunction(
+        (color) => {
+          const el = document.querySelector('.sab-defaults button')
+          return el && getComputedStyle(el).color !== color
+        },
+        light,
+        { timeout: 3500 },
+      )
+      assert(await name.evaluate((el) => document.activeElement === el))
+      await page.emulateMedia({ colorScheme: 'light' })
+      await history.click()
+      const query = panel.getByLabel('搜索本机历史')
+      await query.fill('search test')
+      await settingsTab.click()
+      await kernel.waitFor()
+      assert.equal(await kernel.getAttribute('aria-label'), draft)
+      assert.equal(await name.inputValue(), 'Local draft')
+      await panel.getByText('未保存', { exact: true }).waitFor()
+      await history.click()
+      assert.equal(await query.inputValue(), 'search test')
+      const item = panel.getByRole('button', { name: /Claude Code · search test/ })
+      await item.click()
+      await button('返回历史搜索结果').waitFor()
+      await page.keyboard.press('Escape')
+      await item.waitFor({ timeout: 2500 })
+      assert(await item.evaluate((el) => el === document.activeElement))
+      await closeSettings()
+      await openKernels()
+      await codexRow().getByText('已登录', { exact: true }).waitFor()
+      await panel.getByRole('button', { name: saved, exact: true }).waitFor()
+      assert.equal(requests().length, 0)
+      assert.deepEqual(errors, [])
+      console.log('Settings drafts and history filters survived tabs and reset on close.')
+      await kernel.click()
+      await choices.filter({ hasText: 'Codex' }).first().click()
+      const model = panel.getByRole('button', { name: /^默认模型/ })
+      await model.click()
+      await choices.filter({ hasText: 'web-probe' }).first().click()
+      await save.click()
+      await panel.getByText('已保存新会话默认内核和模型', { exact: true }).waitFor()
+      await closeSettings()
+      await openKernels()
+      await panel.getByRole('button', { name: /^默认模型，web-probe/ }).waitFor()
+      assert((await kernel.getAttribute('aria-label')).includes('Codex'))
+      await closeSettings()
+      await button('新建会话').click()
+      const menu = await openModels()
+      const search = menu.getByRole('searchbox')
+      await search.focus()
+      await page.mouse.move(1, 1)
+      await page.keyboard.press('ArrowDown')
+      const active = await search.getAttribute('aria-activedescendant')
+      assert(active)
+      const row = menu.locator('[id="' + active + '"]')
+      const caption = await row.innerText()
+      await tip(caption)
+      const hover = menu.getByRole('menuitemradio').filter({ hasNotText: caption }).first()
+      await hover.hover()
+      await tip(await hover.innerText())
+      await page.mouse.move(1, 1)
+      await page.keyboard.press('ArrowUp')
+      assert(await search.evaluate((el) => el === document.activeElement))
+      await search.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+      assert(await menu.isVisible())
+      await search.dispatchEvent('compositionstart')
+      await search.dispatchEvent('compositionend')
+      await search.dispatchEvent('keydown', { key: 'Enter', keyCode: 229 })
+      await search.dispatchEvent('keyup', { key: 'Enter' })
+      assert(await search.isVisible(), 'IME commit must not select a model')
+      await search.fill('web')
+      const clear = search.locator('../..').getByRole('button')
+      await clear.focus()
+      await tip(await clear.getAttribute('aria-label'))
+      await search.focus()
+      await clear.hover()
+      await tip(await clear.getAttribute('aria-label'))
+      await clear.click()
+      assert.equal(await search.inputValue(), '')
+      assert.equal(requests().length, 0)
+      assert.deepEqual(errors, [])
+      console.log('Native model menu active descendant followed keyboard navigation, IME and search clear.')
+      await page.keyboard.press('Escape')
+      if (await menu.isVisible()) await page.keyboard.press('Escape')
+      await menu.waitFor({ state: 'hidden' })
+      const device = await page.context().newCDPSession(page)
+      // Exercise the CSS viewport and device scale of 150% zoom without
+      // changing the user's Chrome profile.
+      await device.send('Emulation.setDeviceMetricsOverride', {
+        width: 800,
+        height: 544,
+        deviceScaleFactor: 1.5,
+        mobile: false,
+      })
+      const link = button('引用会话与查看时间线')
+      await link.hover()
+      await tip('引用会话与查看时间线')
+      const tooltip = await page
+        .getByRole('tooltip')
+        .filter({ hasText: '引用会话与查看时间线' })
+        .first()
+        .boundingBox()
+      assert(
+        tooltip &&
+          tooltip.x >= 0 &&
+          tooltip.y >= 0 &&
+          tooltip.x + tooltip.width <= 800 &&
+          tooltip.y + tooltip.height <= 544,
+      )
+      await device.send('Emulation.clearDeviceMetricsOverride')
+      await page.setViewportSize({ width: 390, height: 740 })
+      await device.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+      await link.waitFor({ timeout: 3000 })
+      const hit = await link.boundingBox()
+      assert(hit && hit.height >= 40 && hit.width >= 40, JSON.stringify(hit))
+      await device.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: hit.x + hit.width / 2, y: hit.y + hit.height / 2 }],
+      })
+      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      const details = page.getByRole('dialog', { name: '引用会话', exact: true })
+      await details.waitFor({ timeout: 3000 })
+      const rect = await details.boundingBox()
+      assert(rect && rect.x >= 0 && rect.x + rect.width <= 390)
+      await page.keyboard.press('Escape')
+      await details.waitFor({ state: 'hidden' })
+      assert(await link.evaluate((el) => document.activeElement === el))
+      console.log('Narrow touch targets, panel bounds and keyboard focus return verified.')
+      break validation
+    }
     const activeAccount = async (label) => {
       await codexRow()
         .getByText('当前账号 · ' + label, { exact: true })

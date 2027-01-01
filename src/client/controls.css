@@ -56,10 +56,10 @@
 .sab :is(button, summary, .sab-check) {
   cursor: pointer;
 }
-.sab :is(input, textarea):disabled {
+.sab :is(input, textarea):is(:disabled, [aria-disabled='true']) {
   background: var(--canvas);
 }
-.sab :disabled {
+.sab :is(:disabled, [aria-disabled='true']) {
   cursor: default;
   opacity: 0.58;
 }
@@ -76,10 +76,10 @@
   padding: 6px 13px;
   overflow-wrap: anywhere;
 }
-.sab :is(button, summary):not(:disabled):hover {
+.sab :is(button, summary):not(:is(:disabled, [aria-disabled='true'])):hover {
   background-color: var(--hover);
 }
-.sab button:not(:disabled):active {
+.sab button:not(:is(:disabled, [aria-disabled='true'])):active {
   transform: translateY(1px);
 }
 .sab button.main {
@@ -88,14 +88,14 @@
   border-color: transparent;
   padding-inline: 16px;
 }
-.sab button.main:enabled:hover {
+.sab button.main:enabled:not([aria-disabled='true']):hover {
   background: var(--dsw-alias-button-primary-hover, var(--accent));
 }
 .sab button.danger {
   color: var(--danger);
   border-color: transparent;
 }
-.sab button.danger:enabled:hover,
+.sab button.danger:enabled:not([aria-disabled='true']):hover,
 .sab button.main.danger {
   background: var(--danger-soft);
   color: var(--danger);
@@ -248,12 +248,16 @@
 .sab .sab-trigger > .am-agent-icon {
   flex: none;
 }
+.sab-choice-hint,
+.sab-settings-tip {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  max-width: min(300px, calc(100vw - 16px));
+}
 .sab-choice-hint {
   position: fixed;
   z-index: 2147483646;
   pointer-events: none;
-  max-width: min(300px, calc(100vw - 16px));
-  overflow-wrap: anywhere;
   background: var(--dsw-alias-label-primary, CanvasText);
   color: var(--dsw-alias-bg-base, Canvas);
   border-radius: 7px;
@@ -314,7 +318,7 @@
   position: fixed;
   pointer-events: none;
   transform: translateY(-50%);
-  z-index: 999;
+  z-index: 2147483646;
   font-size: 12px;
   color: var(--dsw-alias-bg-base, Canvas);
   background: var(--dsw-alias-label-primary, CanvasText);
@@ -339,6 +343,8 @@
 }
 .sab-home [role='tablist'] {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   border-radius: 10px;
   padding: 3px;
   background: var(--hover);
@@ -474,7 +480,7 @@
     animation: sab-show 150ms var(--ease);
   }
   .sab-home button[aria-busy='true'] svg,
-  .sab-home-actions[aria-busy='true'] > button:disabled svg {
+  .sab-home-actions[aria-busy='true'] > button:is(:disabled, [aria-disabled='true']) svg {
     animation: sab-spin 1s linear infinite;
   }
   .sab-settings-tip {

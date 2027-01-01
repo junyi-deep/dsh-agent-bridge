@@ -511,7 +511,12 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
             aria-label={tr('原生会话')}
             className="sab sab-threads sab-session"
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+              if (
+                e.key === 'Escape' &&
+                !e.defaultPrevented &&
+                !e.nativeEvent.isComposing &&
+                e.keyCode !== 229
+              ) {
                 e.stopPropagation()
                 if (selected) setPoint(undefined)
                 else close()
@@ -647,6 +652,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                               disabled={
                                 saving || (!!n && (!runtime.compact || runtime.sample?.source !== 'reported'))
                               }
+                              disabledReason={!saving ? tr('需要内核支持压缩并报告上下文占用') : undefined}
                               onClick={() => void setBudget(n)}
                             >
                               {n ? n + '%' : tr('关闭')}
@@ -671,6 +677,11 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                                 !!error ||
                                 runtime.compaction === 'running' ||
                                 runtime.compaction === 'unknown'
+                              }
+                              disabledReason={
+                                error || runtime.compaction === 'unknown'
+                                  ? tr('请先核实上次压缩结果')
+                                  : undefined
                               }
                               onClick={() => void perform('compact')}
                             >
@@ -755,6 +766,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                           title={t.latest ? tr('从最新回复派生原生分支') : tr('回到这轮回复并保留原对话')}
                           aria-pressed={t.seq === point?.seq}
                           disabled={saving || active || !!error}
+                          disabledReason={error ? tr('请先刷新记录') : undefined}
                           onClick={() =>
                             setPoint(
                               t.seq === point?.seq ? undefined : { ...t, operation: crypto.randomUUID() },
@@ -781,6 +793,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                   className="main"
                   type="button"
                   disabled={active || saving || !!error}
+                  disabledReason={error ? tr('请先刷新记录') : undefined}
                   onClick={() => void perform('fork')}
                 >
                   {saving ? tr('创建中…') : tr('创建原生分支')}

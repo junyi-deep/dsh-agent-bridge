@@ -753,4 +753,66 @@ export const english = {
   '原线程所在工作区为 {0}。': 'Original workspace · {0}. ',
   '首次发送的接收方为 {0} · {1}。复制只带下方 {2} 条可见文字{3}。':
     'First recipient · {0} · {1}. Copy includes only the following {2} visible messages{3}.',
+  '操作正在进行，请稍候': 'Operation in progress. Please wait.',
+  请先结束当前编辑: 'Finish editing first',
+  当前设置只读: 'Read-only settings',
+  启动配置不可用或含敏感内容: 'Launch settings are unavailable or contain sensitive data',
+  '无法读取模型，请重试或在内核设置中检查登录状态。':
+    'Could not load models. Retry or check sign-in in kernel settings.',
+  请先在侧栏恢复已归档会话: 'Restore the archived session in the sidebar first',
+  请先选择模型: 'Choose a model first',
+  线程正在使用中: 'Thread in use',
+  请先输入搜索内容: 'Enter a search term first',
+  已经是第一页: 'First page reached',
+  已经是最后一页: 'Last page reached',
+  '未能确认切换结果，请核对当前模型及内核连接。':
+    'Switch unconfirmed. Check the current model and kernel connection.',
+  '无法读取模型目录，请检查连接并重新扫描。':
+    'Cannot read the model list. Check the connection and scan again.',
+  请等待当前轮结束: 'Wait for this turn to finish',
+  '已在宿主找到可执行文件。': 'Executable found on the host.',
+  '未找到可执行文件，请确认宿主已安装命令行程序或配置绝对路径。':
+    'Executable missing. Install the CLI on the host or enter an absolute path.',
+  '连接版本不兼容，请核对程序版本后重试。': 'Incompatible connection. Check the program version and retry.',
+  '连接超时，请检查宿主网络后重试。': 'Connection timed out. Check the host network and retry.',
+  '服务商资源不足，请核对账号额度后重试。':
+    'Provider resources exhausted. Check your account quota and retry.',
+  '未能建立会话，请检查登录状态后重试。': 'Could not start a session. Check sign-in and retry.',
+  '内核未能连接，请检查命令和网络后重试。':
+    'Could not connect to the kernel. Check the command and network and retry.',
+  已经是第一条回执: 'First receipt reached',
+  已经是最后一条回执: 'Last receipt reached',
+  请先切换默认账号: 'Switch the default account first',
+  '上次更改结果未知，请先重新获取管理状态。':
+    'The last change is unconfirmed. Refresh the management status first.',
+  自定义程序: 'Custom program',
+  '{0} · 未收到操作回执，请核对当前状态后再操作。':
+    '{0} · No confirmation received. Check the current status before trying again.',
+  需要内核支持压缩并报告上下文占用: 'The kernel must support compaction and report context usage',
+  请先核实上次压缩结果: 'Check the last compaction result first',
+  请先刷新记录: 'Refresh the history first',
+  请先重新读取新会话默认值: 'Reload the defaults for new sessions first',
+  '正在读取或保存，请稍候': 'Loading or saving. Please wait.',
+  请选择可用的内核和模型: 'Choose an available kernel and model',
+  没有未保存的更改: 'No unsaved changes',
+  '新会话默认值保存结果未知。请先核对，暂勿重复保存。':
+    'Save unconfirmed. Check the defaults for new sessions before saving again.',
+  '只读取当前设置，不会重复保存': 'Reload current settings without saving again',
+  重新读取: 'Reload',
+  '新会话默认值与所选不同。请核对模型可用性和设置权限后重试。':
+    'New session defaults differ from your selection. Check model availability and settings access before retrying.',
+  未保存: 'Unsaved',
+  已保存新会话默认内核和模型: 'Default kernel and model saved for new sessions',
+  '{0}{1} 的连接诊断': '{0} connection diagnostics for {1}',
+  尚未核实分支位置: 'Branch point unconfirmed',
+  请等待当前操作完成: 'Wait for the current operation to finish',
+  会话还没有可供引用的消息: 'No messages to reference yet',
+  当前会话暂无可用记录: 'No entries available in this session',
+  请先发送消息: 'Send a message first',
+  诊断摘要: 'Diagnostic summary',
+  '只复制上方内容，不含路径、账号名称或原始日志':
+    'Copy only the text above. Excludes paths, account names and raw logs.',
+  复制诊断摘要: 'Copy diagnostic summary',
+  已复制: 'Copied',
+  '无法访问剪贴板，请手动选择上方文字复制。': 'Clipboard unavailable. Select and copy the text above.',
 } as const

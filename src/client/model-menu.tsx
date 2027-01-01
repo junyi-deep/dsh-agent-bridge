@@ -1,5 +1,7 @@
+import { menuFailures } from './model-warnings.ts'
 import { managedCaption } from './effort-labels.ts'
 import { useText } from './i18n.tsx'
+import { useCompositionGuard } from './composition.ts'
 import type { ModelSelectInjected } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { useEffect, useLayoutEffect, useMemo } from 'react'
 import type { MainModelMenuProps } from '../../vendor/acp/src/client/ui/main-model-menu.ts'
@@ -48,6 +50,7 @@ export function MainModelMenu({
   refresh(): Promise<void> | undefined
 }) {
   const tr = useText()
+  const composition = useCompositionGuard()
   const menu = menuFor(picker.directory)
   useLayoutEffect(() => {
     menu.mounted.publish(menu.mounted.read() + 1)
@@ -106,7 +109,9 @@ export function MainModelMenu({
             established ? state.current?.model : undefined,
             tr,
           )
-          display = groups === state.groups ? state : { ...state, groups }
+          const failures = menuFailures(state.failures, known, tr.locale)
+          display =
+            groups === state.groups && failures === state.failures ? state : { ...state, groups, failures }
           previous = state
         }
         return display
@@ -138,6 +143,8 @@ export function MainModelMenu({
       },
     },
     (key) => {
+      if (key !== 'effort.providerDefault' && key !== 'trigger.fallback' && key !== 'trigger.selectAria')
+        return
       const state = directory.getSnapshot()
       if (!state.current || !known?.has(state.current.provider)) return
       if (key === 'effort.providerDefault' && tr.zh) return tr('默认')
@@ -158,9 +165,11 @@ export function MainModelMenu({
   return (
     <span
       style={{ display: 'contents' }}
+      {...composition}
       onClickCapture={(e) => pin(e.target)}
       onKeyDownCapture={(e) => {
-        if (!e.nativeEvent.isComposing) pin(e.target, e.key, e.shiftKey)
+        composition.onKeyDownCapture?.(e)
+        if (!e.isPropagationStopped()) pin(e.target, e.key, e.shiftKey)
       }}
     >
       {control}

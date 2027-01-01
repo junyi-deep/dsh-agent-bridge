@@ -514,7 +514,13 @@ export function ThreadPicker({
             aria-label={title}
             ref={card}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && !e.nativeEvent.isComposing && !saving) {
+              if (
+                e.key === 'Escape' &&
+                !e.defaultPrevented &&
+                !e.nativeEvent.isComposing &&
+                e.keyCode !== 229 &&
+                !saving
+              ) {
                 e.stopPropagation()
                 if (preview) setPreview(undefined)
                 else close()
@@ -656,6 +662,7 @@ export function ThreadPicker({
                     }
                     className={destination || branchPlan?.native ? undefined : 'main'}
                     disabled={locked || saving || !branchPlan}
+                    disabledReason={!branchPlan ? tr('尚未核实分支位置') : tr('请等待当前操作完成')}
                     onClick={() => void branch()}
                   >
                     {share ? tr('创建摘录分支') : tr('创建无历史分支')}
@@ -797,6 +804,7 @@ export function ThreadPicker({
                                 name="link"
                                 label={tr('处理时引用最新快照 · {0} · {1}', row.workspace, row.title)}
                                 disabled={row.blank}
+                                disabledReason={tr('会话还没有可供引用的消息')}
                                 onClick={() => insert(row)}
                               />
                               <IconAction
@@ -954,6 +962,7 @@ export function ThreadPicker({
                     <Action
                       title={tr('按先后顺序阅读当前会话与接续来源')}
                       disabled={!rows.some((r) => r.id === sid && (!r.blank || r.link))}
+                      disabledReason={tr('当前会话暂无可用记录')}
                       onClick={() => {
                         setCombined(true)
                         setPreview(rows.find((r) => r.id === sid))
@@ -964,6 +973,7 @@ export function ThreadPicker({
                     <Action
                       title={tr('从当前会话最新可见消息创建独立分支')}
                       disabled={locked || blank}
+                      disabledReason={blank ? tr('请先发送消息') : tr('请等待当前轮结束')}
                       onClick={() => setMode('branch')}
                     >
                       {tr('从这里创建分支')}

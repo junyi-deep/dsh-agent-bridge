@@ -176,7 +176,7 @@ export function KernelPicker({
       const managed = isBridgeProvider(target.provider) || isBridgeProvider(current)
       if (managed && !acp) throw Error()
       const reply = managed ? await acp!.selectBlankSessionModel(sid, target) : await directory.select(target)
-      if (!reply.ok) setError(reply.error?.message || '切换失败，请检查内核连接')
+      if (!reply.ok) setError('未能确认切换结果，请核对当前模型及内核连接。')
       return reply.ok
     } catch {
       setError('切换失败，请检查内核连接')
@@ -193,10 +193,13 @@ export function KernelPicker({
           ? tr('正在读取本机内核与模型')
           : switching
             ? tr('正在切换模型')
-            : state.error || tr('选择内核与模型 · {0}', selected?.label ?? kernelName(current, undefined, tr))
+            : state.error
+              ? tr('无法读取模型目录，请检查连接并重新扫描。')
+              : tr('选择内核与模型 · {0}', selected?.label ?? kernelName(current, undefined, tr))
       }
       value={currentKey}
       disabled={locked || switching || scanning || !choices.length}
+      disabledReason={locked ? tr('请等待当前轮结束') : undefined}
       placeholder={
         scanning
           ? tr('读取内核中…')
@@ -300,11 +303,7 @@ export function KernelPicker({
           actions={actions}
         />
       )}
-      {error && (
-        <span role="alert" title={tr.message(error)}>
-          {tr.message(error)}
-        </span>
-      )}
+      {error && <span role="alert">{tr.message(error)}</span>}
     </div>
   )
 }

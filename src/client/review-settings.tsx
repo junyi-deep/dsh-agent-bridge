@@ -184,6 +184,15 @@ export function ReviewSettings({
           type="button"
           title={t('保存审查接收方、范围与高风险策略', 'Save recipient, scope and high-risk policy')}
           disabled={disabled || !recipient || !consent}
+          disabledReason={
+            !recipient
+              ? t('请先选择可用的审查模型', 'Select an available reviewer first')
+              : !consent
+                ? t('请先确认授权', 'Confirm consent first')
+                : !writable
+                  ? t('当前设置只读', 'Read-only settings')
+                  : undefined
+          }
           onClick={() => void save(true)}
         >
           {current?.aiApproval ? t('更新审查授权', 'Update consent') : t('启用审查', 'Enable review')}

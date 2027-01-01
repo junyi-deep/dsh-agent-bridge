@@ -33,8 +33,11 @@ const fallback = dictionary(false)
 export function localized(format: (tr: Translator) => string): Localized {
   return { zh: format(chinese), en: format(fallback) }
 }
+export function forLanguage(locale?: string) {
+  return /^zh(?:-|$)/i.test(locale ?? '') ? chinese : fallback
+}
 export function currentText(scope: Context) {
-  return /^zh(?:-|$)/i.test(scope.get('locale', false)?.getLocale().active ?? '') ? chinese : fallback
+  return forLanguage(scope.get('locale', false)?.getLocale().active)
 }
 
 // Subscribe at each slot root, without changing React keys or re-registering

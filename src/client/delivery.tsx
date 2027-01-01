@@ -118,7 +118,12 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
             aria-label={t('消息投递', 'Delivery')}
             className="sab sab-threads sab-transfer"
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
+              if (
+                e.key === 'Escape' &&
+                !e.defaultPrevented &&
+                !e.nativeEvent.isComposing &&
+                e.keyCode !== 229
+              ) {
                 e.stopPropagation()
                 expand(false)
               }
@@ -148,6 +153,9 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
               <>
                 <Action
                   disabled={busy || !!state?.review}
+                  disabledReason={
+                    state?.review ? t('请先复核上次投递', 'Review the last delivery first') : undefined
+                  }
                   title={t('按原顺序继续待发消息', 'Resume in order')}
                   onClick={() => void act('resume')}
                 >

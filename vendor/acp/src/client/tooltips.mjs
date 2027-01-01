@@ -83,7 +83,7 @@ export function mountTooltips(locale) {
   bubble.id = 'sab-acp-tip-' + Math.random().toString(36).slice(2)
   bubble.setAttribute('role', 'tooltip')
   bubble.style.cssText =
-    'position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:5px 9px;border-radius:7px;background:#242427;color:#fff;box-shadow:0 2px 9px #0003;font:500 12px/1.45 system-ui,sans-serif;white-space:normal;overflow-wrap:anywhere'
+    'position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:5px 9px;border-radius:7px;background:var(--dsw-alias-label-primary,CanvasText);color:var(--dsw-alias-bg-base,Canvas);box-shadow:0 2px 9px #0003;font:500 12px/1.45 system-ui,sans-serif;white-space:normal;overflow-wrap:anywhere'
   let current, timer, originalTitle
   function refresh() {
     if (!current?.isConnected) hide()

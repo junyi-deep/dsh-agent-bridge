@@ -231,7 +231,12 @@ export function TransferApproval({ session, remote, onError, locked, zh }: Props
             role="dialog"
             aria-label={tr('交接对话摘录')}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
+              if (
+                e.key === 'Escape' &&
+                !e.defaultPrevented &&
+                !e.nativeEvent.isComposing &&
+                e.keyCode !== 229
+              ) {
                 e.stopPropagation()
                 close()
               }

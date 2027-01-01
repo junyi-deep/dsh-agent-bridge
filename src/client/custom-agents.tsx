@@ -1,4 +1,5 @@
 import { useText } from './i18n.tsx'
+import { DiagnosticSummary } from './diagnostic-summary.tsx'
 import { useState, useSyncExternalStore } from 'react'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { CredentialScanner } from '@deepseek-ai/dsh-util-text-secrets'
@@ -104,6 +105,7 @@ export function CustomAgents({
           type="button"
           title={tr('指定可执行文件和启动参数，接入自定义 ACP 内核')}
           disabled={disabled || !!draft}
+          disabledReason={draft ? tr('请先结束当前编辑') : !writable ? tr('当前设置只读') : undefined}
           onClick={() => begin()}
         >
           <Glyph name="plus" />
@@ -154,6 +156,7 @@ export function CustomAgents({
                   title={agent.disabled ? tr('恢复此程序并检查连接') : tr('暂停此程序并保留会话绑定')}
                   aria-label={(agent.disabled ? tr('启用') : tr('禁用')) + ' ' + agent.name}
                   disabled={disabled || !!draft}
+                  disabledReason={draft ? tr('请先结束当前编辑') : !writable ? tr('当前设置只读') : undefined}
                   onClick={() => void toggle(id, !!agent.disabled)}
                 >
                   {agent.disabled ? tr('启用') : tr('禁用')}
@@ -163,6 +166,13 @@ export function CustomAgents({
                   title={tr('编辑 {0} 的显示名称和启动参数', agent.name)}
                   aria-label={tr('编辑 {0}', agent.name)}
                   disabled={disabled || !!draft || !agent.command || sensitive(agent)}
+                  disabledReason={
+                    draft
+                      ? tr('请先结束当前编辑')
+                      : !writable
+                        ? tr('当前设置只读')
+                        : tr('启动配置不可用或含敏感内容')
+                  }
                   onClick={() => begin(id, agent)}
                 >
                   {tr('编辑')}
@@ -172,16 +182,16 @@ export function CustomAgents({
                   title={tr('查看移除 {0} 的影响', agent.name)}
                   aria-label={tr('移除 {0}', agent.name)}
                   disabled={disabled || !!draft}
+                  disabledReason={draft ? tr('请先结束当前编辑') : !writable ? tr('当前设置只读') : undefined}
                   onClick={() => confirm(id)}
                 >
                   {tr('移除')}
                 </Action>
               </>
             )}
-            {!agent.disabled &&
-              status &&
-              status.state !== 'ready' &&
-              diagnostics(status, tr).map((line, i) => <p key={i}>{line}</p>)}
+            {!agent.disabled && status && status.state !== 'ready' && (
+              <DiagnosticSummary lines={diagnostics(status, tr)} />
+            )}
           </article>
         )
       })}

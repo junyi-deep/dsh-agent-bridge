@@ -41,9 +41,15 @@ function useTip<T extends HTMLElement>(props: HTMLAttributes<T>) {
 }
 
 // DSH portals the bubble above the zoom transform and scrolling flyouts.
-export function Action({ title, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { title: string }) {
+export function Action({
+  title,
+  disabled,
+  disabledReason,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { title: string; disabledReason?: string }) {
   const tr = useText()
-  const hint = title || props['aria-label'] || tr('查看详情')
+  const reason = disabled ? disabledReason || tr('操作正在进行，请稍候') : undefined
+  const hint = [title || props['aria-label'] || tr('查看详情'), reason].filter(Boolean).join(' · ')
   const { dismissed, handlers } = useTip<HTMLButtonElement>(props)
   return (
     <Tooltip
@@ -55,7 +61,23 @@ export function Action({ title, ...props }: ButtonHTMLAttributes<HTMLButtonEleme
       label={hint}
       maxWidth={320}
     >
-      <button {...props} {...handlers} />
+      <button
+        {...props}
+        {...handlers}
+        type={props.type ?? 'button'}
+        aria-disabled={disabled || props['aria-disabled']}
+        aria-description={reason || props['aria-description']}
+        onKeyDown={disabled ? undefined : props.onKeyDown}
+        onClick={
+          disabled
+            ? (e) => {
+                // Includes implicit Enter on a form's default submit button.
+                e.preventDefault()
+                e.stopPropagation()
+              }
+            : props.onClick
+        }
+      />
     </Tooltip>
   )
 }
