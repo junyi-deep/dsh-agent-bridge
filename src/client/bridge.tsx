@@ -85,7 +85,7 @@ export function SidebarAgent({
 declare function bundledAcp(): { inject: string[]; apply(ctx: Context): Promise<() => Promise<void>> }
 
 export const name = bundleName
-export const inject = ['slots', 'remote', 'uiWorkspace', 'sessions']
+export const inject = ['slots', 'remote', 'uiWorkspace', 'sessions', 'locale']
 export async function apply(ctx: Context) {
   await ctx.remote.$mount(contribution)
   ctx.provide('agentBridgeModelMenu', {

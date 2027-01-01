@@ -227,6 +227,11 @@ async function start() {
   page = await browser.newPage({ viewport: { width: 1200, height: 816 }, locale: 'zh-CN' })
 
   page.on('pageerror', (e) => errors.push(e.name))
+  page.on('console', (event) => {
+    // DSH catches rendering failures at the slot boundary, so they do not
+    // raise pageerror. Keep only the first line to omit bundle URLs and stacks.
+    if (event.type() === 'error') errors.push(event.text().split('\n', 1)[0].slice(0, 200))
+  })
   page.setDefaultTimeout(30000)
   await page.goto(url).catch(() => {
     throw Error('Could not open the isolated Web session')
@@ -1133,6 +1138,7 @@ validation: try {
     await send('Web tool activity')
     await page.getByText('Web Stream JSON reply', { exact: true }).waitFor()
     await button('停止生成').waitFor({ state: 'hidden' })
+    assert.deepEqual(errors, [])
     assert.deepEqual(read(join(root, 'claude-mode.jsonl')), ['acceptEdits'])
     assert.deepEqual(read(join(root, 'effort.jsonl')), ['high'])
     await button('原生会话 · 子代理、上下文和分支').click()
