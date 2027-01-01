@@ -4,22 +4,63 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 
 type Admit = (signal?: AbortSignal, rpcId?: string, tokens?: string[]) => Promise<string | undefined>
 type View = { abandon: (id: string) => void; notify?: (reason: string) => void }
-const guarded = new WeakMap<ISession, { views: Map<Admit, View>; restore(): void }>()
+// A second plugin may legitimately hold our pair until its own unload.
+// Keep only forwarding functions across bundle reloads, never an old view.
+const pair = Symbol.for('dsh-agent-bridge/submission-pair')
+type Pair = {
+  begin: ISession['beginSubmission']
+  send: ISession['prompt']
+  views: Map<Admit, View>
+  mount(): void
+  restore(): void
+}
+type Composer = ISession & { [pair]?: Pair }
+
+function forwardingPair(session: Composer): Pair {
+  const { beginSubmission, prompt } = session
+  const value: Pair = {
+    begin: beginSubmission,
+    send: prompt,
+    views: new Map(),
+    mount() {
+      if (session.beginSubmission === beginSubmission) session.beginSubmission = begin
+      if (session.prompt === prompt) session.prompt = send
+    },
+    restore() {
+      value.begin = beginSubmission
+      value.send = prompt
+      if (session.beginSubmission === begin) session.beginSubmission = beginSubmission
+      if (session.prompt === send) session.prompt = prompt
+      if (session[pair] === value && session.beginSubmission === beginSubmission && session.prompt === prompt)
+        delete session[pair]
+    },
+  }
+  const begin: ISession['beginSubmission'] = (...args) => {
+    if (!value.views.size) value.restore()
+    return value.begin.call(session, ...args)
+  }
+  const send: ISession['prompt'] = (...args) => {
+    if (!value.views.size) value.restore()
+    return value.send.call(session, ...args)
+  }
+  Object.defineProperty(session, pair, { value, configurable: true })
+  return value
+}
 
 // DSH 0.4 accepts and clears the draft before agent/pre-step. Decorate only
 // the retained Session's public submission pair while its picker is mounted.
 // Keep DSH's own attachment admission, echo, request ID and queue semantics.
 export function guardSubmissions(
-  session: ISession,
+  session: Composer,
   admit: Admit,
   abandon: (id: string) => void = () => {},
   notify?: View['notify'],
 ) {
-  let guard = guarded.get(session)
-  if (!guard) {
-    const views = new Map<Admit, View>()
+  const guard = session[pair] ?? forwardingPair(session)
+  if (!guard.views.size) {
+    const views = guard.views
     const pending = new Map<string, SubmissionHandle>()
-    const { beginSubmission, prompt } = session
+    const { begin: beginSubmission, send: prompt } = guard
     const begin: ISession['beginSubmission'] = (input) => {
       const handle = beginSubmission.call(session, input)
       pending.set(handle.requestId, handle)
@@ -45,7 +86,7 @@ export function guardSubmissions(
       if (check && (blocked || (mode === 'queue' && content.length))) {
         const note =
           blocked || (await check(signal, id, task?.tokens).catch(() => '未能核对账号，请检查连接。'))
-        if (note || signal?.aborted || !views.size) {
+        if (note || signal?.aborted || views.get(check) !== current?.[1]) {
           invalidate()
           if (handle) handle.abandon()
           const reason = note || '已取消发送。'
@@ -61,22 +102,17 @@ export function guardSubmissions(
         throw error
       }
     }
-    session.beginSubmission = begin
-    session.prompt = send
-    guard = {
-      views,
-      restore() {
-        if (session.beginSubmission === begin) session.beginSubmission = beginSubmission
-        if (session.prompt === send) session.prompt = prompt
-      },
-    }
-    guarded.set(session, guard)
+    guard.begin = begin
+    guard.send = send
+    guard.mount()
   }
-  guard.views.set(admit, { abandon, notify })
+  const view = { abandon, notify }
+  guard.views.set(admit, view)
   return () => {
-    if (!guard.views.delete(admit) || guard.views.size) return
+    if (guard.views.get(admit) !== view) return
+    guard.views.delete(admit)
+    if (guard.views.size) return
     guard.restore()
-    guarded.delete(session)
   }
 }
 

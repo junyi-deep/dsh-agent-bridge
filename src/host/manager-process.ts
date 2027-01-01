@@ -87,7 +87,16 @@ export async function run(
 ) {
   signal.throwIfAborted()
   const stop = AbortSignal.any([signal, AbortSignal.timeout(timeout)])
-  const child = spawn(bin, args, { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  // A private POSIX process group contains only this launch and attached
+  // helpers. Detached terminals and already-running clients remain independent.
+  const group = process.platform !== 'win32'
+  const child = spawn(bin, args, {
+    cwd,
+    env,
+    detached: group,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
   let text = ''
   let stdout = ''
   for (const stream of [child.stdout, child.stderr]) {
@@ -116,6 +125,12 @@ export async function run(
       kill.once('exit', (code) => {
         if (code !== 0) child.kill('SIGKILL')
       })
+    } else if (group && child.pid) {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        child.kill('SIGKILL')
+      }
     } else child.kill('SIGKILL')
   }
   stop.addEventListener('abort', abort, { once: true })

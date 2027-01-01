@@ -1,3 +1,4 @@
+import { setTimeout as pause } from 'node:timers/promises'
 import { NativeRequestError } from '../../runtime/session/native-driver.ts'
 import type { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { reserveSteering, codexRestoreIssue } from '../../contract/recovery.mjs'
@@ -5299,6 +5300,27 @@ export class AcpProfileAdapter extends LlmAdapter {
     return true
   }
 
+  // Deregister first so no new turns can start. A config reload may wait
+  // for an accepted turn, unlike a forced host shutdown.
+  async retire(signal: AbortSignal): Promise<void> {
+    while (
+      !signal.aborted &&
+      !this.closing &&
+      (this.handoffs.size ||
+        this.pendingRecoveries.size ||
+        this.launchRestores.size ||
+        [...this.runtimes.values()].some(
+          (runtime) =>
+            runtime.isBusy ||
+            runtime.hostSettlementPending ||
+            runtime.hasPendingHostCalls?.() ||
+            runtime.bridgeChildren?.list().some((row) => ['running', 'waiting', 'cancelling'].includes(row.state)),
+        ))
+    )
+      await pause(500, undefined, { signal }).catch(() => {})
+    await this.close()
+  }
+
   close(): Promise<void> {
     if (this.closing !== undefined) return this.closing
     const completion = Promise.withResolvers<void>()
@@ -5414,6 +5436,57 @@ export class AcpProfileAdapter extends LlmAdapter {
     if (!this.runtimeForSession(sessionId)) this.reviewActivity.forget(sessionId)
     this.controlsChanged?.(sessionId)
     await runtime.close().catch(() => undefined)
+  }
+
+  /** Release an idle peer only after checking its durable, resumable binding.
+   * Preserve the host owner, snapshots and mode intents for the next message. */
+  async releaseIdle(sessionId: string, owner: object, current: () => boolean): Promise<void> {
+    const profile = this.readConfig()
+    if (!profile || !this.sidecar || !current()) return
+    const key = sessionId + ':' + this.launchIdentity(profile)
+    const runtime = this.runtimes.get(key)
+    if (!runtime?.restore || !runtime.closeForReplacement || this.runtimeOwners.get(runtime) !== owner) return
+    const binding = this.runtimeBindings.get(runtime)
+    if (!binding || binding.agentSessionId !== runtime.acpSessionId) return
+    const sidecar = this.sidecar
+    await this.sessionControls.serializeSessionControlWrite(sessionId, async (live) => {
+      if (live !== owner || !current()) return
+      const latest = await sidecar.readLatestBinding(sessionId as never)
+      const recovery = await sidecar.readRecoveryState(sessionId as never, 'idle')
+      const caps = runtime.liveAgentCapabilities
+      if (
+        latest?.status !== 'ok' ||
+        modeIntentBindingKey(latest.binding) !== modeIntentBindingKey(binding) ||
+        latest.binding.agentSessionId !== runtime.acpSessionId ||
+        latest.binding.profileId !== this.profileId ||
+        !latest.binding.committedPromptOrdinal ||
+        (recovery && recovery.kind !== 'healthy') ||
+        (!caps?.loadSession && caps?.sessionCapabilities?.resume == null) ||
+        this.closing ||
+        !current() ||
+        this.readConfig() !== profile ||
+        this.runtimes.get(key) !== runtime ||
+        this.sessionOf(sessionId)?.facts.turnOpen ||
+        this.retiringRecoveryOwners.has(owner) ||
+        this.ownsActiveDispatch(sessionId) ||
+        this.localSettlementStatus(sessionId) ||
+        this.recoveryStateFallback(sessionId) ||
+        this.launchRestores.has(sessionId) ||
+        this.sessionOperationControllers.has(sessionId) ||
+        this.pendingExternalProjections.size ||
+        [...this.pendingRecoveries].some((task) => task.sessionId === sessionId) ||
+        runtime.bridgeTurn !== 'finished' ||
+        runtime.isBusy ||
+        runtime.hostSettlementPending ||
+        runtime.cancelledSessionRefreshPending ||
+        runtime.bridgeManualCompaction ||
+        runtime.bridgeChildren?.list().some((row) => !['completed', 'cancelled', 'failed'].includes(row.state))
+      )
+        return
+      this.sessionControls.markConfirmedUserModeForRestore(sessionId, runtime)
+      await runtime.closeForReplacement!()
+      await this.releaseRuntime(key, runtime)
+    })
   }
 
   /** Release only the disposed host session's runtimes; keep its durable history. */

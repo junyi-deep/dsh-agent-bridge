@@ -141,3 +141,65 @@ test('manual delegations keep the draft for attachments, slash commands, referen
   assert.equal(sent, 1)
   release()
 })
+
+test('a composer wrapped by another plugin keeps one current admission across crossed unloads', async () => {
+  const seen: string[] = []
+  const input = [
+    { type: 'text', text: 'draft' },
+    { type: 'image', mimeType: 'image/png', data: 'AA==' },
+  ]
+  const session = {
+    beginSubmission: () => ({ requestId: 'one', abandon: () => seen.push('abandon') }),
+    prompt: async (content: unknown) => {
+      assert.deepEqual(content, input)
+      seen.push('host')
+      return { ok: true }
+    },
+  } as unknown as ISession
+  const original = session.prompt
+  const submit = () =>
+    session.prompt(input as never, 'queue', undefined, session.beginSubmission({} as never).requestId)
+  const remove = guardSubmissions(session, async () => 'old')
+  const saved = session.prompt
+  session.prompt = (...args) => {
+    seen.push('other')
+    return saved(...args)
+  }
+  remove()
+  assert.ok((await submit()).ok)
+  assert.deepEqual(seen.splice(0), ['other', 'host'])
+  let ready = true
+  const stop = guardSubmissions(session, async () => {
+    seen.push('new')
+    return ready ? undefined : 'blocked'
+  })
+  assert.ok((await submit()).ok)
+  assert.deepEqual(seen.splice(0), ['other', 'new', 'host'])
+  ready = false
+  assert.equal((await submit()).ok, false)
+  assert.deepEqual(seen.splice(0).sort(), ['abandon', 'new', 'other'])
+  session.prompt = saved
+  assert.equal((await submit()).ok, false)
+  assert.deepEqual(seen.splice(0), ['new', 'abandon'])
+  stop()
+  assert.equal(session.prompt, original)
+})
+
+test('a stale cleanup cannot detach a new registration of the same admission handler', async () => {
+  let sent = 0
+  const session = {
+    beginSubmission: () => ({ requestId: 'same', abandon() {} }),
+    prompt: async () => {
+      sent++
+      return { ok: true }
+    },
+  } as unknown as ISession
+  const check = async () => 'blocked'
+  const old = guardSubmissions(session, check)
+  const fresh = guardSubmissions(session, check)
+  old()
+  const result = await session.prompt([{ type: 'text', text: 'draft' }], 'queue')
+  assert.equal(result.ok, false)
+  assert.equal(sent, 0)
+  fresh()
+})

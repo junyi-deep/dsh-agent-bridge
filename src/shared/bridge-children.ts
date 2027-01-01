@@ -33,6 +33,7 @@ export type BridgeChild = z.infer<typeof bridgeChild>
 declare module '@deepseek-ai/cordis' {
   interface Context {
     agentBridgeChildren: {
+      activeCount?(sid?: string): number
       list(sid: string): Promise<BridgeChild[]>
       cancel(sid: string, id: string): Promise<boolean>
     }
