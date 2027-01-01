@@ -29,7 +29,7 @@ const answer = (seq: number, body: string) =>
 const message = (value: string) =>
   ({ source: { kind: 'user' }, content: [text(value)] }) as unknown as UserMessage
 const signal = new AbortController().signal
-function setup() {
+function setup(safeText = (value: string) => !value.includes('API_KEY=')) {
   const links = new Map<string, Link>()
   const logs = new Map([
     ['A', [user(1, 'request'), user(2, 'secret', 'session-reference'), answer(3, 'A1'), answer(4, 'future')]],
@@ -52,13 +52,13 @@ function setup() {
   const agent = (id: string) =>
     ({
       id,
-      session: { id, snapshotEvents: () => logs.get(id), header: { origin: 'user' } },
+      session: { snapshotEvents: () => logs.get(id), header: { origin: 'user' } },
       model: { current: () => route },
     }) as unknown as Agent
   const ctx = {
     get: (name: string) =>
       name === 'agentBridgeKernelSwitch'
-        ? { safeText: (value: string) => !value.includes('API_KEY=') }
+        ? { safeText }
         : name === 'sessionReferenceResolver'
           ? { prepare() {} }
           : true,
@@ -192,6 +192,18 @@ test('branch transfer and ancestry lookup exclude credentials and embedded capab
     assert.doesNotMatch(content, /hiddenCredentialValue|dsh-session|bridge-delegate/)
   }
   logs.get('A')![4] = user(5, 'updated')
+  assert.equal(await threads.recall(sid, ''), '[]')
+})
+
+test('read-back cannot expand a reviewed branch after the sharing policy changes', async () => {
+  let relaxed = false
+  const { threads, logs, agent } = setup((value) => relaxed || !value.includes('private note'))
+  logs.get('A')!.push(user(5, 'private note'))
+  const { sid } = await branch(threads, 'A')
+  assert.ok(sid)
+  await threads.prepare(agent(sid), message('continue'), signal, route)
+  logs.get(sid)!.push(user(1, 'transfer', 'agent-bridge-transfer'))
+  relaxed = true
   assert.equal(await threads.recall(sid, ''), '[]')
 })
 
@@ -342,7 +354,9 @@ test('长引文仅展示原文，处理时会话引用核对接收方、最新�
   }
   const queued = await chip()
   logs.get('other')!.push(user(2, 'after submission'))
-  const prepared = await threads.prepare(agent('A'), queued, signal, route)
+  const receiver = agent('A')
+  Object.assign(receiver.session, { id: 'A' })
+  const prepared = await threads.prepare(receiver, queued, signal, route)
   assert.match(JSON.stringify(prepared.extra), /after submission/)
   assert.match(JSON.stringify(prepared.extra), /storage-not-configured/)
   assert.doesNotMatch(JSON.stringify(prepared.input), /bridge-reference:/)

@@ -523,7 +523,7 @@ export class Threads {
       state.kind === 'healthy' && state.acpSessionId && typeof journal.registerNativeFork === 'function'
         ? nativeTurns(events, sid, id, provider).map((t) => ({
             ...t,
-            revision: digest([id, provider, model, space.id, t.seq, events.slice(0, t.seq + 1)]),
+            revision: digest([space.id, model, t.revision]),
           }))
         : []
     if (input.action === 'native') {
@@ -1104,8 +1104,11 @@ export class Threads {
       .reverse()
       .flatMap((s) => s.lines)
       .map((l, index) => ({ ...l, seq: index + 1 }))
-      .filter((l) => (!before || l.seq < before) && l.text.toLowerCase().includes(query.toLowerCase()))
-    return packHistory(lines, 8000)
+    if (link.scope !== anchor(lines)) return '[]'
+    return packHistory(
+      lines.filter((l) => (!before || l.seq < before) && l.text.toLowerCase().includes(query.toLowerCase())),
+      8000,
+    )
   }
   async prepare(
     agent: Awaited<ReturnType<NativeHost['agent']>>,

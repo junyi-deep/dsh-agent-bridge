@@ -704,3 +704,38 @@ test('独立账号只能按其托管路径原生续接，首发前默认账号�
   assert.equal(await verifier.verify(original.sid, 'acp-work', cwd), undefined)
   await assert.rejects(send('hello', 'owner', '1', 'acp-work'))
 })
+
+test('更换首发目标时保留草稿，明确不带摘录后不再附加原账号历史', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  await write('.claude/projects/w/a.jsonl', claude)
+  const { prepare, run, send, sessions } = fakeHost(cwd, home)
+  const result = await run(await prepare())
+  assert(result.kind === 'opened')
+  await assert.rejects(send('draft', 'owner', 'q', 'acp-codex'))
+  assert.deepEqual(await run({ action: 'skip', sid: result.sid }), result)
+  assert.equal((await send('draft', 'owner', 'q', 'acp-codex')).length, 1)
+  assert.equal((await send('draft', 'owner', 'q', 'acp-claude')).length, 1)
+  assert.equal(sessions.length, 1)
+})
+
+test('损坏的本机来源单独提示，原生续接必须复核可见摘录以外的变化', async (t) => {
+  const { home, cwd, write, claude } = await project(t)
+  const sessionId = '00112233-4455-4677-8899-aabbccddeeff'
+  const folder = cwd.replace(/[^a-zA-Z0-9]/g, '-')
+  const path = await write('.claude/projects/' + folder + '/' + sessionId + '.jsonl', {
+    ...claude,
+    sessionId,
+  })
+  const malformed = await write('.pi/agent/sessions/w/partial.jsonl')
+  await appendFile(malformed, '{"type":"session"')
+  const { run, prepare, verifier } = fakeHost(cwd, home)
+  const result = await run({ action: 'list' })
+  assert(result.kind === 'list' && result.total === 1 && result.warning.includes('部分'))
+  const clean = await run({ action: 'list', agent: 'claude' })
+  assert(clean.kind === 'list' && !clean.warning)
+  const request = await prepare()
+  const opened = await run({ ...request, action: 'resume' })
+  assert(opened.kind === 'opened')
+  await appendFile(path, JSON.stringify({ ...claude, sessionId, isMeta: true }) + '\n')
+  assert.equal(await verifier.verify(opened.sid, 'acp-claude', cwd), undefined)
+})

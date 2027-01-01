@@ -157,12 +157,12 @@ export function installThreads(ctx: Context, remote: BridgeRemote) {
       codec: {
         clipboardText: (ref) => '@' + JSON.parse(ref).label,
         async serialize(ref, signal) {
-          const { sid, target, model, referenceRoute, workspace,recipient,copies } = JSON.parse(ref) as Chip
+          const { sid, target, model, referenceRoute, workspace, recipient, copies } = JSON.parse(ref) as Chip
           if (model && (!recipient || !selectable(target))) throw Error('委派目标已变化，请重新选择模型。')
           if (!model && (!workspace || !referenceRoute)) throw Error('请重新选择引用')
           const reply = await remote.threads(
             model
-              ? { action: 'delegate', sid, provider: target, model,recipient,copies }
+              ? { action: 'delegate', sid, provider: target, model, recipient, copies }
               : {
                   action: 'reference',
                   sid,

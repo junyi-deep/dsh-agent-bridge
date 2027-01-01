@@ -129,13 +129,14 @@ test('manual delegations keep the draft for attachments, slash commands, referen
     await submit(''),
     await submit(' /reset'),
     await submit(' @[session](dsh-session:x)'),
+    await submit(' [[bridge-reference:' + crypto.randomUUID() + ']]'),
     await submit(' do', true),
     await submit(' do', false, 'steer'),
   ])
     assert.equal(response.ok, false)
-  assert.equal(warnings.length, 5)
+  assert.equal(warnings.length, 6)
   assert.match(warnings[0]!, /纯文本/)
-  assert.equal(abandoned, 5)
+  assert.equal(abandoned, 6)
   assert.equal(sent, 0)
   assert.equal((await submit(' review')).ok, true)
   assert.equal(sent, 1)

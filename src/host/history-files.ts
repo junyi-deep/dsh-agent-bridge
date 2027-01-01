@@ -13,6 +13,7 @@ export type HistoryFile = {
   updated: number
   path: string
   match?: string
+  fingerprint?: string
 }
 export type HistoryRoots = Map<string, string>
 export const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -186,6 +187,7 @@ async function readJsonl(
   agent: Kernel,
   roots: HistoryRoots,
   query?: string,
+  partial?: () => void,
 ): Promise<HistoryFile | undefined> {
   const stat = await regular(path)
   if (!stat || stat.size === 0) return
@@ -200,6 +202,7 @@ async function readJsonl(
   let workspace: string | undefined
   for await (const line of records(path, stat.size)) {
     if (line === null) {
+      partial?.()
       transcript.truncated = legacy.truncated = true
       continue
     }
@@ -213,6 +216,7 @@ async function readJsonl(
     try {
       row = JSON.parse(line)
     } catch {
+      partial?.()
       continue
     }
     if (!object(row)) continue
@@ -291,7 +295,9 @@ async function readJsonl(
     }
     for (const { role, text } of active.reverse()) transcript.add(role, text)
   }
-  return (transcript.title ? transcript : legacy).file(path, agent, nativeId, workspace, stat.mtimeMs)
+  const file = (transcript.title ? transcript : legacy).file(path, agent, nativeId, workspace, stat.mtimeMs)
+  if (file) file.fingerprint = digest([path, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs])
+  return file
 }
 
 async function readOpenCode(path: string, roots: HistoryRoots, only?: string, query?: string) {
@@ -394,7 +400,9 @@ export async function scanHistory(
         !entry.name.startsWith('agent-')
       ) {
         remaining--
-        await readJsonl(file, agent, roots, options.query).then(add, checkError)
+        await readJsonl(file, agent, roots, options.query, () =>
+          warnings.add('部分记录不完整或超出读取上限 · ' + agent),
+        ).then(add, checkError)
       }
     }
   }

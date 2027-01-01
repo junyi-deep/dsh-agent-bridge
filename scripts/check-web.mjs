@@ -558,7 +558,17 @@ validation: try {
       .getByRole('dialog', { name: '会话时间线' })
       .getByText(/已将对话摘录加入请求/)
       .waitFor()
-    await button('关闭会话面板').click()
+    await button('从这里创建分支').click()
+    const branchDialog = page.getByRole('dialog', { name: '从这里创建分支' })
+    await branchDialog
+      .getByText(/Back on Alpha/)
+      .first()
+      .waitFor()
+    await branchDialog.getByRole('button', { name: /分支同步文字摘录/ }).click()
+    await button('创建无历史分支').waitFor()
+    assert.equal(await branchDialog.getByText(/Back on Alpha/).count(), 0)
+    await button('取消').click()
+    assert.equal(requests().length, 3)
     await openKernels()
     const revoke = button('撤销 · Beta → Alpha')
     await revoke.hover()
@@ -859,6 +869,27 @@ validation: try {
     await delegation(page.locator('[contenteditable=true]:visible').last())
     assert.deepEqual(errors, [])
     break validation
+  }
+  if (process.platform !== 'win32') {
+    const composer = page.locator('[contenteditable=true]:visible').last()
+    await composer.click()
+    await page.keyboard.insertText('hello 1')
+    await page.keyboard.press('Enter')
+    await button('不再附加摘录')
+      .waitFor({ timeout: 6000 })
+      .catch(async (error) => {
+        console.log(
+          'Changed recipient UI',
+          await page.getByRole('alert').allTextContents(),
+          (await page.locator('body').innerText()).slice(-500),
+        )
+        throw error
+      })
+    assert.equal((await composer.innerText()).trim(), 'hello 1')
+    await button('不再附加摘录').click()
+    await button('不再附加摘录').waitFor({ state: 'hidden' })
+    await composer.fill('')
+    console.log('Changed history recipient kept the draft pending explicit exclusion.')
   }
   const one = await send('hello 1', 0)
   assert.match(one, /^Reply-one-/)

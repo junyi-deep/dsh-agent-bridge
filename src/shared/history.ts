@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+export const copySessionPrefix = 'session-bridge-history-'
 export const historyEngines = ['claude', 'codex', 'opencode', 'pi'] as const
 const agent = z.enum(historyEngines)
 const id = z.string().min(1).max(256)
@@ -7,6 +8,7 @@ const token = z.string().regex(/^[a-f\d]{64}$/)
 const key = { id: token, workspace: id }
 const choice = { ...key, direct: z.literal(true).optional() }
 export const historyRequest = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('skip'), sid: id }),
   z.strictObject({
     action: z.literal('list'),
     agent: agent.optional(),

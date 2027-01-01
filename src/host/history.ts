@@ -1,6 +1,6 @@
 import { workspaceDirectories } from './workspace-directories.ts'
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { resolve, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { SessionId, type Session } from '@deepseek-ai/dsh-session'
@@ -8,6 +8,7 @@ import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-sto
 import { names } from '../shared/schema.ts'
 import {
   historyEngines,
+  copySessionPrefix as prefix,
   historyPage,
   historyRequest,
   historySnapshot,
@@ -19,6 +20,7 @@ import {
 import { digest, reread, scanHistory, sourceKey, type HistoryFile } from './history-files.ts'
 import type { NativeHost } from './runtime.ts'
 import { activeClaude, managedDirectory, nativeProfile, transcriptPath, NativeFeed } from './native-feed.ts'
+import { activeCodex } from './live-codex.ts'
 import { boundNativeIds } from './live.ts'
 import { z } from 'zod'
 
@@ -32,6 +34,7 @@ const notice = 'agent-bridge-history'
 
 declare module '@deepseek-ai/dsh-session' {
   interface PluginRecordMap {
+    [skipRecord]: { sid: string }
     [record]: z.infer<typeof excerptSchema>
     [original]: z.infer<typeof originalSchema>
   }
@@ -57,7 +60,7 @@ type Bindings = Map<string, string>
 type Journal = {
   recoverySnapshot(sid: string): Promise<{ dshSessionId: string; provider?: string; acpSessionId?: string }>
 }
-const prefix = 'session-bridge-history-'
+const skipRecord = 'plugin:dsh-agent-bridge/skip-history'
 const importedId = (id: string, copy?: string) =>
   SessionId(prefix + id.slice(0, 40) + (copy ? '-' + copy : ''))
 const resumePrefix = 'session-bridge-native-'
@@ -65,7 +68,7 @@ const resumedId = (id: string) => SessionId(resumePrefix + id.slice(0, 40))
 const fail = (note: string): HistoryResult => ({ kind: 'error', note })
 const stale = () => fail('本机历史已变化，请刷新列表并重新预览')
 const revision = (file: HistoryFile, provider: string | undefined) =>
-  digest([file.snapshot, file.title, provider])
+  digest([file.snapshot, file.title, file.fingerprint, provider])
 
 export function resumeRecord(session: Session, currentProvider: string, workspace: string) {
   if (!session.id.startsWith(resumePrefix)) return
@@ -85,10 +88,20 @@ export function resumeRecord(session: Session, currentProvider: string, workspac
   }
 }
 
+function settled(session: Session) {
+  return session.snapshotEvents().some((e) => {
+    const entry = pluginRecordOf(e)
+    return (
+      (entry?.type === skipRecord &&
+        z.object({ sid: z.string() }).safeParse(entry.data).data?.sid === session.id) ||
+      (e.type === 'user/message' && e.data.source.kind === notice)
+    )
+  })
+}
 export function pendingHistory(session: Session, currentProvider: string) {
   if (!session.id.startsWith(prefix)) return
   const events = session.snapshotEvents()
-  if (events.some((e) => e.type === 'user/message' && e.data.source.kind === notice)) return
+  if (settled(session)) return
   for (const event of events) {
     const stored = pluginRecordOf(event)
     if (stored?.type !== record) continue
@@ -180,9 +193,12 @@ export class SessionHistory {
     ctx.provide?.('agentBridgeHistory', {
       verify: (sid, provider, cwd, signal) => this.verify(sid, provider, cwd, signal),
       ready: (session, provider, workspace) => this.ready(session, provider, workspace),
-      occupied: async (provider, id, ownsLiveRuntime) =>
-        nativeProfile(ctx, provider) === 'claude' &&
-        (await activeClaude(id, this.home, ownsLiveRuntime, managedDirectory(ctx, provider))),
+      occupied: async (provider, id, ownsLiveRuntime) => {
+        const kernel = nativeProfile(ctx, provider)
+        const directory = managedDirectory(ctx, provider)
+        if (kernel === 'codex') return activeCodex(id, directory ?? join(this.home, '.codex'))
+        return kernel === 'claude' && (await activeClaude(id, this.home, ownsLiveRuntime, directory))
+      },
     })
     // A DSH session with no ACP binding must start clean. Import a notice on
     // first real input instead of fabricating tool events, a WAL or a session
@@ -236,7 +252,7 @@ export class SessionHistory {
     }
     if (!session.id.startsWith(prefix)) return true
     const events = session.snapshotEvents()
-    if (events.some((e) => e.type === 'user/message' && e.data.source.kind === notice)) return true
+    if (settled(session)) return true
     const stored = events.map(pluginRecordOf).find((e) => e?.type === record)
     const data = excerptSchema.safeParse(stored?.data).data
     return (
@@ -300,7 +316,9 @@ export class SessionHistory {
       'dshHomePath',
     )
     if (!path || (await boundNativeIds(path('dsh-agent-bridge'))).has(id)) return false
-    return kernel !== 'claude' || !(await activeClaude(id, this.home, false, directory))
+    return kernel === 'claude'
+      ? !(await activeClaude(id, this.home, false, directory))
+      : !(await activeCodex(id, directory ?? join(this.home, '.codex')))
   }
 
   // Called by the bundled adapter, after its normal admission checks and
@@ -545,6 +563,24 @@ export class SessionHistory {
     const request = parsed.data
     try {
       const spaces = this.workspaces()
+      if (request.action === 'skip') {
+        const { sid } = request
+        if (
+          !sid.startsWith(prefix) ||
+          this.ctx.workspaceRegistry.archivedSessionIds.includes(SessionId(sid)) ||
+          !spaces.some((w) => w.sessionIds.includes(SessionId(sid)))
+        )
+          return stale()
+        const agent = await this.host.agent(sid)
+        if (
+          agent.session.id !== sid ||
+          agent.session.requestHeader() ||
+          !agent.session.snapshotEvents().some((e) => pluginRecordOf(e)?.type === record)
+        )
+          return stale()
+        if (!settled(agent.session)) appendPluginRecord(agent.session, skipRecord, { sid })
+        return { kind: 'opened', sid }
+      }
       const roots = new Map(spaces.map((w) => [resolve(w.path), w.id]))
       const workspaces = spaces.map((w) => ({ id: w.id, label: w.title || w.path }))
       const directoryKey = () =>

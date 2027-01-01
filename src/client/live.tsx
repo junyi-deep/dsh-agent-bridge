@@ -6,6 +6,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { useEffect, useState } from 'react'
 import type { BridgeRemote } from '../shared/bridge-remote.ts'
 import { pending, type Delivery, type LiveTarget } from '../shared/live.ts'
+import { MenuCaption } from './choice.tsx'
 import { Action } from './action.tsx'
 import { Glyph, IconAction } from './glyph.tsx'
 import { AgentIcon } from './icons.tsx'
@@ -117,7 +118,11 @@ export function installLive(ctx: Context, remote: BridgeRemote) {
               states[t.status],
             ].join(' · '),
             hint: '仅投递本条纯文本给 ' + destination(t),
-            icon: () => <AgentIcon agent={t.engine} />,
+            icon: () => (
+              <MenuCaption label={t.name} hint={'仅投递本条纯文本给 ' + destination(t)}>
+                <AgentIcon agent={t.engine} />
+              </MenuCaption>
+            ),
             value: JSON.stringify({ sid: sessionId, target: t }),
           })),
           ...(note && query.trim()

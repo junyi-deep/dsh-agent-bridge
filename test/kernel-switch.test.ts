@@ -1392,7 +1392,7 @@ test('a live Claude writer prevents loading an existing session under an opaque 
     join(registry, process.pid + '.json'),
     JSON.stringify({ sessionId: 'native-' + id, pid: process.pid }),
   )
-  await assert.rejects(send(a), /另一个 Claude Code 客户端/)
+  await assert.rejects(send(a), /其他客户端/)
   assert.equal(calls.length, 4)
 })
 
