@@ -269,7 +269,7 @@ export function permissionService(ctx: Context, table: Table) {
           agent.status !== 'idle' &&
           agent.model.current()?.provider === provider
         )
-          agent.cancel({ kind: 'user' })
+          agent.cancel({ kind: 'user' }, { keepInbox: true })
       }
       const unsupported =
         ctx.get('agentBridgeResources', false)?.read(sid, provider).permissionIssue === 'unsupported'

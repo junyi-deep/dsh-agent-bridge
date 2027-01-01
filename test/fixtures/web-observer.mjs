@@ -7,6 +7,15 @@ export function apply(ctx) {
   const record = (type, fields) =>
     appendFileSync(join(process.env.DSH_HOME, 'events.jsonl'), JSON.stringify({ type, ...fields }) + '\n')
   ctx.on('session/event', (session, event) => {
+    if (event.type === 'agent/inbox/spliced' && event.data.target === 'next-turn') {
+      const entry = {
+        sessionId: session.id,
+        added: event.data.inserted.length,
+        removed: event.data.removedCount ?? 0,
+        canceled: event.data.outcome === 'canceled',
+      }
+      appendFileSync(join(process.env.DSH_HOME, 'inbox.jsonl'), JSON.stringify(entry) + '\n')
+    }
     if (
       [
         'turn/start',

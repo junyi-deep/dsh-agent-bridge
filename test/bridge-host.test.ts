@@ -286,18 +286,27 @@ test('wire descriptor names, namespaces and service keys cannot overlap', () => 
   ])
 })
 
-test('owner can stage a restriction on a blank session, a branch follows its own policy and a pending change can stop the task', async (t) => {
+test('owner can stage a restriction on a blank session, a branch follows its own policy and a pending change stops the task without discarding the queue', async (t) => {
   const { ctx, disableOwner } = await fixture(t, ['bridge'])
   const provider = 'acp-codex'
   let stopped = 0
+  const pending = createUserMessage({
+    content: [{ type: 'text', text: 'review after stop' }],
+    source: { kind: 'user', rpcId: 'pending-review' } as UserMessage['source'],
+  })
+  const nextTurn = [pending]
   let status = 'idle'
   ctx.agents.get = (() => ({
     get status() {
       return status
     },
-    cancel: () => stopped++,
+    inbox: { nextTurn },
+    cancel(_cause: object, options?: { keepInbox?: boolean }) {
+      stopped++
+      if (!options?.keepInbox) nextTurn.length = 0
+    },
     model: { current: () => ({ provider }) },
-    session: { header: { origin: 'user', cwd: '/work' } },
+    session: { header: { cwd: '/work' } },
   })) as unknown as typeof ctx.agents.get
   ctx.bridgeProfiles.lookup = () => ({
     id: 'codex',
@@ -322,8 +331,11 @@ test('owner can stage a restriction on a blank session, a branch follows its own
   assert.deepEqual(saved?.requested, change.choice)
   assert.deepEqual((await api.permissions({ ...request, sid: 'source' }))?.requested, {})
   status = 'running'
+  const delivery = () => api.threads({ action: 'delivery', sid: request.sid })
+  assert.deepEqual((await delivery()).waiting, [pending.id])
   await api.permissions({ ...request, change: { ...change, revision: saved!.revision, stop: true } })
   assert.equal(stopped, 1)
+  assert.deepEqual((await delivery()).waiting, [pending.id])
   disableOwner()
   await assert.rejects(api.permissions(request), /owner required/)
 })
