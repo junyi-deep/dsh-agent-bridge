@@ -131,6 +131,10 @@ export class CodexSession extends NativeSession {
   private updated?: ReturnType<typeof Promise.withResolvers<void>>
   private observeSettings(settings: Packet) {
     this.settings = settings
+    if (this.effort && settings.model === this.model && identifier(settings.reasoningEffort))
+      this.resources({
+        effort: { model: this.model, requested: this.effort, confirmed: settings.reasoningEffort },
+      })
     const { approvalPolicy, sandboxPolicy } = settings
     this.actual = {}
     if (approvals.includes(approvalPolicy)) this.actual.approval = approvalPolicy
@@ -181,7 +185,10 @@ export class CodexSession extends NativeSession {
   private streamed = new Set<string>()
   private tools = new Map<string, ToolCall>()
   private lastMessage?: string
-  private manualCompact = false
+  private accountMatches = false
+  private compactItem?: string
+  private baselineTokens?: number
+  private threadTokens?: number
   async ready() {
     const { cwd, source, fork, cursor, servers, replay } = this.launch
     if ((source && !uuid(source)) || (cursor && !identifier(cursor))) throw invalid()
@@ -233,6 +240,9 @@ export class CodexSession extends NativeSession {
           ]),
         )
         .digest('hex')
+    this.accountMatches =
+      response.modelProvider === 'openai' &&
+      identity?.workspaceRouting?.backendOrigin === 'https://chatgpt.com'
     this.model = response.model
     this.incompleteCatalog = true
     const inventory = new Map<string, Packet>()
@@ -258,7 +268,11 @@ export class CodexSession extends NativeSession {
       .map((m) => ({
         value: m.model,
         name: identifier(m.displayName) ? m.displayName : m.model,
-        defaultEffort: m.defaultReasoningEffort,
+        defaultEffort: items(m.supportedReasoningEfforts).some(
+          (e) => identifier(e.reasoningEffort) && e.reasoningEffort === m.defaultReasoningEffort,
+        )
+          ? m.defaultReasoningEffort
+          : undefined,
         efforts: items(m.supportedReasoningEfforts)
           .map((e) => e.reasoningEffort)
           .filter(identifier),
@@ -269,6 +283,7 @@ export class CodexSession extends NativeSession {
     this.effort = model.efforts?.includes(response.reasoningEffort)
       ? response.reasoningEffort
       : model.defaultEffort
+    if (!fork && !source && !history.length) this.baselineTokens = 0
     if (replay) this.replay(history)
     this.catalog(cwd)
   }
@@ -287,46 +302,67 @@ export class CodexSession extends NativeSession {
       if (last && turn.status === 'completed') this.cursor(turn.id, last)
     }
   }
+  private inventoryGeneration = 0
   private catalog(cwd: string) {
+    const generation = ++this.inventoryGeneration
     const compact = { name: 'compact', description: 'Compact this thread' }
+    this.resources({ status: { skills: 'loading', hooks: 'loading', agents: 'loading', mcp: 'loading' } })
     this.commands([compact])
-    // Optional inventory RPCs can fail independently. They cannot start a turn.
-    void this.pipe
-      .rpc('skills/list', { cwds: [cwd] })
-      .then((data) => {
-        const skills = items(data.data?.[0]?.skills).filter((s) => identifier(s.name) && s.enabled !== false)
-        this.commands([
-          compact,
-          ...skills.map((s) => ({
-            name: '$' + s.name,
-            description: typeof s.description === 'string' ? s.description : s.name,
-          })),
-        ])
-      })
-      .catch(() => {})
-    void this.pipe
-      .rpc('mcpServerStatus/list', { threadId: this.id })
-      .then((data) =>
-        this.resources({
-          mcp: items(data.data).map((s) => ({ name: s.name, status: s.runtimeStatus ?? 'unknown' })),
-        }),
+    const load = async (
+      key: 'skills' | 'hooks' | 'agents' | 'mcp',
+      method: string,
+      params: Packet,
+      read: (data: Packet) => { rows: unknown[]; partial?: boolean } | undefined,
+    ) => {
+      const data = await this.pipe.rpc(method, params).catch(() => undefined)
+      if (generation !== this.inventoryGeneration) return
+      const result = data && read(data)
+      this.resources(
+        result
+          ? {
+              [key]: result.rows,
+              status: { [key]: result.partial ? 'partial' : 'ready' },
+            }
+          : { status: { [key]: 'unavailable' } },
       )
-      .catch(() => {})
-    void this.pipe
-      .rpc('hooks/list', { cwds: [cwd] })
-      .then((data) =>
-        this.resources({
-          hooks: items(data.data?.[0]?.hooks).map((h) => h.eventName ?? h.event),
-        }),
-      )
-      .catch(() => {})
-    void this.pipe
-      .rpc('config/read', { includeLayers: false, cwd })
-      .then((data) => {
-        const roles = data.config?.agents
-        if (isPacket(roles)) this.resources({ agents: Object.keys(roles).filter((k) => isPacket(roles[k])) })
-      })
-      .catch(() => {})
+    }
+    const workspace = (data: Packet) => {
+      const rows = items(data.data)
+      return rows.find((row) => row.cwd === cwd) ?? (rows.length === 1 && !rows[0]?.cwd ? rows[0] : undefined)
+    }
+    void load('skills', 'skills/list', { cwds: [cwd] }, (data) => {
+      const row = workspace(data)
+      if (!Array.isArray(row?.skills)) return
+      const skills = items(row.skills).filter((s) => identifier(s.name) && s.enabled !== false)
+      this.commands([
+        compact,
+        ...skills.map((s) => ({
+          name: '$' + s.name,
+          description: typeof s.description === 'string' ? s.description : s.name,
+        })),
+      ])
+      return { rows: skills.map((s) => s.name), partial: !!row.errors?.length }
+    })
+    void load('mcp', 'mcpServerStatus/list', { threadId: this.id }, (data) => {
+      if (!Array.isArray(data.data)) return
+      return {
+        rows: items(data.data).map((s) => ({
+          name: s.name,
+          status: s.runtimeStatus ?? 'unknown',
+          ...(isPacket(s.tools) && { tools: Object.keys(s.tools) }),
+        })),
+        partial: !!data.nextCursor,
+      }
+    })
+    void load('hooks', 'hooks/list', { cwds: [cwd] }, (data) => {
+      const row = workspace(data)
+      if (!Array.isArray(row?.hooks)) return
+      return { rows: items(row.hooks).map((h) => h.eventName ?? h.event), partial: !!row.errors?.length }
+    })
+    void load('agents', 'config/read', { includeLayers: false, cwd }, (data) => {
+      const roles = data.config?.agents
+      if (isPacket(roles)) return { rows: Object.keys(roles).filter((k) => isPacket(roles[k])) }
+    })
   }
   protected async start(blocks: ContentBlock[]) {
     const threadId = this.id
@@ -334,9 +370,11 @@ export class CodexSession extends NativeSession {
     this.streamed.clear()
     this.tools.clear()
     this.interrupted.clear()
-    this.manualCompact =
+    this.threadTokens = undefined
+    this.compactItem = undefined
+    const manualCompact =
       blocks.length === 1 && blocks[0]?.type === 'text' && blocks[0].text.trim() === '/compact'
-    if (this.manualCompact) {
+    if (manualCompact) {
       this.compact('in_progress')
       await this.pipe.rpc('thread/compact/start', { threadId })
       return
@@ -349,6 +387,7 @@ export class CodexSession extends NativeSession {
           : { type: 'image', url: 'data:' + block.mimeType + ';base64,' + block.data },
       )
     const turn = this.turn
+    if (this.effort) this.resources({ effort: { model: this.model, requested: this.effort } })
     const response = await this.pipe.rpc('turn/start', {
       threadId,
       input,
@@ -585,8 +624,21 @@ export class CodexSession extends NativeSession {
       if (owner === this.id) this.lastMessage = item.id
       else this.streamed.add(owner)
     }
-    if (item.type === 'contextCompaction' && owner === this.id)
-      this.compact(complete ? 'completed' : 'in_progress')
+    if (item.type === 'contextCompaction' && owner === this.id) {
+      if (this.compactItem && this.compactItem !== item.id) return
+      this.compactItem = item.id
+      this.compact('in_progress')
+      if (complete) {
+        this.compact(
+          item.status === 'failed' || item.error
+            ? 'failed'
+            : item.status === 'cancelled'
+              ? 'cancelled'
+              : 'completed',
+        )
+        this.compactItem = undefined
+      }
+    }
     const call = tool(item)
     if (!call) return
     if (!this.tools.has(key)) {
@@ -651,7 +703,14 @@ export class CodexSession extends NativeSession {
         .catch(() => this.close())
       return
     }
-    if (m.method === 'account/updated' && !p.reason) this.identity = undefined
+    if (
+      this.id &&
+      (m.method === 'skills/changed' || (id === this.id && m.method === 'mcpServer/startupStatus/updated'))
+    )
+      this.catalog(this.launch.cwd)
+    if (m.method === 'account/updated') this.identity = undefined
+    if (this.accountMatches && m.method === 'account/rateLimits/updated' && p.rateLimits?.limitId === 'codex')
+      this.limits(items([p.rateLimits.primary, p.rateLimits.secondary]))
     if (m.method === 'serverRequest/resolved') {
       const pending = this.requests.get(p.requestId)
       if (pending && pending.thread === id) {
@@ -678,9 +737,32 @@ export class CodexSession extends NativeSession {
         this.child(id, 'Agent', undefined, state)
         return
       }
-      if (state === 'error') throw failed()
+      const thread = this.threadTokens
+      const baseline = this.baselineTokens
+      this.baselineTokens = thread
+      if (thread !== undefined)
+        this.resources({
+          consumption: {
+            thread,
+            ...(baseline !== undefined && thread >= baseline && { turn: thread - baseline }),
+          },
+        })
+      if (state === 'error') {
+        const code = turn.error?.codexErrorInfo
+        if (code === 'unauthorized') return this.blocked('auth')
+        if (code === 'rateLimitExceeded') return this.blocked('rate')
+        if (
+          [
+            'usageLimitExceeded',
+            'apiKeySpendLimitExceeded',
+            'projectSpendLimitExceeded',
+            'organizationSpendLimitExceeded',
+          ].includes(code)
+        )
+          return this.blocked('quota')
+        throw failed()
+      }
       if (state === 'end_turn' && this.lastMessage) this.cursor(turn.id, this.lastMessage)
-      if (this.manualCompact && state === 'end_turn' && this.turn?.compact) this.compact('completed')
       this.finish({ stopReason: state })
       return
     }
@@ -698,7 +780,11 @@ export class CodexSession extends NativeSession {
         if (isPacket(p.item)) this.item(id, p.item, m.method === 'item/completed')
         break
       case 'thread/tokenUsage/updated':
-        if (id === this.id) this.usage(p.tokenUsage?.last?.totalTokens, p.tokenUsage?.modelContextWindow)
+        if (id === this.id) {
+          const total = p.tokenUsage?.total?.totalTokens
+          this.threadTokens = Number.isSafeInteger(total) && total >= 0 ? total : undefined
+          this.usage(p.tokenUsage?.last?.totalTokens, p.tokenUsage?.modelContextWindow)
+        }
         break
       case 'thread/compacted':
         if (id === this.id && this.turn?.compact) this.compact('completed')

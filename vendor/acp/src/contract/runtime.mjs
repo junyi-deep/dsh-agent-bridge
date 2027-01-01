@@ -8,7 +8,7 @@ export function compactionStatus(previous, update) {
   if (update.sessionUpdate !== 'compaction_update') return previous
   if (update.status === 'in_progress') return 'running'
   if (update.status === 'completed') return 'completed'
-  if (update.status === 'cancelled' || update.status === 'failed') return 'failed'
+  if (update.status === 'cancelled' || update.status === 'failed') return update.status
   return previous
 }
 
@@ -41,9 +41,10 @@ export function runtimeView(adapter, sid) {
     turn,
     followup: runtime.bridgeFollowup ?? 'none',
     steering: live && runtime.canSteer === true && turn !== 'stopping' && !runtime.activeReview?.bridgeCommand,
+    ...(live && runtime.nativeCommands && { directory:runtime.nativeCommands.connectionId }),
     compact: live && !!runtime.nativeCommands?.commands.some((c) => c.name === 'compact' || c.name === '/compact'),
     ...(Number.isSafeInteger(size) && size > 0 && Number.isSafeInteger(used) && used >= 0
-      ? { usage: { used, size } }
+      ? { usage: { used, size }, ...(live && runtime.bridgeSample && {sample:runtime.bridgeSample}) }
       : {}),
     ...(runtime.bridgeCompaction && { compaction: runtime.bridgeCompaction }),
   }

@@ -52,12 +52,17 @@ export async function manualGoalResume(session, messages, proof) {
   )
 }
 
+export function commandRevision(messages) {
+  const command = messages.find(m => m.source.kind === 'user' && m.source.rpcId?.startsWith('bridge-command-'))
+  return command?.source.rpcId.split('.')[1]
+}
+
 export function pickedCommand(messages) {
   const picked = messages.filter(
     ({ source }) =>
       source.kind === 'user' &&
       (!source.principal || source.principal.kind === 'owner') &&
-      /^bridge-command-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(source.rpcId),
+      /^bridge-command-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\.[a-f0-9-]{36})?$/i.test(source.rpcId),
   )
   if (!picked.length) return
   const [m] = picked
@@ -78,14 +83,20 @@ export function pickedCommand(messages) {
   return part.text
 }
 
-/** @param {new () => Error} NotDispatched */
-export function commandBlocks(text, content, directory, NotDispatched = Error) {
+/** @param {new () => Error} NotDispatched
+ * @param {string} [revision]
+ * @param {string} [peer] */
+export function commandBlocks(text, content, directory, NotDispatched = Error, revision = undefined, peer = undefined) {
   // A normal Error can leave a persisted "remote outcome unknown" guard even
   // though the local check ran before connection.prompt. Use ACP's rollback.
   const reject = (message) => {
     throw Object.assign(new NotDispatched(), { message })
   }
+  if (revision && directory?.connectionId !== revision) reject('当前连接的命令目录已变化，请重新选择。')
   const token = text.split(/\s/, 1)[0]
+  if (peer === 'dsh-agent-bridge-codex' && token === '/compact' &&
+    (text.trim() !== token || content.some(p=>p.type === 'image')))
+    reject('当前内核压缩不接受参数或附件，请移除后重试。')
   const offered = directory?.commands.some(
     (c) => (c.name.startsWith('$') || c.name.startsWith('/') ? c.name : '/' + c.name) === token,
   )

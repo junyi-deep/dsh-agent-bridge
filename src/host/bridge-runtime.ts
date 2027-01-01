@@ -5,8 +5,10 @@ export type BridgeRuntimeView = {
   followup: 'none' | 'injecting' | 'injected' | 'promptRequired' | 'unknown'
   steering: boolean
   compact: boolean
+  directory?: string
+  sample?: { turn: number; model: string; source: 'reported' | 'estimate' }
   usage?: { used: number; size: number }
-  compaction?: 'running' | 'completed' | 'failed'
+  compaction?: 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown'
 }
 
 declare module '@deepseek-ai/cordis' {

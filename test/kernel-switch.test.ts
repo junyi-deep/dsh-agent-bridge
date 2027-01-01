@@ -1563,3 +1563,30 @@ test('a bound model that cannot switch in place offers a branch without updating
   assert.equal(result.branchRequired, true)
   assert.deepEqual(f.model.current(), claude)
 })
+
+test('main sessions restore each model effort, reject withdrawn choices before accepting drafts and allow reset', async (t) => {
+  const f = await fixture(t)
+  f.ctx.provide('agentPresets', { presetForSession: () => 'standard' } as never)
+  f.profiles.get('claude').supportsNamedModelSwitch = () => true
+  f.host.models = async () => ['opus', claude.model]
+  const choose = (model: string, reasoningEffort?: string) =>
+    f.threads.run({ action: 'select-model', sid, provider: claude.provider, model, reasoningEffort })
+  assert.ok((await choose(claude.model, 'high')).ok)
+  assert.ok((await choose('opus')).ok)
+  assert.ok((await choose('opus', 'auto')).ok)
+  assert.ok((await choose(claude.model)).ok)
+  assert.deepEqual(f.model.current(), { ...claude, reasoningEffort: 'high' })
+  f.ctx.llm.resolveCallConfig = async (target) => {
+    if (target.reasoningEffort === 'high') throw Error('no longer offered')
+    return target
+  }
+  const admit = () => f.threads.run({ action: 'admit', sid })
+  const denied = await admit()
+  assert.equal(denied.ok, false)
+  assert.match(denied.note!, /推理强度/)
+  assert.ok((await choose(claude.model)).ok)
+  assert.deepEqual(f.model.current(), claude)
+  assert.equal((await admit()).ok, true)
+  assert.ok((await choose('opus')).ok)
+  assert.equal(f.model.current()?.reasoningEffort, 'auto')
+})
