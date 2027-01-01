@@ -630,6 +630,21 @@ test('Codex command offers the exact native per-session decision only when adver
   )
 })
 
+test('Codex distinguishes same-name skill sources without revealing installation paths', async (t) => {
+  const peer = fixture.replace("if (m.method === 'turn/start')", `
+    if (m.method === 'skills/list') result({data:[{skills:['repo','user'].map(scope => ({
+      name:'qa',scope,path:'/private/TEST_SECRET/'+scope+'/qa/SKILL.md',description:scope+' checks'
+    }))}]})
+    else if (m.method === 'turn/start')`)
+  const { notices, prompt } = await launch(t, 'codex', peer)
+  await prompt('allow')
+  const skills = notices.flatMap(({ update }) =>
+    update.sessionUpdate === 'available_commands_update'
+      ? update.availableCommands.filter((c) => c.name === '$qa') : [])
+  assert.deepEqual(skills.map((s) => s._meta?.['dsh/skillSource']), ['repo', 'user'])
+  assert.doesNotMatch(JSON.stringify(notices), /TEST_SECRET/)
+})
+
 test('Codex inventories report loading, missing and partial results independently', async (t) => {
   const { notices, prompt } = await launch(
     t,

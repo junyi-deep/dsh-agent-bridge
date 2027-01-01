@@ -36,6 +36,8 @@ for await (const line of createInterface({ input: process.stdin })) {
   const result = (value) => emit({ id, result: value })
   if (method === 'thread/start' || method === 'thread/resume')
     result({ approvalPolicy, sandbox, thread: { id: params.threadId || randomUUID(), turns: [] }, model })
+  else if (method === 'skills/list')
+    result({ data: [{ skills: ['user', 'repo'].map(scope => ({ scope, name: 'webqa', description: 'QA' })) }] })
   else if (method === 'model/list')
     result({ data: [{ model }, { model: 'web-large' }, { model: 'web-fast' }, { model: 'web-small' }] })
   else if (method === 'thread/settings/update') {

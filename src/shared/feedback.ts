@@ -251,6 +251,7 @@ const messages = {
   '等待内核确认。': 'Waiting for the kernel to confirm.',
   队列暂停: 'Queue paused',
   已排队: 'Queued',
+  '同名技能无法指定来源，请先在内核中停用重复项。': 'Multiple skills share this name. Disable duplicates in the kernel before sending.',
   '内核命令或连接已变化，请重新选择。': 'The kernel command or connection changed. Select the command again.',
   '当前内核压缩不接受参数或附件，请移除后重试。':
     'This kernel does not accept arguments or attachments for compaction. Remove them and try again.',

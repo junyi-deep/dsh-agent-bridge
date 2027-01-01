@@ -327,10 +327,12 @@ interface SessionCreation {
 }
 
 function commandList(commands: readonly acp.AvailableCommand[]) {
-  return commands.map(({ name, description, input }) => ({
+  return commands.map(({ name, description, input, _meta }) => ({
     name,
     description,
     ...(input?.hint === undefined ? {} : { inputHint: input.hint }),
+    ...(typeof _meta?.['dsh/skillSource'] === 'string' && { skillSource: _meta['dsh/skillSource'] }),
+    ...(_meta?.['dsh/ambiguousSkill'] === true && { ambiguous: true }),
   }))
 }
 

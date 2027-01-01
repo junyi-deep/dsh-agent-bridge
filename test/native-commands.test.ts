@@ -228,3 +228,17 @@ test('a Codex compact operation cannot turn unsupported arguments into an ordina
   assert.throws(() => commandBlocks(text, parts, directory, Error, undefined, 'dsh-agent-bridge-codex'))
   assert.deepEqual(commandBlocks(text, parts, directory, Error, undefined, 'dsh-agent-bridge-claude'), parts)
 })
+
+test('same-name skills expose both sources and cannot dispatch by name alone', () => {
+  const commands = ['user', 'repo'].map((skillSource) => ({
+    name: '$review', description: 'Review changes', skillSource,
+  }))
+  const directory = { connectionId: 'connected', commands }
+  const live = { ...session, profileId: 'work', nativeCommands: directory }
+  const matches = searchCommands(directoryFor('s', 'acp-work', live, [], false), 'acp-work', 'review')
+  assert.deepEqual(matches.map((m) => [m.skillSource, m.ambiguous]), [['user', true], ['repo', true]])
+  const blocks = [{ type: 'text', text: '$review' }]
+  assert.throws(() => commandBlocks('$review', blocks, directory), /同名/)
+  const truncated = { ...directory, commands: [{ ...commands[0], ambiguous: true }] }
+  assert.throws(() => commandBlocks('$review', blocks, truncated), /同名/)
+})

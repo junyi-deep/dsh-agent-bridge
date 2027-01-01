@@ -376,6 +376,8 @@ export class Threads {
       !/^bridge-command-[a-f0-9-]{36}\.[a-f0-9-]{36}$/i.test(rpcId)
     )
       return '内核命令或连接已变化，请重新选择。'
+    if (command.name.startsWith('$') && runtime.commands.filter((name) => name === command.name).length > 1)
+      return '同名技能无法指定来源，请先在内核中停用重复项。'
     if (kernel.engine === 'codex' && command.name === 'compact' && (command.args || attachments))
       return '当前内核压缩不接受参数或附件，请移除后重试。'
   }

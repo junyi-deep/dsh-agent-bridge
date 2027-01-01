@@ -365,14 +365,25 @@ export class CodexSession extends NativeSession {
       const row = workspace(data)
       if (!Array.isArray(row?.skills)) return
       const skills = items(row.skills).filter((s) => identifier(s.name) && s.enabled !== false)
+      const counts = new Map<string, number>()
+      for (const skill of skills) counts.set(skill.name, (counts.get(skill.name) ?? 0) + 1)
       this.commands([
         compact,
         ...skills.map((s) => ({
           name: '$' + s.name,
+          _meta: {
+            ...(['repo', 'user', 'system', 'admin'].includes(s.scope) && { 'dsh/skillSource': s.scope }),
+            ...(counts.get(s.name)! > 1 && { 'dsh/ambiguousSkill': true }),
+          },
           description: typeof s.description === 'string' ? s.description : s.name,
         })),
       ])
-      return { rows: skills.map((s) => s.name), partial: !!row.errors?.length }
+      return {
+        rows: skills.map((s) =>
+          counts.get(s.name)! > 1 && ['repo', 'user', 'system', 'admin'].includes(s.scope)
+            ? s.name + ' (' + s.scope + ')' : s.name),
+        partial: !!row.errors?.length || skills.length >= 512,
+      }
     })
     void load('mcp', 'mcpServerStatus/list', { threadId: this.id }, (data) => {
       if (!Array.isArray(data.data)) return
