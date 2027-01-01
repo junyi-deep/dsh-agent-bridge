@@ -208,6 +208,7 @@ export class BridgeResources {
     for (const key of ['agents', 'hooks', 'skills'] as const) {
       if (Array.isArray(item[key])) data[key] = names(item[key])
     }
+    if (item.permissionIssue === 'unsupported') data.permissionIssue = 'unsupported'
     if (valid(item.hookEvent)) data.observed = names([item.hookEvent, ...(data.observed ?? [])])
     if (Array.isArray(item.mcp))
       data.mcp = item.mcp

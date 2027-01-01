@@ -53,12 +53,13 @@ test('live resources are bounded, isolated by provider, and discarded when their
     sessionUpdate: 'available_commands_update',
     availableCommands: [{ name: '$qa' }, { name: 'help' }],
   })
-  observe({ hookEvent: 'Stop' })
+  observe({ hookEvent: 'Stop', permissionIssue: 'unsupported' })
   assert.deepEqual(sessionResources.parse(catalog.read(sid, provider)), {
     skills: ['qa'],
     mcp: [{ name: 'git', status: 'unknown' }],
     hooks: ['Write'],
     observed: ['Stop'],
+    permissionIssue: 'unsupported',
   })
   assert.deepEqual(catalog.read('other', provider), {})
   assert.deepEqual(catalog.read(sid, 'acp-claude'), {})

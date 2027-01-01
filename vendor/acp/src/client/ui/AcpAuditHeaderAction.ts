@@ -169,6 +169,9 @@ export function auditSummaryOf(t: Translate, entry: AcpAuditTimelineEntry): stri
 
 const auditStatusLabels: Partial<Record<string, AcpLocaleKey>> = {
   ...publicAuditStatusLabels,
+  replaced: 'auditPermissionReplaced',
+  withdrawn: 'auditPermissionWithdrawn',
+  expired: 'auditPermissionExpired',
   'danger-full-access': 'auditStatusNativeAccess',
   set_config_option: 'auditStatusConfigSync',
   'session-setup': 'auditStatusSessionSetup',

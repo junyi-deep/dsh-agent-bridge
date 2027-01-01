@@ -59,6 +59,7 @@ export async function raceAbort<T>(pending: Promise<T>, signal: AbortSignal | un
 
 type ReviewInput = ReturnType<NonNullable<AcpPromptOptions['reviewInput']>>
 interface PromptPermissionScope {
+  invalidated?(reason: unknown): void
   readonly bridgeChild?: boolean
   review: AcpPromptOptions | undefined
   signal: AbortSignal | undefined
@@ -85,7 +86,7 @@ export async function resolvePromptPermission(
   const previous = snapshots.get(id) ?? { toolCallId: id }
   // The lifetime of the requested operation applies equally to human, policy
   // and AI answers. A subsequent request for the same call replaces this one.
-  reviewedOperations.get(previous)?.controller.abort()
+  reviewedOperations.get(previous)?.controller.abort('replaced')
   if (finished(previous) || finished(params.toolCall)) return { outcome: { outcome: 'cancelled' } }
   const call = mergeToolCallSnapshot(previous, params.toolCall)
   const controller = new AbortController()
@@ -95,6 +96,7 @@ export async function resolvePromptPermission(
   try {
     return await decidePermission(params, scope, call, signal)
   } finally {
+    if (signal.aborted) scope.invalidated?.(signal.reason)
     const latest = snapshots.get(id)
     if (latest && reviewedOperations.get(latest)?.call === call) reviewedOperations.delete(latest)
   }

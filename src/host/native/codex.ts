@@ -1,3 +1,7 @@
+import { isAbsolute } from 'node:path'
+import { z } from 'zod'
+import type { NativeAccess } from '#bridge-acp'
+import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { ContentBlock, ToolCall } from '@agentclientprotocol/sdk/unstable'
 import { NativeSession, content, httpServers, toolOutput } from './session.ts'
@@ -77,8 +81,102 @@ function tool(item: Packet): ToolCall | undefined {
   }
 }
 
+// Only express resource grants whose complete scope can be shown. Unknown
+// fields, special globs and unresolved paths cannot be silently discarded.
+const path = z
+  .string()
+  .max(4096)
+  .refine((p) => isAbsolute(p) && !/[\x00-\x1f\x7f]/.test(p))
+const paths = z.array(path).max(64).nullish()
+const grant = z.strictObject({
+  network: z.strictObject({ enabled: z.literal(true) }).nullish(),
+  fileSystem: z
+    .strictObject({
+      read: paths,
+      write: paths,
+      globScanMaxDepth: z.int().nonnegative().optional(),
+      entries: z
+        .array(
+          z.strictObject({
+            access: z.enum(['read', 'write', 'deny']),
+            path: z.strictObject({ type: z.literal('path'), path }),
+          }),
+        )
+        .max(64)
+        .optional(),
+    })
+    .nullish(),
+})
+
+const sandboxes = new Map<string, Packet>([
+  ['readOnly', { type: 'readOnly', networkAccess: false }],
+  [
+    'workspaceWrite',
+    {
+      type: 'workspaceWrite',
+      writableRoots: [],
+      networkAccess: false,
+      excludeTmpdirEnvVar: true,
+      excludeSlashTmp: true,
+    },
+  ],
+  ['dangerFullAccess', { type: 'dangerFullAccess' }],
+])
+const approvals = ['untrusted', 'on-request', 'never']
+
 export class CodexSession extends NativeSession {
   private childAnswers = new Map<string, string>()
+  private baseline?: Packet
+  private settings?: Packet
+  private overridden = false
+  private updated?: ReturnType<typeof Promise.withResolvers<void>>
+  private observeSettings(settings: Packet) {
+    this.settings = settings
+    const { approvalPolicy, sandboxPolicy } = settings
+    this.actual = {}
+    if (approvals.includes(approvalPolicy)) this.actual.approval = approvalPolicy
+    if (
+      isPacket(sandboxPolicy) &&
+      sandboxes.has(sandboxPolicy.type) &&
+      isDeepStrictEqual(sandboxPolicy, sandboxes.get(sandboxPolicy.type))
+    )
+      this.actual.sandbox = sandboxPolicy.type
+    this.updated?.resolve()
+  }
+  protected override async setPermissions({ mode, approval, sandbox }: NativeAccess) {
+    if (mode || (approval && !approvals.includes(approval)) || (sandbox && !sandboxes.has(sandbox)))
+      throw invalid()
+    if (!approval && !sandbox && !this.overridden) return
+    const approvalPolicy = approval ?? this.baseline?.approvalPolicy
+    const sandboxPolicy = sandbox ? sandboxes.get(sandbox) : this.baseline?.sandboxPolicy
+    const check = () =>
+      isDeepStrictEqual(this.settings?.approvalPolicy, approvalPolicy) &&
+      isDeepStrictEqual(this.settings?.sandboxPolicy, sandboxPolicy)
+    const override = !!(approval || sandbox)
+    if (check()) {
+      this.overridden = override
+      return
+    }
+    this.overridden = true
+    if (!this.baseline?.approvalPolicy || !isPacket(this.baseline.sandboxPolicy)) throw invalid()
+    const receipt = (this.updated = Promise.withResolvers<void>())
+    let timer: NodeJS.Timeout | undefined
+    try {
+      await this.pipe.rpc('thread/settings/update', {
+        threadId: this.id,
+        ...(!isDeepStrictEqual(this.settings?.approvalPolicy, approvalPolicy) && { approvalPolicy }),
+        ...(!isDeepStrictEqual(this.settings?.sandboxPolicy, sandboxPolicy) && { sandboxPolicy }),
+      })
+      timer = setTimeout(() => receipt.reject(failed()), 3000)
+      await receipt.promise
+      if (!check()) throw failed()
+      this.overridden = override
+    } finally {
+      this.updated = undefined
+      clearTimeout(timer)
+    }
+  }
+  private requests = new Map<string | number, { thread: string; cancel: AbortController }>()
   private turns = new Map<string, string>()
   private interrupted = new Set<string>()
   private streamed = new Set<string>()
@@ -123,6 +221,19 @@ export class CodexSession extends NativeSession {
     // Older servers can ignore lastTurnId. Never send a prompt to an
     // unverified fork or truncate the original thread as a fallback.
     if (cursor && history.at(-1)?.id !== cursor) throw failed()
+    this.baseline = { approvalPolicy: response.approvalPolicy, sandboxPolicy: response.sandbox }
+    this.observeSettings(this.baseline)
+    const identity = await this.pipe.rpc('account/read', { refreshToken: false }).catch(() => undefined)
+    if (identifier(identity?.userId) && identifier(identity?.workspaceRouting?.chatgptAccountId))
+      this.identity = createHash('sha256')
+        .update(
+          JSON.stringify([
+            identity.userId,
+            identity.workspaceRouting.chatgptAccountId,
+            identity.workspaceRouting.backendOrigin,
+          ]),
+        )
+        .digest('hex')
     this.model = response.model
     this.incompleteCatalog = true
     const inventory = new Map<string, Packet>()
@@ -264,39 +375,59 @@ export class CodexSession extends NativeSession {
   private current(p: Packet) {
     return this.owns(p.threadId) && identifier(p.turnId) && this.turns.get(p.threadId) === p.turnId
   }
-  private async approval(method: string, p: Packet) {
+  private async approval(method: string, p: Packet, signal: AbortSignal) {
     const current = this.current(p) && !!this.turn
     const id = p.itemId
-    if (method === 'item/permissions/requestApproval') return { permissions: {}, scope: 'turn' }
+    if (method === 'item/permissions/requestApproval') {
+      const denied = { permissions: {}, scope: 'turn' }
+      if (!current || !identifier(id)) return denied
+      const checked = grant.safeParse(p.permissions)
+      if (!checked.success || !identifier(p.cwd) || !isAbsolute(p.cwd)) {
+        this.resources({ permissionIssue: 'unsupported' })
+        return denied
+      }
+      const { network, fileSystem } = checked.data
+      if (!network && !fileSystem?.entries?.length && !fileSystem?.read?.length && !fileSystem?.write?.length)
+        return denied
+      const permissions = { ...(network && { network }), ...(fileSystem && { fileSystem }) }
+      const selected = await this.decide(
+        {
+          toolCallId: id,
+          name: 'request_permissions',
+          title: this.translate('Codex · 额外权限申请', 'Codex · Additional permissions'),
+          kind: 'other',
+          _meta: { 'dsh/manualApproval': true },
+          rawInput: {
+            thread: p.threadId,
+            environment: p.environmentId,
+            cwd: p.cwd,
+            reason: p.reason,
+            permissions,
+          },
+        },
+        p.threadId,
+        [
+          { optionId: 'turn', name: this.translate('本轮允许', 'Allow for this turn'), kind: 'allow_once' },
+          {
+            optionId: 'session',
+            name: this.translate('本会话允许', 'Allow for this session'),
+            kind: 'allow_always',
+          },
+          { optionId: 'no', name: this.translate('拒绝', 'Deny'), kind: 'reject_once' },
+        ],
+        signal,
+      )
+      if (!this.current(p) || (selected !== 'turn' && selected !== 'session')) return denied
+      return { permissions, scope: selected }
+    }
     if (method === 'item/tool/requestUserInput') {
       const qs = items(p.questions)
       if (!current || !qs.length || qs.some((q) => !identifier(q.id) || q.isSecret)) return { answers: {} }
-      const properties = Object.fromEntries(
-        qs.map((q, i) => [
-          'q' + i,
-          {
-            type: 'string',
-            title: q.question,
-            description: items(q.options)
-              .map((o) => o.label)
-              .join(' / '),
-          },
-        ]),
-      )
-      const result = await this.ask(p.threadId, id, 'Codex', {
-        type: 'object',
-        properties,
-        required: Object.keys(properties),
-      })
+      const result = await this.questions(p.threadId, id, 'Codex', qs, signal)
       return {
         answers:
           result && this.current(p)
-            ? Object.fromEntries(
-                qs.map((q, i) => [
-                  q.id,
-                  { answers: typeof result['q' + i] === 'string' ? [result['q' + i]] : [] },
-                ]),
-              )
+            ? Object.fromEntries(qs.map((q, i) => [q.id, { answers: result[i] }]))
             : {},
       }
     }
@@ -324,7 +455,7 @@ export class CodexSession extends NativeSession {
           p.mode === 'form' &&
           p.message === 'Allow the ' + p.serverName + ' MCP server to run tool "' + name + '"?' &&
           isDeepStrictEqual(p.requestedSchema, { type: 'object', properties: {} }) &&
-          (await this.allow(call, p.threadId)) &&
+          (await this.allow(call, p.threadId, signal)) &&
           this.current(p) &&
           this.tools.get(JSON.stringify([p.threadId, call.toolCallId])) === call
         )
@@ -333,19 +464,22 @@ export class CodexSession extends NativeSession {
       }
       const result =
         current && p.mode === 'form' && isPacket(p.requestedSchema)
-          ? await this.ask(p.threadId, undefined, p.message, p.requestedSchema)
+          ? await this.ask(p.threadId, undefined, p.message, p.requestedSchema, signal)
           : undefined
       return result && this.current(p)
         ? { action: 'accept', content: result, _meta: null }
         : { action: 'decline', content: null, _meta: null }
     }
     if (method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval') {
+      if (!current || !identifier(id)) return { decision: 'decline' }
       if (
-        !current ||
-        !identifier(id) ||
-        (Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('accept'))
-      )
+        p.availableDecisions != null &&
+        (!Array.isArray(p.availableDecisions) ||
+          !p.availableDecisions.some((d) => d === 'accept' || d === 'acceptForSession'))
+      ) {
+        this.resources({ permissionIssue: 'unsupported' })
         return { decision: 'decline' }
+      }
       const call = this.tools.get(JSON.stringify([p.threadId, id]))
       const shell = method === 'item/commandExecution/requestApproval'
       if (
@@ -365,7 +499,43 @@ export class CodexSession extends NativeSession {
           networkApprovalContext: p.networkApprovalContext,
         },
       }
-      const ok = await this.allow(toolCall, p.threadId)
+      if (p.grantRoot != null && (!path.safeParse(p.grantRoot).success || shell)) {
+        this.resources({ permissionIssue: 'unsupported' })
+        return { decision: 'decline' }
+      }
+      const session = shell
+        ? p.availableDecisions?.includes('acceptForSession') === true
+        : p.grantRoot != null
+      if (session) {
+        const once = shell && p.availableDecisions.includes('accept')
+        const selected = await this.decide(
+          { ...toolCall, _meta: { ...toolCall._meta, 'dsh/manualApproval': true } },
+          p.threadId,
+          [
+            ...(once
+              ? [
+                  {
+                    optionId: 'yes',
+                    kind: 'allow_once' as const,
+                    name: this.translate('仅允许一次', 'Allow once'),
+                  },
+                ]
+              : []),
+            {
+              optionId: 'session',
+              kind: 'allow_always',
+              name: this.translate('本会话允许', 'Allow for this session'),
+            },
+            { optionId: 'no', kind: 'reject_once', name: this.translate('拒绝', 'Deny') },
+          ],
+          signal,
+        )
+        if (!this.current(p)) return { decision: 'decline' }
+        return {
+          decision: selected === 'session' ? 'acceptForSession' : selected === 'yes' ? 'accept' : 'decline',
+        }
+      }
+      const ok = await this.allow(toolCall, p.threadId, signal)
       return { decision: ok && this.current(p) ? 'accept' : 'decline' }
     }
     // No token refresh, arbitrary host function calls or legacy auto-approvals.
@@ -475,17 +645,33 @@ export class CodexSession extends NativeSession {
     const p = m.params,
       id = p.threadId
     if (m.id !== undefined) {
-      void this.approval(m.method, p)
-        .then((result) =>
+      if (this.requests.has(m.id) || this.requests.size >= 128) throw failed()
+      const row = { thread: id, cancel: new AbortController() }
+      this.requests.set(m.id, row)
+      void this.approval(m.method, p, row.cancel.signal)
+        .then((result) => {
+          if (this.requests.get(m.id) !== row) return
+          this.requests.delete(m.id)
           this.pipe.send(
             result
               ? { id: m.id, result }
               : { id: m.id, error: { code: -32601, message: 'Unsupported request' } },
-          ),
-        )
+          )
+        })
         .catch(() => this.close())
       return
     }
+    if (m.method === 'account/updated' && !p.reason) this.identity = undefined
+    if (m.method === 'serverRequest/resolved') {
+      const pending = this.requests.get(p.requestId)
+      if (pending && pending.thread === id) {
+        this.requests.delete(p.requestId)
+        pending.cancel.abort('withdrawn')
+      }
+      return
+    }
+    if (id === this.id && m.method === 'thread/settings/updated' && isPacket(p.threadSettings))
+      return this.observeSettings(p.threadSettings)
     if (!this.owns(id) || (!this.turn && id === this.id)) return
     if (m.method === 'turn/started') {
       this.started(id, p.turn?.id)
