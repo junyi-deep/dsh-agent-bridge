@@ -51,7 +51,7 @@ Bridge 界面跟随 DSH 的语言、主题与缩放设置，提供中文和英�
 
 ## 版本和开发
 
-本分支包含尚未发布的集成改动。市场索引固定到 dist 分支的预编译包。插件、根入口和设置共用 `dsh-agent-bridge`。源码根目录是开发工作区。
+市场索引按版本固定到 dist 分支的预编译包。插件、根入口和设置共用 `dsh-agent-bridge`。源码根目录是开发工作区。
 
 ```sh
 pnpm install --frozen-lockfile
