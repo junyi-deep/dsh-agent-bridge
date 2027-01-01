@@ -103,7 +103,16 @@ const selectedProvider = (provider) =>
     .waitFor()
 const settingsDialog = () => page.getByRole('dialog', { name: '设置', exact: true })
 async function openSettings() {
-  await button('账号菜单').click()
+  await button('账号菜单')
+    .click({ timeout: 2500 })
+    .catch(async (error) => {
+      const prompt = page.getByRole('dialog').last()
+      if (!(await prompt.isVisible())) throw error
+      if (!(await prompt.getByText('开始使用', { exact: true }).isVisible())) throw error
+      await page.keyboard.press('Escape')
+      await prompt.waitFor({ state: 'hidden' })
+      await button('账号菜单').click()
+    })
   await page.getByText('设置', { exact: true }).last().click()
   await settingsDialog().waitFor()
 }
@@ -346,10 +355,16 @@ validation: try {
     await codexRow().getByText('已登录', { exact: true }).waitFor()
     assert.equal(requests().length, 0)
     console.log('Account checks followed external sign-out and sign-in without a click or model turn.')
+    await button('添加账号').click()
+    await page.getByLabel('账号名称', { exact: true }).fill('Reserve')
+    await button('仅添加并登录').click()
+    await activeAccount('本机默认')
+    await codexRow().getByText('Reserve · 已登录', { exact: true }).waitFor()
+    assert.equal(requests().length, 0)
     for (const alias of ['Alpha', 'Beta']) {
       await button('添加账号').click()
       await page.getByLabel('账号名称', { exact: true }).fill(alias)
-      await button('添加并启用').click()
+      await button('登录后设为默认').click()
       await activeAccount(alias)
       await codexRow().getByText('已登录', { exact: true }).waitFor()
     }
@@ -363,7 +378,7 @@ validation: try {
       .locator('[data-kernel="opencode"]')
       .getByRole('button', { name: 'OpenCode', exact: true })
       .click()
-    await button('禁用配置').click()
+    await button('禁用内核').click()
     await page.getByText('已禁用', { exact: true }).waitFor()
     await stop()
     await start()
@@ -433,7 +448,25 @@ validation: try {
     await button('仅覆盖当前会话').click()
     await access.waitFor()
     await page.getByRole('dialog', { name: '权限' }).waitFor({ state: 'hidden' })
+    writeFileSync(signedOut, '')
     await send('Alpha private message')
+    await page
+      .getByText(/请在内核设置中登录该独立账号/)
+      .first()
+      .waitFor()
+      .catch(async (error) => {
+        console.log(
+          'Synthetic admission',
+          requests().length,
+          await page.getByRole('alert').allInnerTexts(),
+          errors,
+        )
+        throw error
+      })
+    assert.equal(requests().length, 0)
+    assert.equal((await composer.innerText()).trim(), 'Alpha private message')
+    rmSync(signedOut)
+    await send()
     const first = await reply(1)
     assert(first.account)
     assert.equal(first.approvalPolicy, 'on-request')
@@ -919,11 +952,33 @@ validation: try {
   await openKernels()
   await button('编辑 Lab edited').waitFor()
   await button('添加自定义 ACP').click()
-  await editor.getByLabel('显示名称').fill('Lab three')
+  await editor.getByLabel('显示名称').fill('Lab staging')
+  await editor.getByLabel('启动命令').fill('codex-acp')
+  await editor.getByText(/内置适配器.*Codex/).waitFor()
   await editor.getByLabel('启动命令').fill(process.execPath)
-  await editor.getByLabel('启动参数').fill(fixture + '\n--smoke-three')
+  await editor.getByText('启动目标 · ' + process.execPath, { exact: true }).waitFor()
+  await editor.getByLabel('启动参数').fill(fixture + '\n--smoke-staging')
   await save()
+  await button('禁用 Lab staging').click()
+  await button('启用 Lab staging').click()
+  await button('检查 Lab staging').click()
+  await button('编辑 Lab staging').click()
+  await editor.getByLabel('显示名称').fill('Lab three')
+  await editor.getByLabel('启动参数').fill(fixture + '\n--smoke-three')
+  await button('确认更换程序').click()
+  await editor.waitFor({ state: 'hidden' })
   await button('编辑 Lab three').waitFor()
+  await button('启用 Lab staging').waitFor()
+  const launches = Object.entries(settings().agents)
+  const priorLaunch = launches.find(([, agent]) => agent.name === 'Lab staging')
+  const nextLaunch = launches.find(([, agent]) => agent.name === 'Lab three')
+  assert(priorLaunch && nextLaunch && priorLaunch[1].disabled && !nextLaunch[1].disabled)
+  assert.notEqual(priorLaunch[0], nextLaunch[0])
+  await button('移除 Lab staging').click()
+  await button('确认移除').click()
+  await button('确认移除').waitFor({ state: 'hidden' })
+  await button('编辑 Lab staging').waitFor({ state: 'hidden' })
+  assert(!settings().agents[priorLaunch[0]])
   assert.ok(
     Object.values(settings().agents).some(
       (a) =>
@@ -936,11 +991,11 @@ validation: try {
   if (process.platform !== 'win32') {
     const product = manager.getByRole('button', { name: 'OpenCode', exact: true })
     await product.click()
-    await button('禁用配置').click()
+    await button('禁用内核').click()
     await manager.getByText('已禁用', { exact: true }).waitFor()
     assert.equal(settings().agents[managedId].disabled, true)
     await product.locator('..').getByRole('button', { name: '启用', exact: true }).click()
-    await button('禁用配置').waitFor()
+    await button('禁用内核').waitFor()
     assert.equal(settings().agents[managedId].disabled, false)
     await button('移除配置').click()
     await button('确认移除配置').click()

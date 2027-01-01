@@ -206,6 +206,7 @@ export interface AcpProbeCleanup {
 
 /** probe 结果：供 llm-stub 的 listModels与健康端点消费。 */
 export interface AcpProbeResult {
+  permissionReadback?: boolean
   /** probe 建出的临时会话 id（连接已拆除，仅作诊断信息）。 */
   sessionId: string
   /** 会话清理事实（session/new 成功后、拆除前执行）。 */

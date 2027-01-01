@@ -1,6 +1,9 @@
 import { parseLaunch } from '../shared/profiles.ts'
 import { account } from '../shared/manager.ts'
 import { kernelRuntime, applyKernelEnvironment } from './manager.ts'
+import { accountRuntime } from './manager-accounts.ts'
+import { managerRoot } from './manager-store.ts'
+import { initialChoice } from './kernel-config.ts'
 import { external } from './manager-process.ts'
 // This process runs with the profile's actual environment, including changes
 // made since the last scan. Resolve again and fail closed before importing ACP.
@@ -27,8 +30,14 @@ const selection =
         accounts: [account.parse(JSON.parse(metadata ?? 'null'))],
       }
     : undefined
-const runtime =
-  mode || !override ? kernelRuntime(kernel, undefined, mode?.account ?? 'default', selection) : undefined
+const runtime = !override
+  ? kernelRuntime(kernel, undefined, mode?.account ?? 'default', selection)
+  : mode
+    ? {
+        ...accountRuntime(kernel, managerRoot(), selection ?? initialChoice(kernel), mode.account),
+        executable: undefined,
+      }
+    : undefined
 const cli = override
   ? await findCli(bridge, process.env)
   : (runtime?.executable ?? (await external(kernel, process.env)))

@@ -144,13 +144,30 @@ class BridgeService extends TypertRemoteService {
   }
   async manage(request: Manage): Promise<ManagerView> {
     this.owner()
+    if (request.action === 'toggleCustom') {
+      try {
+        await this.manager.toggleCustom(request.id, request.enabled)
+      } catch {
+        return { rows: [], error: '未能切换自定义程序，请核对当前设置后重试。' }
+      }
+      return this.manager.request({ action: 'list' })
+    }
     if (
+      request.action === 'editSource' ||
+      request.action === 'changedIdentity' ||
       request.action === 'deleteAccount' ||
       request.action === 'uninstall' ||
+      request.action === 'rollback' ||
       request.action === 'update' ||
       'profileId' in request
     ) {
-      if (hasActiveKernel(this.ctx, request.kernel, 'profileId' in request ? request.profileId : undefined))
+      if (
+        hasActiveKernel(
+          this.ctx,
+          request.kernel,
+          'profileId' in request && request.action === 'remove' ? request.profileId : undefined,
+        )
+      )
         return { rows: [], error: '请等待正在运行的会话和审批结束后再操作。' }
     }
     const state = await this.manager.request(request.action === 'attach' ? { action: 'list' } : request)

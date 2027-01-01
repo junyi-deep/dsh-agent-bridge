@@ -14,7 +14,9 @@ import {
   type KernelId,
 } from './manager.ts'
 export type Manage =
-  ManagerRequest | { action: 'attach'; kernel: KernelId; expectedActive?: string; expectedRevision?: string }
+  | ManagerRequest
+  | { action: 'toggleCustom'; id: string; enabled: boolean }
+  | { action: 'attach'; kernel: KernelId; expectedActive?: string; expectedRevision?: string }
 import { sessionRequest, sessionView, type SessionRequest, type SessionView } from './bridge-session.ts'
 import { threadsRequest, threadsResult, type ThreadsRequest, type ThreadsResult } from './threads.ts'
 import { liveRequest, liveResponse, type LiveRequest, type LiveResponse } from './live.ts'
@@ -119,6 +121,11 @@ export const contribution: TypertRemoteContribution = {
       'manage',
       z.union([
         managerRequest,
+        z.strictObject({
+          action: z.literal('toggleCustom'),
+          id: z.string().regex(/^[a-z][a-z0-9-]*$/),
+          enabled: z.boolean(),
+        }),
         z.strictObject({ action: z.literal('attach'), kernel: kernelId, ...expectedManagerState }),
       ]),
       managerView,

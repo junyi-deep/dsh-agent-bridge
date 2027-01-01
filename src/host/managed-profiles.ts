@@ -1,6 +1,6 @@
 import type { KernelManager } from './manager.ts'
 import { managedChoice, records, selected, type Settings } from './kernel-config.ts'
-import { scanAgents } from './local-agents.ts'
+import { bridges, scanAgents } from './local-agents.ts'
 import { launchAgent } from './acp-defaults.ts'
 
 type Agent = {
@@ -30,11 +30,17 @@ export function resolvedProfile<T extends Agent>(
     const runtime = manager.runtime(kernel, account)
     if (kernel === 'agy' || kernel === 'opencode')
       return { ...agent, command: runtime.executable ?? manager.executable(kernel) ?? agent.command }
+    // Keep the validated executable even when a host variable names another
+    // installation. A staged repair must also run without using the broken CLI.
+    const variable = bridges.get(agent.command)?.variable
+    if (runtime.executable && variable && identity.route === 'acp')
+      agent = { ...agent, env: { ...agent.env, [variable]: runtime.executable, DISABLE_AUTOUPDATER: '1' } }
     if (kernel === 'pi') return launchAgent(agent)
     if (identity.route === 'acp' && account === 'default') return launchAgent({ ...agent, acpKernel: kernel })
     const record = selected(settings, kernel).accounts.find((a) => a.id === account)
     if (!record) return
     const env = {
+      ...agent.env,
       ...runtime.env,
       DSH_BRIDGE_ACCOUNT_OPTIONS: JSON.stringify({ ...record, label: 'Bridge' }),
     }
