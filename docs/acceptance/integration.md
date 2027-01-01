@@ -7,7 +7,7 @@
 本页核对的是[评审修复](review.md)后的候选源码 `32e0333`，归档为 `dsh-agent-bridge-0.4.0.tgz`。SHA-256 为 `6d2ce8847e852eb4dce2c44f9433417214eb24d678c5cb86d603829d92d5bdb5`。同版本号的上轮候选 `91033e3`（校验值前缀 `77c871bc`）已被取代，不能用它的测试结果或截图代替本轮验收。
 
 - Node 26.13.1 执行 `pnpm check` 与 `pnpm pack:plugins`。常规测试 382 项通过，1 项 Windows 专用路径测试跳过。独立构建后逐文件核对归档全部 327 项，内容一致。未运行 Linux、Windows 和市场发布流程。
-- [Web 完整流程与专项](../verification.md#重跑浏览器检查)通过 DSH 包管理器安装同一份归档。在全新临时环境中分别执行 `--interaction`、`--locale`、`--delivery`、`--delivery --permission-stop`、`--team`、`--coexist`、`--restart` 和 `--approval`。另跑[三款下游插件联调](downstream.md)。脚本输出 `LIMIT` 时仅确认已复现限制，详见 Q41 和 Q102。
+- [Web 完整流程与专项](../verification.md#重跑浏览器检查)通过 DSH 包管理器安装同一份归档。完整流程使用补充技能菜单断言后的脚本 `c276626`，其余专项使用 `32e0333` 的脚本。在全新临时环境中分别执行 `--interaction`、`--locale`、`--delivery`、`--delivery --permission-stop`、`--team`、`--coexist`、`--restart` 和 `--approval`。另跑[三款下游插件联调](downstream.md)。脚本输出 `LIMIT` 时仅确认已复现限制，详见 Q41 和 Q102。
 - [真实直连回环](../native-protocols.md#隔离验证)加载打包目录的运行入口。`pnpm test:codex` 使用与归档逐字节一致的 Codex 适配器。两者均使用隔离目录和本机测试模型。
 
 ## Q1 至 Q102 证据索引
