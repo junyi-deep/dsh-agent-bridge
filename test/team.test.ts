@@ -1,0 +1,281 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { freshSession } from './fixtures/session.ts'
+import { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
+import { Threads } from '../src/host/threads.ts'
+import type { NativeHost } from '../src/host/runtime.ts'
+import { threadsRequest, threadsResult } from '../src/shared/threads.ts'
+
+const route = { provider: 'acp-ko', model: 'alpha' }
+function team(session?: Awaited<ReturnType<typeof freshSession>>) {
+  const calls: { agentOptions: typeof route; prompt: { text: string }[] }[] = []
+  const controller = new AbortController()
+  const agent = {
+    id: 'root',
+    session: session ?? { header: {}, snapshotEvents: () => [] },
+    model: { current: () => route },
+  } as unknown as Agent
+  const config = {
+    enabled: true,
+    board: [] as { ownerId: string; subject: string; status: string }[],
+    access: {} as { sandbox?: string; mode?: string },
+    account: 'home',
+    models: ['alpha', 'beta'],
+    run: async (_id: string) => ({ stopReason: 'completed' }),
+    result: async (id: string) => ({ status: 'completed', text: 'answer ' + id }),
+    stopped: [] as string[],
+  }
+  const lookup = (provider: string) => ({
+    ...route,
+    id: provider,
+    provider,
+    kernel: 'codex',
+    account: config.account,
+    accountProvider: 'isolated',
+    label: 'Work',
+    available: true,
+  })
+  const ctx = {
+    get: (name: string) =>
+      name === 'agentBridgePermissions'
+        ? { request: async () => ({ requested: config.access }) }
+        : name === 'agentTeams'
+          ? {
+              isEnabled: () => config.enabled,
+              listTasks: () => {
+                if (!config.enabled) throw Error('TEAM_DISABLED')
+                return config.board
+              },
+            }
+          : name === 'bridgeProfiles'
+            ? { lookup, manager: { verifyRecipient: async (id: string) => lookup(id) } }
+            : undefined,
+    agents: { get: () => agent },
+    workspaceRegistry: { archivedSessionIds: [], list: () => [{ id: 'work', sessionIds: ['root'] }] },
+    subagents: {
+      listDescendants: async () => [{ kind: 'child', mode: 'continuable', id: 'worker' }],
+      getProvider: () => ({
+        name: 'spawn',
+        capabilities: { agentOptions: true },
+        inheritsParentContext: false,
+      }),
+      async startActivation(options: (typeof calls)[number]) {
+        calls.push(options)
+        const id = 'child-' + calls.length
+        return {
+          childId: id,
+          messageId: 'msg',
+          result: config.run(id),
+          dispose: async () => {
+            config.stopped.push(id)
+          },
+        }
+      },
+    },
+    sessionQuery: { readSession: async () => ({ events: [] }) },
+  } as unknown as Context
+  const host = {
+    agent: async () => agent,
+    catalog: async () => ({
+      sessions: [{ id: 'root', wid: 'work', ...route }],
+      workspaces: [{ id: 'work', title: 'Workspace' }],
+    }),
+    models: async () => config.models,
+    result: (id: string) => config.result(id),
+  } as unknown as NativeHost
+  const threads = new Threads(ctx, host, controller.signal, { get: () => undefined, put: async () => {} })
+  const request = async (q: object) =>
+    threadsResult.parse(await threads.run(threadsRequest.parse({ sid: 'root', ...q })))
+  const pick = async (model = 'alpha', provider = route.provider, more = {}) => {
+    const r = await request({ action: 'delegate', provider, model, ...more })
+    assert.ok(r.token, r.note)
+    return r.token
+  }
+  const send = (markers: string, rpcId = 'rpc') =>
+    threads.prepare(
+      agent,
+      {
+        source: { kind: 'user', rpcId },
+        content: [{ type: 'text', text: markers + ' review' }],
+      } as unknown as UserMessage,
+      controller.signal,
+      route,
+    )
+  return { config, controller, request, calls, pick, send }
+}
+
+test('two chips for the same account and model launch one DSH activation with only this task', async () => {
+  const t = team()
+  const first = await t.pick()
+  const both = first + (await t.pick('alpha', 'acp-ko-2'))
+  await t.send(both)
+  assert.equal(t.calls.length, 1)
+  assert.deepEqual(t.calls[0]?.prompt, [{ type: 'text', text: 'review' }])
+  assert.deepEqual(t.calls[0]?.agentOptions, route)
+  await assert.rejects(t.send(first))
+})
+
+test('explicit copies cost separate activations but never overlap in the shared directory', async () => {
+  const t = team()
+  const first = Promise.withResolvers<{ stopReason: string }>()
+  const started = Promise.withResolvers<void>()
+  t.config.run = async (id) => {
+    if (id === 'child-1') {
+      started.resolve()
+      return first.promise
+    }
+    return { stopReason: 'completed' }
+  }
+  const pending = t.send((await t.pick('alpha', route.provider, { copies: 2 })) + (await t.pick('beta')))
+  await started.promise
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(t.calls.length, 1)
+  first.resolve({ stopReason: 'completed' })
+  await pending
+  assert.deepEqual(
+    t.calls.map((x) => x.agentOptions.model),
+    ['alpha', 'alpha', 'beta'],
+  )
+})
+
+test('one lost activation receipt pauses the rest, without replay or a false failure', async () => {
+  const t = team()
+  t.config.run = async () => {
+    throw Error('disconnect')
+  }
+  const receipt = await t.send((await t.pick()) + (await t.pick('beta')))
+  assert.equal(t.calls.length, 1)
+  assert.match(JSON.stringify(receipt.extra), /unknown/)
+  assert.match(JSON.stringify(receipt.extra), /paused/)
+})
+
+test('receiver identity is pinned at choice and rechecked before every activation', async () => {
+  const t = team()
+  const [candidate] = (await t.request({ action: 'recipients', targets: [route] })).recipients!
+  assert.match(candidate!.label, /Work/)
+  const first = await t.pick()
+  t.config.account = 'other'
+  const changed = await t.request({ action: 'delegate', ...route, recipient: candidate!.key })
+  assert.equal(changed.ok, false)
+  await assert.rejects(t.send(first), /重新选择/)
+  assert.equal(t.calls.length, 0)
+  const next = await t.pick()
+  t.config.models = []
+  await assert.rejects(t.send(next), /重新选择/)
+  assert.equal(t.calls.length, 0)
+})
+
+test('parent history preserves separate execution and verification outcomes, truncation and child links', async (t) => {
+  const session = await freshSession(t, new Context(), 'root')
+  const fixture = team(session)
+  fixture.config.result = async (id) =>
+    id === 'child-1'
+      ? { status: 'completed', text: 'Z'.repeat(5500) }
+      : { status: 'failed', text: 'withheld' }
+  const result = await fixture.send((await fixture.pick()) + (await fixture.pick('beta')))
+  const history = await team(session).request({ action: 'delegations' })
+  const batch = history.delegations?.[0]
+  assert.ok(batch)
+  assert.deepEqual(
+    batch.items.map((x) => [x.child, x.execution, x.status, x.body]),
+    [
+      ['child-1', 'completed', 'completed', 'truncated'],
+      ['child-2', 'completed', 'failed', 'withheld'],
+    ],
+  )
+  assert.equal(batch.summary, 'unsent')
+  assert.doesNotMatch(JSON.stringify(result.extra), /ZZZZZ{5000}|"text":"withheld"/)
+  assert.match(JSON.stringify(result.extra), /truncated/)
+})
+
+test(
+  'a cancelled parent retains late results once and an explicit summary retry does not redispatch',
+  { timeout: 5000 },
+  async (t) => {
+    const session = await freshSession(t, new Context(), 'root')
+    const fixture = team(session)
+    const deferred = Promise.withResolvers<{ stopReason: string }>()
+    const started = Promise.withResolvers<void>()
+    fixture.config.run = async (id) => {
+      if (id === 'child-1') return { stopReason: 'completed' }
+      started.resolve()
+      return deferred.promise
+    }
+    const pending = fixture.send((await fixture.pick()) + (await fixture.pick('beta')))
+    await started.promise
+    fixture.controller.abort()
+    await assert.rejects(pending)
+    const intermediate = await fixture.request({ action: 'delegations' })
+    assert.equal(intermediate.delegations?.[0]?.items[1]?.stopRequested, true)
+    deferred.resolve({ stopReason: 'completed' })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(fixture.config.stopped, ['child-2'])
+    const reopened = team(session)
+    const history = await reopened.request({ action: 'delegations' })
+    const batch = history.delegations![0]!
+    assert.equal(batch.items[1]?.stopRequested, true)
+    assert.deepEqual(
+      batch.items.map((x) => x.status),
+      ['completed', 'completed'],
+    )
+    const retry = await reopened.request({ action: 'summarize', batch: batch.id })
+    assert.ok(retry.token)
+    const result = await reopened.send('', retry.token)
+    assert.match(JSON.stringify(result.extra), /answer child-1/)
+    assert.match(JSON.stringify(result.extra), /answer child-2/)
+    assert.equal(reopened.calls.length, 0)
+    await assert.rejects(reopened.send('', retry.token))
+  },
+)
+
+test('only unfinished shared tasks without a verifiable continuable owner are flagged', async () => {
+  const t = team()
+  t.config.board = ['root', 'gone', 'worker', 'done'].map((ownerId) => ({
+    ownerId,
+    subject: ownerId + ' task',
+    status: ownerId === 'done' ? 'completed' : 'pending',
+  }))
+  const view = await t.request({ action: 'delegations' })
+  assert.deepEqual(view.orphans, ['gone task'])
+  assert.equal(t.calls.length, 0)
+})
+
+test('disabling the DSH board keeps manual delegation and the receipt timeline available', async (t) => {
+  const fixture = team(await freshSession(t, new Context(), 'root'))
+  fixture.config.enabled = false
+  await fixture.send(await fixture.pick())
+  const result = await fixture.request({ action: 'delegations' })
+  assert.equal(result.delegations?.length, 1)
+})
+
+test('if the target disappears mid-batch, later sends are withheld', async () => {
+  const fixture = team()
+  fixture.config.run = async () => {
+    fixture.config.models = []
+    return { stopReason: 'completed' }
+  }
+  const response = await fixture.send((await fixture.pick()) + (await fixture.pick('beta')))
+  assert.equal(fixture.calls.length, 1)
+  assert.match(JSON.stringify(response.extra), /blocked/)
+})
+
+test('a copied or stale raw receipt cannot authorize a new delegation', async () => {
+  const t = team()
+  const token = await t.pick()
+  await assert.rejects(team().send(token), /重新选择/)
+  await assert.rejects(t.send(token + token), /重新选择/)
+  assert.equal(t.calls.length, 0)
+})
+
+test('explicit parent limits block handoff to an unverified writable kernel', async () => {
+  const fixture = team()
+  for (const access of [{ sandbox: 'readOnly' }, { mode: 'plan' }]) {
+    fixture.config.access = access
+    const selected = await fixture.request({ action: 'delegate', provider: 'acp-other', model: 'alpha' })
+    assert.equal(selected.ok, false)
+    assert.match(selected.note ?? '', /只读|规划/)
+  }
+  assert.equal(fixture.calls.length, 0)
+})

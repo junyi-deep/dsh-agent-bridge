@@ -142,6 +142,7 @@ export function AcpDelegationPane(props: PaneProps): ReactNode {
         h(IconChevronRightOutlineRegular, { size: 12 }),
       ),
     openModels && h('p', { className: css.hint }, t('teamModelScope')),
+    h('p', { className: css.hint }, t('teamScope')),
     h(TeamInteractionSetting, props),
     h(MemberActions, props),
   )
@@ -278,6 +279,26 @@ function MemberActions({
     'div',
     { className: css.actions, 'aria-busy': !metadataReady && !error },
     error && h('button', { type: 'button', className: css.option, onClick: reload }, t('teamManageError')),
+    members.length > 0 && h('p', { className: css.hint }, t('teamInterruptHint')),
+    members.map((member) =>
+      h(
+        'p',
+        { key: 'member-' + member.sessionId, className: css.hint },
+        member.name,
+        ' · ',
+        member.model?.startsWith('dsh-acp:') ? '' : member.model,
+        ' · ',
+        t(
+          !member.runtimeKnown
+            ? 'teamNoConfirmation'
+            : member.status === 'inactive'
+              ? 'teamNotRunning'
+              : interruptAccess.allows(member.sessionId)
+                ? 'teamRunning'
+                : 'teamNoAccess',
+        ),
+      ),
+    ),
     (running || interrupting) &&
       h(
         'button',
@@ -406,7 +427,23 @@ export function TeamInteractionSetting({
         disabled: !canWrite || saving,
         onChange: save,
       }),
-    view && h('p', { className: css.hint }, t(hint)),
+    view &&
+      h(
+        'p',
+        { className: css.hint },
+        t(
+          view.interaction === 'team'
+            ? 'teamPolicyBackground'
+            : inheritedBackground
+              ? teamEnabled === true
+                ? 'teamPolicyInherited'
+                : hint
+              : (view.interaction ?? view.defaultInteraction) === 'members'
+                ? 'teamPolicyMembers'
+                : 'teamPolicyInteractive',
+        ),
+      ),
+    view && h('p', { className: css.hint }, t('teamPolicyBoundary')),
     failed &&
       h(
         'div',

@@ -1796,7 +1796,7 @@ export class AcpSessionRuntime {
                     signal,
                     () => ({ action: 'cancel' as const }),
                   )
-                const response = await (child ? this.options.bridgeChildren!.requesting(childId, check) : check())
+                const response = await (child ? this.options.bridgeChildren!.requesting(childId, check, policyForm ? 'approval' : 'question') : check())
                 return decisionCurrent() ? response : { action: 'cancel' }
               } finally {
                 this.pendingQuestions -= 1

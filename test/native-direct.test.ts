@@ -331,3 +331,34 @@ test('a partial Codex inventory marks the current model unverified', async (t) =
   assert.equal(config.currentValue, 'm')
   assert.equal(config.description, 'Incomplete model list')
 })
+
+test('Codex nested turn receipts keep the declaring parent and track the 65th child', async (t) => {
+  const peer = fixture.replace(
+    "if (input==='novel-tools')",
+    `
+  const spawn = (parent, id, status='running') => event('item/completed',{
+    threadId:parent, item:{id:'spawn-'+id,type:'collabAgentToolCall',tool:'spawnAgent',senderThreadId:parent,
+      receiverThreadIds:[id],agentsStates:{[id]:{status}}}})
+  spawn(id,child)
+  event('turn/started',{threadId:child,turn:{id:'turn'}})
+  spawn(child,cursor)
+  event('turn/started',{threadId:cursor,turn:{id:'grandchild'}})
+  event('turn/completed',{threadId:cursor,turn:{id:'grandchild',status:'completed'}})
+  for(let i=1;i<=64;i++) spawn(id, 'b9c4fbc8-26fc-48ec-8428-'+String(i).padStart(12,'0'),'completed')
+  end('completed')
+  continue
+  if (input==='novel-tools')`,
+  )
+  const { prompt, notices } = await launch(t, 'codex', peer)
+  await prompt('nested')
+  const updates = notices.flatMap(({ sessionId, update }) =>
+    update.sessionUpdate === 'subagent_update'
+      ? [{ parent: sessionId, id: update.sessionId, state: update.state?.state }]
+      : [],
+  )
+  assert.deepEqual(
+    updates.filter((row) => row.id === cursor && row.state === 'idle'),
+    [{ parent: child, id: cursor, state: 'idle' }],
+  )
+  assert.equal(new Set(updates.map((row) => row.id)).size, 66)
+})

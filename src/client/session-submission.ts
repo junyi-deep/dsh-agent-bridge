@@ -1,3 +1,4 @@
+import { delegationInput } from '../shared/delegation-input.ts'
 import type { ISession, SubmissionHandle } from '@deepseek-ai/dsh-api-session-controller/client'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 
@@ -32,8 +33,9 @@ export function guardSubmissions(session: ISession, admit: Admit, abandon: (id: 
       const invalidate = () => {
         if (id && current) current[1](id)
       }
-      if (check && mode === 'queue' && content.length) {
-        const note = await check(signal, id).catch(() => '未能核对账号，请检查连接。')
+      const blocked = delegationInput(content, mode === 'steer')?.error
+      if (check && (blocked || (mode === 'queue' && content.length))) {
+        const note = blocked || (await check(signal, id).catch(() => '未能核对账号，请检查连接。'))
         if (note || signal?.aborted || !views.size) {
           invalidate()
           if (handle) handle.abandon()

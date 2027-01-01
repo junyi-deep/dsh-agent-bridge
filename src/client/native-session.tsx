@@ -14,12 +14,12 @@ import { Glyph, IconAction } from './glyph.tsx'
 
 const activity = {
   running: '运行中',
-  waiting: '等待审批',
+  waiting: '等待处理',
   cancelling: '正在停止',
   completed: '已完成',
   failed: '失败',
   cancelled: '已取消',
-  interrupted: '已中断',
+  interrupted: '状态未确认',
 }
 const toolState: Record<string, string> = {
   pending: '等待中',
@@ -98,7 +98,9 @@ function ChildRows({
   openChild,
   cancel,
   busy,
+  zh,
 }: {
+  zh: boolean
   items: BridgeChild[]
   sid: string
   openChild: ThreadActions['openChild']
@@ -121,6 +123,14 @@ function ChildRows({
   if (!items.length) return <p>还没有收到原生子代理活动。</p>
   return (
     <>
+      {items.some((row) => row.historyLimited) && (
+        <p>{zh ? '仅显示最近 200 条历史和在途任务。' : 'Showing the latest 200 records and active tasks.'}</p>
+      )}
+      <small>
+        {zh
+          ? '停止仅请求所选任务，后代与独立后台工作可能继续。'
+          : 'Stop targets only the selected task. Descendants and independent work may continue.'}
+      </small>
       {ordered.map(({ row, depth }) => {
         const { id, state, sessionId } = row
         const visible = expanded === id
@@ -175,6 +185,22 @@ function ChildRows({
             </div>
             {visible && (
               <div className="sab-events">
+                <small>
+                  {row.engine === 'claude' ? 'Claude Code' : 'Codex'} ·{' '}
+                  {row.model || (zh ? '模型未报告' : 'Model not reported')} · {zh ? '执行' : 'Run'}{' '}
+                  {(row.cycle ?? 0) + 1} · {id.slice(0, 8)}
+                </small>
+                {row.parentId && !tree.has(row.parentId) && (
+                  <p>{zh ? '父任务不在当前记录中' : 'Parent missing from this history'}</p>
+                )}
+                {row.stopRequested && (
+                  <p>
+                    {zh ? '已请求停止' : 'Stop requested'} · {status}
+                  </p>
+                )}
+                {!row.canCancel && (state === 'running' || state === 'waiting') && (
+                  <p>{zh ? '此处只读，请在所属内核查看。' : 'Read only here. Check the owning kernel.'}</p>
+                )}
                 {row.task && row.task !== row.messages[0]?.text && <p>{row.task}</p>}
                 {row.messages.map((m, i) => (
                   <div key={i}>
@@ -185,7 +211,43 @@ function ChildRows({
                     <p dir="auto">{m.text}</p>
                   </div>
                 ))}
-                {state === 'waiting' && <small>在父会话的权限卡片中处理请求。</small>}
+                {state === 'waiting' && (
+                  <small>
+                    {row.waitingFor === 'question'
+                      ? zh
+                        ? '等待业务答复'
+                        : 'Awaiting a reply'
+                      : row.waitingFor === 'approval'
+                        ? zh
+                          ? '等待工具审批'
+                          : 'Awaiting tool approval'
+                        : zh
+                          ? '等待人工处理'
+                          : 'Awaiting input'}{' '}
+                    · {zh ? '在主会话查看' : 'Check the main session'}
+                  </small>
+                )}
+                {row.partial && <small>{zh ? '部分记录已裁剪' : 'Preview truncated'}</small>}
+                {row.body && (
+                  <small>
+                    {
+                      {
+                        empty: zh ? '未收到最终正文' : 'No final text received',
+                        truncated: zh ? '最终正文已截断' : 'Final text truncated',
+                        preview: zh ? '仅有流式预览' : 'Stream preview only',
+                        full: zh ? '已收到最终正文' : 'Final text received',
+                      }[row.body]
+                    }{' '}
+                    ·{' '}
+                    {row.returned
+                      ? zh
+                        ? '已回传父任务'
+                        : 'Returned to parent'
+                      : zh
+                        ? '回传未确认'
+                        : 'Delivery unconfirmed'}
+                  </small>
+                )}
                 <small>更新于 {stamp(row.updatedAt)}</small>
                 <Action
                   type="button"
@@ -193,7 +255,10 @@ function ChildRows({
                   onClick={() => {
                     const target = row.parentId && tree.has(row.parentId) ? row.parentId : undefined
                     setExpanded(target)
-                    headers.current.get(target ?? id)?.querySelector('button')?.focus()
+                    headers.current
+                      .get(target ?? id)
+                      ?.querySelector('button')
+                      ?.focus()
                   }}
                 >
                   返回父任务
@@ -508,6 +573,7 @@ export function NativeSession({ sid, provider, locked, actions, pressure }: Prop
                     子代理 <small>{children.length}</small>
                   </h3>
                   <ChildRows
+                    zh={actions.zh}
                     items={children}
                     sid={sid}
                     openChild={actions.openChild}

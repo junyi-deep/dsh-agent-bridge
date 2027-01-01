@@ -1,3 +1,4 @@
+import { DelegationHistory } from './delegation-history.tsx'
 import { isBridgeProvider, selectable } from './profile-directory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { InputTriggerSource, ReferenceInsert } from '@deepseek-ai/dsh-client-input-trigger/client'
@@ -19,7 +20,14 @@ declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   }
 }
 
-type Chip = { label: string; target: string; sid: string; model?: string }
+type Chip = {
+  label: string
+  target: string
+  sid: string
+  model?: string
+  recipient?: string
+  copies?: number
+}
 const source = 'bridge-thread'
 function chip(item: Chip): ReferenceInsert {
   return {
@@ -63,33 +71,69 @@ export function installThreads(ctx: Context, remote: BridgeRemote) {
       showGroupTitle: false,
       async candidates({ sessionId }, { query, signal }) {
         if (signal.aborted || !sessions.binding(sessionId) || sessions.subagentAddress(sessionId)) return []
-        const term = query.replace(/^(委派|模型|model):?/i, '').toLowerCase()
+        const zh = /^zh/i.test(scope.get('locale', false)?.getLocale().active ?? 'en')
+        const copies = Number(/^([234])[x×]/i.exec(query)?.[1] ?? 1)
+        const term = query
+          .replace(/^[234][x×]/i, '')
+          .replace(/^(委派|模型|model):?/i, '')
+          .toLowerCase()
         const choices = modelChoices(
           scope.modelDirectories.directoryFor(sessionId).store.getSnapshot().groups,
         )
         const seen = new Set<string>()
-        return choices
+        const shown = choices
           .filter((c) => {
             if (!term && seen.has(c.provider)) return false
             seen.add(c.provider)
             return !term || [c.provider, c.model, c.label, c.caption].join(' ').toLowerCase().includes(term)
           })
           .slice(0, query ? 24 : 6)
-          .map((c) => {
-            const label = c.group.label + ' · ' + c.caption
-            return {
+        if (!shown.length) return []
+        const r = await remote.threads(
+          {
+            action: 'recipients',
+            sid: sessionId,
+            targets: shown.map(({ provider, model }) => ({ provider, model })),
+          },
+          signal,
+        )
+        if (!r.ok || !r.value.ok || signal.aborted) return []
+        return shown.flatMap((c, i) => {
+          const target = r.value.recipients?.[i]
+          if (!target) return []
+          const collision = r.value.recipients?.some((t, j) => j !== i && t.label === target.label)
+          const label =
+            (zh
+              ? target.label
+              : target.label
+                  .replace('跟随内核默认', 'Kernel default')
+                  .replace('外部内核', 'External kernel')) +
+            (collision ? ' · ' + target.key.slice(0, 6) : '') +
+            (copies > 1 ? ' × ' + copies : '')
+          return [
+            {
               name: label,
-              section: '委派模型 · 发送后启动原生子代理',
+              section: zh ? '委派模型 · 发送后启动 DSH 子代理' : 'Delegate · Start a DSH subagent on send',
               icon: () => <AgentIcon agent={engine(c.provider)} />,
-              description: '只传本条纯文本，父会话等待结果',
+              description: zh
+                ? '只发本条纯文本，共享工作区，结果回传主模型。按序执行，每份额外消耗。' +
+                  (copies === 1 ? '重复合并，@2x 可指定两份。' : '已指定 ' + copies + ' 份。')
+                : 'Only this text. Shared workspace. Results go to the parent. Runs in sequence. Each copy costs extra.' +
+                  (copies === 1 ? ' Duplicates merge. Use @2x for two copies.' : ''),
+              hint: zh
+                ? '不含历史和单次授权，不隔离外部进程或内核内部并发。'
+                : 'No history or one-time grants. Kernel tasks and external processes can run concurrently.',
               value: JSON.stringify({
                 sid: sessionId,
                 target: c.provider,
                 model: c.model,
-                label: '委派 ' + label,
+                copies,
+                recipient: target.key,
+                label: (zh ? '委派 ' : 'Delegate ') + label,
               }),
-            }
-          })
+            },
+          ]
+        })
       },
       onPick({ candidate, session }) {
         if (!candidate.value) return
@@ -100,10 +144,11 @@ export function installThreads(ctx: Context, remote: BridgeRemote) {
       codec: {
         clipboardText: (ref) => '@' + JSON.parse(ref).label,
         async serialize(ref, signal) {
-          const { sid, target, model } = JSON.parse(ref) as Chip
+          const { sid, target, model, recipient, copies } = JSON.parse(ref) as Chip
+          if (model && (!recipient || !selectable(target))) throw Error('委派目标已变化，请重新选择模型。')
           const reply = await remote.threads(
             model
-              ? { action: 'delegate', sid, provider: target, model }
+              ? { action: 'delegate', sid, provider: target, model, recipient, copies }
               : { action: 'reference', sid, target },
             signal,
           )
@@ -127,7 +172,9 @@ export type ThreadActions = {
   insert: (ref: ReferenceInsert) => boolean
   quote: (text: string) => boolean
   open: (id: string) => void
-  openChild: (parent: string, child: string) => void
+  openChild: (parent: string, child: string, continuable?: boolean) => void
+  zh: boolean
+  summarize: (token: string) => Promise<boolean>
   compact: (provider: string) => Promise<boolean>
 }
 export type Route = { provider: string; model: string }
@@ -521,6 +568,14 @@ export function ThreadPicker({
                   />
                 )}
                 <div key={preview?.id ?? mode} className="sab-thread-body" aria-busy={loading}>
+                  {!preview && mode === 'timeline' && (
+                    <DelegationHistory
+                      sid={sid}
+                      actions={actions}
+                      locked={locked}
+                      close={() => close(false)}
+                    />
+                  )}
                   {!preview &&
                     mode === 'timeline' &&
                     transfers?.map((t) => (

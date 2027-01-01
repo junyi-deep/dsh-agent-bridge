@@ -21,6 +21,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 
 const require = createRequire(import.meta.url)
 const deps = process.argv[2]
+const teamOnly = process.argv.includes('--team')
 assert(deps, 'Pass an npm prefix with @deepseek-ai/dsh and playwright-core')
 const cli = resolve(deps, 'node_modules/@deepseek-ai/dsh/lib/bin.js')
 const { chromium } = require(resolve(deps, 'node_modules/playwright-core'))
@@ -228,7 +229,7 @@ async function stop() {
     if (web.exitCode === null && web.signalCode === null) web.kill('SIGKILL')
   }
 }
-try {
+validation: try {
   mkdirSync(home)
   // macOS and Windows resolve Documents via the OS, independently of HOME.
   // Override only the host workspace policy, leaving Bridge unconfigured.
@@ -272,7 +273,7 @@ try {
   await tip('将选中的内核和模型')
   console.log('Fresh install shows only installation actions, no installed kernels.')
   await stop()
-  if (process.platform !== 'win32') {
+  if (!teamOnly && process.platform !== 'win32') {
     writeFileSync(
       join(root, 'opencode'),
       '#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.19.6; exit; fi\nexec "' +
@@ -532,6 +533,10 @@ try {
       .getByText(/Web child answer/)
       .first()
       .waitFor()
+    await page
+      .getByText(/已回传父任务/)
+      .first()
+      .waitFor()
     await button('返回父任务').focus()
     await tip('收起子代理并返回父任务')
     await button('返回父任务').click()
@@ -557,6 +562,24 @@ try {
     await nativeMenu.locator('[data-model-menu-pane="agent-team"]').waitFor()
     await nativeMenu.getByText('成员与人工询问', { exact: true }).waitFor()
     assert.equal(await nativeMenu.locator('[data-model-menu-pane="agent-team"]').count(), 1)
+    await nativeMenu.getByText('成员与人工询问', { exact: true }).click()
+    const interaction = nativeMenu.locator('[data-acp-delegation] select').first()
+    await nativeMenu
+      .getByText(/共享任务板/)
+      .first()
+      .waitFor()
+    await interaction.selectOption('team')
+    await nativeMenu
+      .getByText(/关闭团队后仍/)
+      .first()
+      .waitFor()
+    await interaction.selectOption('')
+    await nativeMenu
+      .getByText(/仅主会话可询问/)
+      .first()
+      .waitFor()
+    await page.keyboard.press('Escape')
+    if (!(await nativeMenu.isVisible())) await modelMenu.click()
     await nativeMenu.getByRole('menuitem', { name: /推理等级/ }).click()
     await nativeMenu.getByRole('menuitemradio').filter({ hasText: /^高$/ }).click()
     await page.keyboard.press('Escape')
@@ -677,7 +700,7 @@ try {
     },
   })
   const managedId = 'p-193ed9bd-9c26-439f-aea9-d8d7d621f29f'
-  if (process.platform !== 'win32')
+  if (!teamOnly && process.platform !== 'win32')
     rows.at(-1).config.agents[managedId] = { name: 'Local OpenCode', command: 'opencode', args: ['acp'] }
   writeFileSync(patch, stringify(rows))
   await start()
@@ -706,7 +729,47 @@ try {
     await wait(1000)
     return result.innerText()
   }
+  async function delegation(input) {
+    await input.click()
+    await page.keyboard.insertText('@two')
+    await page
+      .getByText(/委派模型 · 发送后启动 DSH 子代理/)
+      .first()
+      .waitFor()
+    await page
+      .getByText(/^Lab two · /)
+      .first()
+      .click()
+    await page.locator('[data-composer-chip="bridge-thread"]').first().waitFor()
+    await page.keyboard.insertText(' shared review')
+    await page.keyboard.press('Enter')
+    await page
+      .getByText(/已委派给 Lab two/)
+      .first()
+      .waitFor()
+    await button('停止生成').waitFor({ state: 'hidden' })
+    await button('引用会话与查看时间线').click()
+    await button('查看会话时间线').click()
+    await page
+      .getByText(/主模型汇总已完成/)
+      .first()
+      .waitFor()
+    await page
+      .getByText(/执行 完成 · 结果核验 完成/)
+      .first()
+      .waitFor()
+    await button('查看委派子会话').hover()
+    await tip('查看委派子会话')
+    await button('关闭会话面板').click()
+    console.log('Manual DSH delegation returned a verified result. Parent summary and child link visible.')
+  }
   await pick('one')
+  if (teamOnly) {
+    await send('hello 1', 0)
+    await delegation(page.locator('[contenteditable=true]:visible').last())
+    assert.deepEqual(errors, [])
+    break validation
+  }
   const one = await send('hello 1', 0)
   assert.match(one, /^Reply-one-/)
   // Cancelling a selection through the native menu must never commit a
@@ -879,17 +942,7 @@ try {
   await button('引用会话与查看时间线').click()
   await page.getByLabel('搜索可引用的会话').waitFor()
   await button('关闭会话面板').click()
-  await input.click()
-  await page.keyboard.insertText('@')
-  await page
-    .getByText(/委派模型 · 发送后启动原生子代理/)
-    .first()
-    .waitFor()
-  await page.keyboard.press('Escape')
-  await input.fill('')
-  console.log(
-    'Custom ACP denied and approved separate requests. Session references and delegation menu present.',
-  )
+  await delegation(input)
   await stop()
 
   // dsh plugin forwards to the package manager. Remove and add the very

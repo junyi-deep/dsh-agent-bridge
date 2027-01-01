@@ -246,6 +246,7 @@ export class ClaudeSession extends NativeSession {
       status === 'completed' ? 'end_turn' : ['cancelled', 'stopped'].includes(status) ? 'cancelled' : 'error',
       false,
       row.owner,
+      { result: text, returned: true },
     )
     this.children.delete(key)
   }
@@ -314,7 +315,6 @@ export class ClaudeSession extends NativeSession {
       )
       if (
         (block.name === 'Agent' || block.name === 'Task') &&
-        this.children.size < 64 &&
         this.launch.children &&
         !this.children.has(block.id)
       ) {
@@ -324,7 +324,7 @@ export class ClaudeSession extends NativeSession {
           title: identifier(input.description) ? input.description : 'Agent',
           task: typeof input.prompt === 'string' ? input.prompt : '',
         }
-        this.child(row.id, row.title, row.task, 'running', false, owner)
+        this.child(row.id, row.title, row.task, 'running', false, owner, { model: input.model })
         this.children.set(block.id, row)
       }
     }

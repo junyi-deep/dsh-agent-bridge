@@ -99,3 +99,37 @@ test('explicitly choosing the checked radio by pointer, Enter or Tab also pins a
   assert.equal(confirmsCurrent(button), false)
   assert.equal(confirmsCurrent(input, 'Enter'), false)
 })
+
+test('manual delegations keep the draft for attachments, slash commands, references and live steering', async () => {
+  let sent = 0
+  let abandoned = 0
+  const session = {
+    beginSubmission: () => ({ requestId: 'one', abandon: () => abandoned++ }),
+    prompt: async () => {
+      sent++
+      return { ok: true }
+    },
+  } as unknown as ISession
+  const release = guardSubmissions(session, async () => undefined)
+  const chip = '[[bridge-delegate:' + crypto.randomUUID() + ']]'
+  const submit = (text: string, attachment = false, mode = 'queue') =>
+    session.prompt(
+      [{ type: 'text', text: chip + text }, ...(attachment ? [{ type: 'image' }] : [])] as never,
+      mode as never,
+      undefined,
+      session.beginSubmission({} as never).requestId,
+    )
+  for (const response of [
+    await submit(''),
+    await submit(' /reset'),
+    await submit(' @[session](dsh-session:x)'),
+    await submit(' do', true),
+    await submit(' do', false, 'steer'),
+  ])
+    assert.equal(response.ok, false)
+  assert.equal(abandoned, 5)
+  assert.equal(sent, 0)
+  assert.equal((await submit(' review')).ok, true)
+  assert.equal(sent, 1)
+  release()
+})
