@@ -77,7 +77,7 @@ function useSubmissionApproval(
           if (!next.switch)
             return {
               mode: next.mode ?? ('queue' as const),
-              note: next.note ?? '已提交至 DSH 队列，等待内核确认。',
+              note: next.note ?? '',
             }
           if (choose.current || abort.aborted) return '已取消发送。'
           const plan = next.switch
@@ -96,7 +96,7 @@ function useSubmissionApproval(
           if (!decision || abort.aborted) return '已取消发送。'
           const confirmed = await call({ ...request, decision, revision: plan.revision })
           if (confirmed.switch) throw Error('账号已变化，请重新核对。')
-          return { mode: 'queue' as const, note: '已提交至 DSH 队列，等待内核确认。' }
+          return { mode: 'queue' as const, note: confirmed.note ?? '' }
         } catch (error) {
           // Admission precedes DSH prompt dispatch, so the session's promptError
           // may never update. Keep the repair action next to the selected kernel.

@@ -315,6 +315,22 @@ export function MenuCaption({
       const box = tip.getBoundingClientRect()
       const width = document.documentElement.clientWidth
       const height = document.documentElement.clientHeight
+      // Keep the next approval choice visible while navigating the list.
+      const list = anchor.closest('.sab-access-list')?.getBoundingClientRect()
+      if (list) {
+        const right = list.right + 6
+        const left = list.left - box.width - 6
+        if (right + box.width <= width - 8 || left >= 8) {
+          tip.style.left = (right + box.width <= width - 8 ? right : left) + 'px'
+          tip.style.top = Math.max(8, Math.min(row.top, height - box.height - 8)) + 'px'
+          return
+        }
+        if (list.top >= box.height + 14) {
+          tip.style.left = Math.max(8, Math.min(list.left, width - box.width - 8)) + 'px'
+          tip.style.top = list.top - box.height - 6 + 'px'
+          return
+        }
+      }
       const above = row.top - box.height - 4
       const below = row.bottom + 4
       const top = above >= 8 && (below + box.height > height - 8 || row.top > height / 2)

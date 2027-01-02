@@ -66,6 +66,8 @@ const env = {
 let web, browser, page, restartPort, restartingService
 const errors = []
 const button = (name) => page.getByRole('button', { name, exact: true }).first()
+const sessionMenu = () => page.locator('[data-bridge-permissions] button.sab-trigger')
+const permissionItem = (name) => page.locator('.sab-access-list').getByRole('menuitem', { name, exact: true })
 const tip = (label) => page.getByRole('tooltip').filter({ hasText: label }).first().waitFor({ timeout: 2700 })
 const read = (file) =>
   existsSync(file)
@@ -335,6 +337,33 @@ validation: try {
   if (process.argv.includes('--interaction')) {
     for (const width of [390, 1200]) {
       await page.setViewportSize({ width, height: 816 })
+      // Tauri wraps the settings slot in an auto-height page, unlike DSH Web.
+      // Reproduce that layout without changing the host or its live slot tree.
+      const layout = await page.locator('.sab-frame').evaluate((frame) => {
+        const host = document.createElement('div')
+        host.dataset.slot = 'settings.content'
+        host.style.cssText = 'position:fixed;inset:0 0 auto;height:340px;overflow:auto;visibility:hidden'
+        const content = document.createElement('div')
+        content.style.cssText = 'padding-top:28px;box-sizing:border-box'
+        const copy = frame.cloneNode(true)
+        content.append(copy)
+        host.append(content)
+        document.body.append(host)
+        try {
+          const header = copy.querySelector('header')
+          const panel = copy.querySelector('[role=tabpanel]:not([hidden])')
+          const top = header.getBoundingClientRect().top
+          panel.scrollTop = 120
+          return {
+            panelScrolled: panel.scrollTop > 0,
+            outerOverflow: host.scrollHeight - host.clientHeight,
+            headerMoved: header.getBoundingClientRect().top !== top,
+          }
+        } finally {
+          host.remove()
+        }
+      })
+      assert.deepEqual(layout, { panelScrolled: true, outerOverflow: 0, headerMoved: false })
       const checkboxes = await review.getByRole('checkbox').evaluateAll((inputs) =>
         inputs.map((input) => {
           const box = input.getBoundingClientRect()
@@ -488,7 +517,7 @@ validation: try {
         const provider = await selectGroup(models, 'Codex')
         await selectedProvider(provider)
         await page.keyboard.press('Alt+z')
-        await button('权限').click()
+        await sessionMenu().click()
         const preset = page.locator('.sab-host-permissions button[aria-label]').first()
         await preset.hover()
         await preset.focus()
@@ -536,9 +565,8 @@ validation: try {
       const details = page.getByRole('dialog', { name: '引用会话', exact: true })
       await details.locator('button[aria-label^="选择内核，"]').waitFor()
       await details.getByRole('button', { name: '权限', exact: true }).click()
-      await button('工作区编辑').click()
-      await button('仅覆盖当前会话').click()
-      await page.getByRole('dialog', { name: '权限' }).waitFor({ state: 'hidden' })
+      await permissionItem('工作区编辑').click()
+      await page.locator('.sab-access-list').waitFor({ state: 'hidden' })
       if (await details.isVisible()) await button('关闭会话面板').click()
       const first = await submitOnce(1)
       assert.equal(first.sandbox.type, 'workspaceWrite')
@@ -719,6 +747,80 @@ validation: try {
     const codexRow = () => page.locator('[data-kernel="codex"]')
     await codexRow().getByText('已登录', { exact: true }).waitFor()
     await codexRow().getByRole('button', { name: 'Codex', exact: true }).click()
+    if (process.argv.includes('--permission-reopen')) {
+      await closeSettings()
+      await selectGroup(await openModels(), 'Claude Code')
+      await page.locator('[contenteditable=true]:visible').last().click()
+      await page.keyboard.insertText('Web tool activity')
+      await page.keyboard.press('Enter')
+      await page.getByText('Web Stream JSON reply', { exact: true }).waitFor()
+      await button('停止生成').waitFor({ state: 'hidden' })
+      await sessionMenu().click()
+      await permissionItem('Agent 命令').click()
+      await page.getByText('Web command directory fixture', { exact: true }).waitFor()
+      await page.keyboard.press('Escape')
+      await stop()
+      const style = process.env.DSH_TEST_CLAUDE_STYLE_TGZ
+      if (style) {
+        const theme = join(root, 'theme.tgz')
+        copyFileSync(style, theme)
+        install(theme)
+      }
+      await start()
+      await sessionReady()
+      const reply = page.getByText('Web Stream JSON reply', { exact: true })
+      if (!(await reply.isVisible()))
+        await page.getByText('Web tool activity', { exact: true }).first().click()
+      await reply.waitFor()
+      const slot = page.locator('[data-slot="conversation.input.permission"]')
+      if (style) {
+        await page.locator('body[data-dsh-claude-style]').waitFor()
+        await slot.locator('.dsh-claude-perm-container').waitFor({ state: 'attached' })
+      }
+      const menu = sessionMenu()
+      await menu.waitFor()
+      assert.equal(await slot.getByRole('button').count(), 1)
+      await menu.hover()
+      await tip('设置内核权限')
+      await menu.click()
+      await permissionItem('跳过内核确认').waitFor()
+      const list = page.locator('.sab-access-list')
+      const position = await list.boundingBox()
+      const trigger = await menu.boundingBox()
+      assert(position && trigger && position.y + position.height <= trigger.y + 1)
+      assert.equal(await page.locator('[data-acp-agent-menu-trigger]:visible').count(), 0)
+      await permissionItem('跳过内核确认').click()
+      await permissionItem('确认开启高权限').waitFor()
+      await page.keyboard.press('Escape')
+      await list.waitFor({ state: 'hidden' })
+      await menu.click()
+      await permissionItem('跳过内核确认').waitFor()
+      await page.getByRole('button', { name: /^访问模式，当前/ }).click()
+      await page.getByText('仅可查看', { exact: true }).last().click()
+      await page.getByRole('button', { name: /^访问模式，当前/ }).filter({ hasText: '仅可查看' }).waitFor()
+      await page.getByRole('button', { name: /^访问模式，当前/ }).click()
+      await page.getByText('完全权限', { exact: true }).last().click()
+      await page.getByText('确认启用完全权限？', { exact: true }).waitFor()
+      await button('取消').click()
+      await page.getByText('确认启用完全权限？', { exact: true }).waitFor({ state: 'hidden' })
+      if (await menu.getAttribute('aria-expanded') === 'true') await page.keyboard.press('Escape')
+      await list.waitFor({ state: 'detached' })
+      await page.setViewportSize({ width: 390, height: 540 })
+      await menu.waitFor()
+      await menu.press('ArrowUp')
+      await permissionItem('规划').waitFor()
+      const mobile = await list.boundingBox()
+      assert(mobile && mobile.x >= 0 && mobile.x + mobile.width <= 390 && mobile.y >= 0 && mobile.y + mobile.height <= 540)
+      await permissionItem('规划').click()
+      await list.waitFor({ state: 'hidden' })
+      await menu.click()
+      await permissionItem('规划').waitFor()
+      await permissionItem('规划').locator('svg').waitFor()
+      await page.getByRole('button', { name: /^访问模式，当前/ }).filter({ hasText: '仅可查看' }).waitFor()
+      assert.deepEqual(errors, [])
+      console.log('Reopened Claude chat exposes kernel and DSH permissions through one control.')
+      break validation
+    }
     if (process.argv.includes('--interaction')) {
       const historyDir = join(home, '.claude/projects/web')
       mkdirSync(historyDir, { recursive: true })
@@ -756,7 +858,28 @@ validation: try {
       assert.notEqual(saved, draft)
       // The selected kernel loads its permission controls above diagnostics.
       // Wait for that layout change before positioning the pointer.
-      await button('默认内核权限').waitFor()
+      const defaults = panel.getByRole('button', { name: '默认内核权限', disabled: false })
+      await defaults.click()
+      await permissionItem('此账号的所有工作区').click()
+      await permissionItem('当前工作区').click()
+      await permissionItem(draft.includes('Codex') ? '只读审查' : '规划').click()
+      await permissionItem('保存长期默认值').waitFor()
+      await page.keyboard.press('Escape')
+      await page.locator('.sab-access-list').waitFor({ state: 'hidden' })
+      const workspaceChoice = panel.getByRole('button', { name: /^默认权限适用的工作区/ })
+      await workspaceChoice.click()
+      const checkCaptions = async () => {
+        const rows = page.locator('[role=menuitem] .sab-agent-choice > span')
+        await rows.first().waitFor()
+        const clipped = await rows.evaluateAll((spans) =>
+          spans.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+        )
+        assert.deepEqual(clipped, [])
+        await page.keyboard.press('Escape')
+        await rows.first().waitFor({ state: 'hidden' })
+      }
+      await checkCaptions()
+      assert.equal(await kernel.getAttribute('aria-label'), draft)
       const diagnostic = codexRow().getByText('诊断摘要', { exact: true })
       await diagnostic.hover({ timeout: 3000 })
       await tip('诊断摘要')
@@ -767,6 +890,9 @@ validation: try {
       await button('复制诊断摘要').hover()
       await tip('只复制上方内容')
       await button('添加账号').click()
+      await panel.getByRole('button', { name: /^选择账号来源/ }).click()
+      await checkCaptions()
+      console.log('Permission workspace and account source labels fit. Settings scroll below the tabs.')
       const name = page.getByLabel('账号名称', { exact: true })
       await name.fill('Local draft')
       const light = await kernel.evaluate((el) => getComputedStyle(el).color)
@@ -1016,7 +1142,7 @@ validation: try {
       return requests().at(-1)
     }
     assert.equal(requests().length, 0)
-    const access = button('权限')
+    const access = sessionMenu()
     const hostPermission = page.getByRole('button', { name: /^访问模式，当前/ })
     await access.waitFor()
     assert.equal(await hostPermission.count(), 0)
@@ -1030,10 +1156,15 @@ validation: try {
     await hostPermission.click()
     await page.getByText('仅可查看', { exact: true }).last().click()
     await hostPermission.filter({ hasText: '仅可查看' }).waitFor()
-    await button('工作区编辑').click()
-    await button('仅覆盖当前会话').click()
+    await permissionItem('自定义审批和文件访问…').click()
+    await permissionItem('从不询问').click()
+    await permissionItem('只读').click()
+    await permissionItem('应用设置').click()
+    await permissionItem('确认开启高权限').waitFor()
+    await permissionItem('返回').click()
+    await permissionItem('工作区编辑').click()
     await access.waitFor()
-    await page.getByRole('dialog', { name: '权限' }).waitFor({ state: 'hidden' })
+    await page.locator('.sab-access-list').waitFor({ state: 'hidden' })
     if (process.argv.includes('--delivery')) {
       await page
         .locator('input[type=file][multiple]')
@@ -1093,6 +1224,11 @@ validation: try {
       assert.equal(first.input.filter((block) => block.type === 'image').length, 1)
       await send('web-hold')
       await page.getByText('Web pending response', { exact: true }).first().waitFor()
+      assert.equal(
+        await page.locator('.sab-trigger > [role=status]').count(),
+        0,
+        'Normal processing should not add a delivery button to the composer',
+      )
       await send('web-pending')
       await page.locator('[data-queue-dock]').filter({ hasText: 'web-pending' }).waitFor()
       await page
@@ -1120,8 +1256,8 @@ validation: try {
       const applyRestriction = process.argv.includes('--permission-stop')
       if (applyRestriction) {
         await access.click()
-        await button('只读审查').click()
-        await button('停止任务后应用').click()
+        await permissionItem('只读审查').click()
+        await permissionItem('停止任务后应用').click()
       } else {
         await button('停止生成').click()
       }
@@ -1386,9 +1522,8 @@ validation: try {
     await page.keyboard.press('Escape')
     await modelMenu.filter({ hasText: '高' }).waitFor()
     await access.click()
-    await button('自动接受编辑').click()
-    await button('仅覆盖当前会话').click()
-    await page.getByRole('dialog', { name: '权限' }).waitFor({ state: 'hidden' })
+    await permissionItem('自动接受编辑').click()
+    await page.locator('.sab-access-list').waitFor({ state: 'hidden' })
     await send('Web tool activity')
     await page.getByText('Web Stream JSON reply', { exact: true }).waitFor()
     await button('停止生成').waitFor({ state: 'hidden' })

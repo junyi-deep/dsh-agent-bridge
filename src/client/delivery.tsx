@@ -48,16 +48,19 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
     }
   }, [session, sid, remote, locked, open, revision])
   const dialog = useDialog(open, () => expand(false))
-  const pending = !locked && state?.waiting?.length
-  const detail = [recent && tr.message(note), tr.message(state?.note)].filter(Boolean).join(' ')
+  const count = state?.waiting?.length ?? 0
+  const pending = !locked && count
+  const notice = recent && note ? tr.message(note) : ''
+  const detail = [notice, tr.message(state?.note)].filter(Boolean).join(' ')
+  // DSH already shows normal turn progress. Keep queue controls and exceptions
+  // available without creating a second status button for every running turn.
   if (
     !open &&
     !state?.review &&
-    !pending &&
-    !locked &&
-    !recent &&
+    !count &&
+    !notice &&
     state?.deliveryState !== 'stopping' &&
-    state?.deliveryState !== 'cancelled'
+    state?.deliveryState !== 'unknown'
   )
     return null
   const act = async (action: 'review' | 'clear' | 'resume') => {
@@ -91,7 +94,9 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
     ? t('待复核', 'Review')
     : pending
       ? t('队列暂停', 'Paused')
-      : detail || t('发送中', 'Sending')
+      : count
+        ? tr('已排队') + ' · ' + count
+        : notice || tr.message(state?.note) || t('消息投递', 'Delivery')
   return (
     <>
       <Action
@@ -136,12 +141,6 @@ export function DeliveryStatus({ session, remote, locked, note, zh }: Props) {
                 ))}
               </ol>
             )}
-            <small>
-              {t(
-                '原路径仅作引用。上传文件提供只读副本路径，图片作为模型输入。实际读取、工具和子任务结果请在轨迹核对。',
-                'Paths are references. Uploaded files use read-only copies. Images are model inputs. Check the trace for reads, tools and subtasks.',
-              )}
-            </small>
             {state?.review && (
               <Action
                 disabled={busy}

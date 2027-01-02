@@ -269,10 +269,10 @@ export function Settings({ zh = false, form, remote, adapter, subscribe, catalog
       ) : status === 'saved' ? (
         <p role="status">{tr('已保存新会话默认内核和模型')}</p>
       ) : null}
+      <p>{tr('与 DSH 共用新会话默认模型。选择「跟随内核默认」时，由内核决定实际模型。')}</p>
       {group && ['claude', 'codex'].includes(engine(group.id)) && (
         <PermissionDefaults remote={remote} provider={group.id} zh={zh} />
       )}
-      <p>{tr('与 DSH 共用新会话默认模型。选择「跟随内核默认」时，由内核决定实际模型。')}</p>
       <div className="sab-health-heading">
         <h3>{tr('内核管理')}</h3>
         <Action

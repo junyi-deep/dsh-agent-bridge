@@ -38,6 +38,20 @@
   border-radius: var(--dsw-radius-sm);
   background: transparent;
 }
+/* Claude Style replaces the first permission button with a DSH-only preset.
+   Keep Bridge's combined control and its embedded DSH preset accessible. */
+body[data-dsh-claude-style]
+  [data-slot='conversation.input.permission']
+  [data-bridge-permissions]
+  button.sab-trigger[data-dsh-claude-control='access'] {
+  display: inline-flex;
+}
+body[data-dsh-claude-style]
+  [data-slot='conversation.input.permission']
+  [data-bridge-permissions]
+  :is(.dsh-claude-perm-container, [data-composer-segments]) {
+  display: none;
+}
 .sab-kernel .sab-trigger:enabled:not([aria-disabled='true']):hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
@@ -363,60 +377,66 @@
   }
 }
 
-.sab-host-permissions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--edge);
-  align-items: center;
-  font-size: 12px;
-  color: var(--dsw-alias-label-secondary, inherit);
-}
-.sab-host-permissions h3,
-.sab-host-permissions small {
-  width: 100%;
-}
 .sab-kernel .sab-trigger.sab-elevated {
   color: var(--dsw-alias-state-error-primary);
 }
-.sab.sab-permissions {
-  height: auto;
-  padding: 20px;
-  max-height: min(80dvh, 760px);
-  max-width: min(94vw, 510px);
+.sab-access-list {
+  width: min(290px, calc(100vw - 24px));
+}
+/* Stock DSH risk confirmation uses a lower layer than menus. Keep its
+   owner mounted while the user decides, without covering the dialog. */
+body:has([aria-modal='true']) .sab-access-list:has(.sab-host-permissions) {
+  visibility: hidden;
+}
+.sab-access-list .sab-agent-choice {
+  display: block;
+  min-width: 0;
+  max-width: none;
+}
+.sab-access-list .sab-agent-choice > span {
+  white-space: normal;
   overflow-wrap: anywhere;
 }
-.sab-permissions :is(h3, p, fieldset) {
-  margin: 0 0 10px;
+.sab-access-details {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary, inherit);
+  overflow-wrap: anywhere;
 }
-.sab-permissions small {
-  display: block;
-  color: var(--sub);
-  margin-bottom: 10px;
+.sab-access-details:not(:empty) {
+  padding: 8px 10px 6px;
+  margin-top: 4px;
+  border-top: 1px solid var(--dsw-alias-border-l2, currentColor);
 }
-.sab-permissions :is(fieldset, footer) {
-  padding: 0;
+.sab-access-details.sab-access-confirm {
+  border-top: none;
+  padding-block: 0 10px;
+}
+.sab-access-confirm summary {
+  cursor: pointer;
+  margin-block-start: 4px;
+}
+.sab-access-details.sab-access-confirm > div {
+  margin-top: 6px;
+}
+.sab-access-details strong,
+.sab-host-permissions {
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+.sab-access-details [role='alert'] {
+  margin-top: 6px;
+  color: var(--dsw-alias-state-error-primary);
+}
+.sab-host-permissions {
   display: flex;
-  gap: 6px;
-  min-width: 0;
-  flex-wrap: wrap;
-  border: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
 }
-.sab-permissions legend {
-  padding: 4px 0;
-  font-weight: 600;
-}
-.sab-permissions [aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--soft);
-}
-.sab-permissions [role='alert'] {
-  color: var(--danger);
-}
-.sab-permissions footer {
-  justify-content: flex-end;
-  margin-top: 16px;
+.sab-access-details > div + div {
+  margin-top: 5px;
 }
 .sab-review label:has(input[type='checkbox']) {
   display: flex;

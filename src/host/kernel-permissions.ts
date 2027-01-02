@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { setTimeout as delay } from 'node:timers/promises'
 import { hostname } from 'node:os'
 import { realpathSync } from 'node:fs'
 import type { PermissionRequest } from '../shared/kernel-permissions.ts'
@@ -227,7 +228,10 @@ export function permissionService(ctx: Context, table: Table) {
     const id = workspace?.sessionIds.find((id) => id === sid)
     if (!workspace || !id || registry.archivedSessionIds.includes(id)) return
     const agent = ctx.agents.get(id)
-    if (!agent || agent.session.header.origin === 'subagent') return
+    // At startup the registry can restore a session before its agent is ready.
+    // Only this transient state (null) is eligible for a bounded read retry.
+    if (!agent) return null
+    if (agent.session.header.origin === 'subagent') return
     const directory =
       agent.session.header.cwd ?? registry.environments.mainDirectory(workspace.defaultEnvironmentId)
     let cwd = directory
@@ -257,7 +261,12 @@ export function permissionService(ctx: Context, table: Table) {
   }
   return {
     async request({ sid, provider, change }: PermissionRequest) {
-      const entry = target(sid, provider)
+      let entry = target(sid, provider)
+      for (const ms of [100, 250, 500, 1000, 2000]) {
+        if (change || entry !== null) break
+        await delay(ms)
+        entry = target(sid, provider)
+      }
       if (!entry) return null
       const { agent, scope } = entry
       if (change) {

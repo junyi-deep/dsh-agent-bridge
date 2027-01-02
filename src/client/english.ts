@@ -593,7 +593,6 @@ export const english = {
   引用回复: 'Quote reply',
   '未收到确认。请检查连接和会话状态，草稿已保留。':
     'No confirmation received. Check connection and session status. Draft kept.',
-  '已提交至 DSH 队列，等待内核确认。': 'Submitted to the DSH queue. Awaiting kernel confirmation.',
   '已取消发送。': 'Send cancelled.',
   '账号已变化，请重新核对。': 'Account changed. Check again.',
   预览发送内容: 'Preview what will be sent',

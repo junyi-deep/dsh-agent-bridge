@@ -245,6 +245,10 @@
   line-height: 1.35;
   color: var(--dsw-alias-label-secondary);
 }
+/* Plain choices have no icon. Keep the indent only for grouped model rows. */
+.sab-agent-choice:not(:has(> svg, > .sab-model-name)) > :is(span, small) {
+  grid-column: 1 / -1;
+}
 .sab .sab-trigger > .am-agent-icon {
   flex: none;
 }
@@ -306,6 +310,14 @@
   }
 }
 /* DSH owns the settings dialog and its navigation. */
+/* Tauri wraps the section in an auto-height page. Give the frame a definite
+   height only while Bridge is mounted, leaving other settings pages alone. */
+[data-slot='settings.content'] > :has(.sab-frame) {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  padding-block-end: 0;
+}
 .sab-frame[hidden],
 .sab-frame > [role='tabpanel'][hidden] {
   display: none;
@@ -330,6 +342,7 @@
 }
 .sab-home-head {
   position: relative;
+  flex: none;
   min-height: 51px;
   display: flex;
   align-items: center;
@@ -367,10 +380,37 @@
   box-shadow: 0 1px 4px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 .sab-frame > [role='tabpanel'] {
+  min-height: 0;
+  min-width: 0;
   overflow: auto;
   flex: 1;
   overscroll-behavior: contain;
   outline-offset: -3px;
+}
+.sab-permission-defaults {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-block: 16px;
+}
+.sab-permission-defaults label {
+  display: grid;
+  gap: 5px;
+  flex: 0 1 260px;
+  min-width: 0;
+}
+.sab-permission-defaults .sab-kernel {
+  color: var(--ink);
+}
+.sab-permission-defaults .sab-kernel .sab-trigger,
+.sab-permission-defaults > button {
+  min-height: 40px;
+  max-width: 100%;
+  padding-inline: 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--dsw-radius-md, 10px);
+  gap: 6px;
 }
 .sab-home :is(.sab-settings, .sab-dashboard),
 .sab-home.sab-dashboard {

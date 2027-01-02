@@ -35,6 +35,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       request.subtype === 'initialize'
         ? {
             current_permission_mode: mode,
+            commands: [{ name: 'fixture-help', description: 'Web command directory fixture' }],
             models: [
               {
                 value: 'default',

@@ -55,7 +55,7 @@ pnpm pack:plugins
 deps="$(mktemp -d)"
 npm install --prefix "$deps" @deepseek-ai/dsh@0.4.0-rc.1 playwright-core@1.66.1
 pnpm test:web "$deps"
-for mode in interaction locale delivery coexist team restart approval; do
+for mode in interaction permission-reopen locale delivery coexist team restart approval; do
   pnpm test:web "$deps" "--$mode" || exit 1
 done
 pnpm test:web "$deps" --delivery --permission-stop
@@ -75,7 +75,8 @@ pnpm test:web "$deps" --delivery --permission-stop
 
 | 参数 | 增加的核对项 |
 | --- | --- |
-| `--interaction` | 设置草稿、历史筛选、失焦与返回、输入法、窄窗触摸、深浅主题、矮窗下长提示跨页定位与审查复选框对齐 |
+| `--interaction` | 固定标题与标签、工作区与账号选项宽度、设置草稿、历史筛选、失焦与返回、输入法、窄窗触摸、深浅主题、矮窗下长提示跨页定位与审查复选框对齐 |
+| `--permission-reopen` | 核对会话上拉菜单、原生命令目录、重启后的单一入口、两层权限的取消与窄窗操作。可设置环境变量 `DSH_TEST_CLAUDE_STYLE_TGZ` 指向本地 Claude Style 0.24.0 安装包，额外检查主题兼容性 |
 | `--locale` | 切换中文、英文和法语回退，检查菜单、气泡、草稿、错误与焦点 |
 | `--delivery` | 登出时保留图片与草稿，停止后列出每条接收方，另一窗口编辑时清空确认失效，恢复时按原目标逐一发送 |
 | `--delivery --permission-stop` | 用「停止任务后应用」收紧访问范围，恢复排队消息时验证真实请求中的限制 |

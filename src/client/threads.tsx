@@ -287,7 +287,7 @@ export function ThreadPicker({
     const away = (e: PointerEvent) => {
       if (
         e.target instanceof Node &&
-        !(e.target instanceof Element && e.target.closest('.sab-choice, .sab-permissions')) &&
+        !(e.target instanceof Element && e.target.closest('.sab-choice, .sab-access-list')) &&
         !card.current?.contains(e.target) &&
         !anchor.current?.contains(e.target) &&
         !saving

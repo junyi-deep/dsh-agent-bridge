@@ -11,6 +11,8 @@ import { includesRoute, type UseRouteOwnership } from '../data/managed-routes.ts
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
 import { iconProfiles, profileIcon } from './AgentIcon.ts'
 import css from './AcpAgentControl.module.css'
+import { useSessionReceiver } from './session-menu.ts'
+import { NativeCommandDirectory } from './NativeCommandDirectory.ts'
 import { AgentSessionMenu } from './AgentSessionMenu.ts'
 import type { AcpSessionApprovalReviewView } from '../../contract/remote.ts'
 import type { AcpScopeSnapshot } from '../data/logic.ts'
@@ -374,7 +376,7 @@ export function AcpAgentControl({
       },
     })
   }
-  return h(AgentSessionMenu, {
+  const standalone = h(AgentSessionMenu, {
     agentIcon: profileIcon(snapshot.profileId, profile),
     groups,
     ...(nativeCommands && { nativeCommands: { ...nativeCommands, owner: snapshot.profileId } }),
@@ -397,4 +399,40 @@ export function AcpAgentControl({
     },
     onSelect: select,
   })
+  if (groups.length || actions.length || error || unconfirmed || busy) return standalone
+  return h(SessionDetails, {
+    key: JSON.stringify([sessionId, selectedProvider]),
+    sid: sessionId,
+    provider: selectedProvider,
+    snapshot,
+    // Cold/read-only notices refer to the adapter's option groups, never
+    // to the independently verified native permission controls.
+    notes: footer.filter((entry) => entry.id === 'session-cost').map((entry) => entry.text),
+    standalone,
+    t,
+  })
+}
+
+// Keep the existing directory and its connection lifetime. When another plugin
+// owns the permission slot, the original session menu remains available.
+function SessionDetails({ sid, provider, snapshot, notes, standalone, t }: {
+  sid: string
+  provider: string
+  snapshot: AcpAgentSessionSnapshotView
+  notes: string[]
+  standalone: ReactNode
+  t: AgentControlProps['t']
+}) {
+  const receive = useSessionReceiver(sid, provider)
+  const directory = snapshot.nativeCommands
+  const [opened, open] = useState<string>()
+  useLayoutEffect(() => {
+    if (!receive) return
+    receive({ notes, ...(directory && { commands: () => open(directory.connectionId) }) })
+    return () => receive(undefined)
+  }, [receive, notes, directory])
+  if (!receive) return standalone
+  return directory && directory.connectionId === opened
+    ? h(NativeCommandDirectory, { directory, owner: snapshot.profileId, t, close: () => open(undefined) })
+    : null
 }

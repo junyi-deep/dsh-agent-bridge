@@ -368,3 +368,49 @@ test('first elevation after reconnect cannot follow a different or lost login', 
     assert.deepEqual(applied, [choice])
   }
 })
+
+test('permission reads wait for a restoring agent, writes and subagents never retry', async () => {
+  const { permissionService } = await import('../src/host/kernel-permissions.ts')
+  let reads = 0
+  let child = false
+  const ctx = {
+    bridgeProfiles: {
+      lookup: () => ({
+        available: true,
+        route: 'native',
+        kernel: 'claude',
+        account: 'local',
+      }),
+      manager: { executable: () => 'claude' },
+    },
+    workspaceRegistry: {
+      list: () => [{ id: 'workspace', sessionIds: ['session'] }],
+      archivedSessionIds: [],
+    },
+    agents: {
+      get: () => {
+        if (++reads < 3) return
+        return {
+          status: 'idle',
+          session: {
+            header: { cwd: process.cwd(), origin: child ? 'subagent' : 'user' },
+          },
+        }
+      },
+    },
+    get: () => undefined,
+  } as unknown as Parameters<typeof permissionService>[0]
+  const service = permissionService(ctx, {
+    get: () => undefined,
+    put: async () => assert.fail(),
+  })
+  const request = { sid: 'session', provider: 'acp-claude' }
+  const change = { scope: 'workspace' as const, choice: {}, revision: 'stale' }
+  assert.equal(await service.request({ ...request, change }), null)
+  assert.equal(reads, 1)
+  assert.equal((await service.request(request))?.kernel, 'claude')
+  assert.equal(reads, 3)
+  child = true
+  assert.equal(await service.request(request), null)
+  assert.equal(reads, 4)
+})

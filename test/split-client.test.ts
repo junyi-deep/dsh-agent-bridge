@@ -12,7 +12,7 @@ const hooks = registerHooks({
       return { url: 'data:text/javascript,export const createPortal=()=>{}', shortCircuit: true }
     if (specifier === '@deepseek-ai/dsh-client-ui-primitives/client')
       return {
-        url: 'data:text/javascript,export const Menu={}, Tooltip={}, Modal={}, FishLogo={}',
+        url: 'data:text/javascript,export const Menu={}, MenuItemButton={}, Tooltip={}, Modal={}, FishLogo={}',
         shortCircuit: true,
       }
     return next(specifier, context)
