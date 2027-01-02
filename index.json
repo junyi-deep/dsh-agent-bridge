@@ -12,6 +12,19 @@
       },
       "versions": [
         {
+          "version": "0.5.1",
+          "publishTimestamp": 1798875807,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/junyi-deep/dsh-agent-bridge",
+            "commit": "e73d88e00e13ba125df01c148842547eec11d9de",
+            "path": "agent-bridge"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.1 <0.5.0-0"
+          }
+        },
+        {
           "version": "0.5.0",
           "publishTimestamp": 1798810105,
           "source": {
