@@ -558,6 +558,7 @@ function lifecycle(ctx, manager) {
 }
 
 // src/host/kernel-permissions.ts
+import { setTimeout as delay } from "node:timers/promises";
 import { hostname } from "node:os";
 import { realpathSync } from "node:fs";
 import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
@@ -765,7 +766,8 @@ function permissionService(ctx, table) {
     const id5 = workspace2?.sessionIds.find((id6) => id6 === sid3);
     if (!workspace2 || !id5 || registry.archivedSessionIds.includes(id5)) return;
     const agent2 = ctx.agents.get(id5);
-    if (!agent2 || agent2.session.header.origin === "subagent") return;
+    if (!agent2) return null;
+    if (agent2.session.header.origin === "subagent") return;
     const directory2 = agent2.session.header.cwd ?? registry.environments.mainDirectory(workspace2.defaultEnvironmentId);
     let cwd = directory2;
     try {
@@ -795,7 +797,12 @@ function permissionService(ctx, table) {
   }
   return {
     async request({ sid: sid3, provider: provider2, change }) {
-      const entry = target2(sid3, provider2);
+      let entry = target2(sid3, provider2);
+      for (const ms of [100, 250, 500, 1e3, 2e3]) {
+        if (change || entry !== null) break;
+        await delay(ms);
+        entry = target2(sid3, provider2);
+      }
       if (!entry) return null;
       const { agent: agent2, scope: scope3 } = entry;
       if (change) {
@@ -3319,7 +3326,7 @@ import { createHash as createHash6, randomUUID as randomUUID8 } from "node:crypt
 import { lstat as lstat2, readlink, realpath as realpath3 } from "node:fs/promises";
 import { homedir as homedir3 } from "node:os";
 import { basename, isAbsolute as isAbsolute3, join as join4 } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { setTimeout as delay2 } from "node:timers/promises";
 import { Agent, WebSocket } from "undici";
 import { z as z16 } from "zod";
 var hash2 = (value2) => createHash6("sha256").update(value2).digest("hex");
@@ -3619,7 +3626,7 @@ function codexLive() {
           if (ack.queuedSubmission.clientUserMessageId !== clientUserMessageId) return unknown;
           progress(current.status === "idle" ? "sent" : current.status === "waiting" ? "waiting" : "queued");
           for (let i = 0; ; i++) {
-            await delay(Math.min(250 + i * 200, 1500), void 0, { signal });
+            await delay2(Math.min(250 + i * 200, 1500), void 0, { signal });
             const result2 = await reply(rpc, threadId, anchor2, clientUserMessageId, text2, fresh2);
             if (result2) return result2;
           }
